@@ -68,7 +68,12 @@ from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_f
 from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
 from src.compare_engine import POPULAR_BATTLES, compare_assets
 from src.fixed_income import compare_fixed_income_post_tax, fetch_earnings_and_actions, get_fixed_income_dashboard
-from src.alt_markets import get_alt_markets_dashboard, simulate_aif_waterfall
+from src.alt_markets import (
+    fetch_live_aif_catalog,
+    fetch_live_sif_catalog,
+    get_alt_markets_dashboard,
+    simulate_aif_waterfall,
+)
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -416,6 +421,16 @@ def alt_markets_page() -> str:
 @app.get("/api/alt/dashboard")
 def api_alt_dashboard(refresh: bool = Query(False)) -> dict:
     return get_alt_markets_dashboard(force_refresh=refresh)
+
+
+@app.get("/api/alt/sifs")
+def api_alt_sifs(refresh: bool = Query(False)) -> dict:
+    return fetch_live_sif_catalog(force_refresh=refresh)
+
+
+@app.get("/api/alt/aifs")
+def api_alt_aifs(refresh: bool = Query(False)) -> dict:
+    return fetch_live_aif_catalog(force_refresh=refresh)
 
 
 @app.get("/api/alt/aif-waterfall")

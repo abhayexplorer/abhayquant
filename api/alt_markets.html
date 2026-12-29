@@ -64,21 +64,30 @@
     .calc-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
     @media (max-width: 1020px) { .calc-grid { grid-template-columns: repeat(3, 1fr); } }
     @media (max-width: 580px) { .calc-grid { grid-template-columns: repeat(2, 1fr); } }
-    input.num-in { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 13px; font-weight: 700; outline: none; }
+    input.num-in, input.txt-in, select.sel { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 12.8px; font-weight: 600; outline: none; }
+    input.num-in { width: 100%; font-weight: 700; }
     .out-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
     @media (max-width: 920px) { .out-grid { grid-template-columns: repeat(2, 1fr); } }
     .p-cell { background: var(--soft); border: 1px solid var(--border); border-radius: 11px; padding: 11px 13px; }
     .p-cell .pl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
     .p-cell .pv { font-size: 17px; font-weight: 800; margin-top: 2px; }
 
-    .filter-chips { display: flex; gap: 7px; flex-wrap: wrap; }
-    .chip { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .filter-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { padding: 5px 12px; border-radius: 999px; font-size: 11.8px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
     .chip.active, .chip:hover { background: #00b386; color: #fff; border-color: #00b386; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
-    th { background: var(--soft); color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; padding: 10px 11px; border-bottom: 1px solid var(--border); text-align: left; }
-    td { padding: 10px 11px; border-bottom: 1px solid var(--border); }
+    .btn { padding: 7px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap; }
+    .btn:hover { border-color: var(--green); color: var(--green); }
+    .table-wrap { overflow-x: auto; max-height: 540px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    td { padding: 8.5px 10px; border-bottom: 1px solid var(--border); }
     tr.click:hover { background: var(--green-dim); cursor: pointer; }
+    a.ext { color: var(--accent); font-weight: 700; text-decoration: none; white-space: nowrap; }
+    a.ext:hover { text-decoration: underline; }
+    .news-item { padding: 9px 12px; border-radius: 10px; background: var(--soft); border: 1px solid var(--border); margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .news-item a { color: var(--text); text-decoration: none; font-size: 12.8px; font-weight: 600; }
+    .news-item a:hover { color: var(--green); }
     .empty { padding: 26px; text-align: center; color: var(--muted); font-size: 13px; }
   </style>
 </head>
@@ -96,14 +105,17 @@
   </header>
 
   <main class="wrap" id="altRoot">
-    <div class="empty">Loading institutional market intelligence…</div>
+    <div class="empty">Loading multi-source live market intelligence…</div>
   </main>
 
   <script>
     const PARAMS = new URLSearchParams(window.location.search);
     const VIEW = (PARAMS.get("view") || "aif").toLowerCase();
     let DATA = null;
+    let SIF_CAT = null;
+    let AIF_CAT = null;
     let SIF_BUCKET = "All";
+    let AIF_FILTER = "All";
 
     const fmtNum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
     const fmtPct = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(d)}%`;
@@ -117,29 +129,70 @@
       }
     }
 
+    function renderNewsBlock(news, title) {
+      if (!news || !news.length) return "";
+      return `<div class="card">
+        <div class="card-head"><h3>${esc(title)}</h3><span class="ex-tag">Live Google News RSS</span></div>
+        ${news.map(n => `<div class="news-item"><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a><span class="ex-tag">${esc(n.source)} · ${esc(n.date)}</span></div>`).join("")}
+      </div>`;
+    }
+
     async function boot() {
       try {
         DATA = await (await fetch("/api/alt/dashboard")).json();
-        if (VIEW === "sif") renderSif();
-        else if (VIEW === "products") renderProducts();
-        else renderAif();
+        if (VIEW === "sif") {
+          renderSifShell();
+          SIF_CAT = await (await fetch("/api/alt/sifs")).json();
+          renderLiveSifData();
+        } else if (VIEW === "products") {
+          renderProducts();
+        } else {
+          renderAifShell();
+          AIF_CAT = await (await fetch("/api/alt/aifs")).json();
+          renderLiveAifData();
+        }
       } catch (e) {
         document.getElementById("altRoot").innerHTML = `<div class="card empty r">Failed to load market products data.</div>`;
       }
     }
 
-    function renderAif() {
+    /* ================= AIF ================= */
+    function renderAifShell() {
       const cats = DATA.aif_categories || [];
       const ladder = DATA.ladder_matrix || [];
       document.getElementById("altRoot").innerHTML = `
         <div class="hero">
           <div>
-            <span class="pill src">SEBI AIF Regulations · Institutional Segment</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="pill src">✓ SEBI Official Registry</span>
+              <span class="pill blue">✓ PMSBazaar / AMC Disclosures</span>
+              <span class="pill amber">✓ Google News RSS</span>
+            </div>
             <h1>Alternative Investment Funds (AIF)</h1>
-            <p>Private Equity, Venture Capital, Private Credit, and Hedge Fund (Long-Short) strategies for ₹1 Cr+ investors. Compare Category I, II &amp; III mandates, taxation, and model the real impact of 2/20 fee waterfalls on net IRR.</p>
+            <p>Live SEBI-registered Indian AIF registry + curated directory of marquee Category I, II &amp; III fund managers (VC, PE, Private Credit, Real Estate, Long-Short Hedge) — with an interactive 2/20 fee waterfall simulator.</p>
           </div>
-          <span class="ex-tag">Min Ticket: ₹1 Crore</span>
+          <div style="text-align:right;">
+            <div id="sebiTotalBadge" class="tnum" style="font-size:24px;font-weight:900;">—</div>
+            <div class="muted" style="font-size:11px;font-weight:700;">SEBI-Registered AIFs</div>
+          </div>
         </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Flagship Indian AIF Schemes (Cat I / II / III)</h3>
+            <span class="ex-tag">Privately reported returns · Links to official AMCs</span>
+          </div>
+          <div class="filter-bar">
+            <input id="aifSearch" class="txt-in" style="width:240px;" placeholder="Search manager, fund or focus..." oninput="renderAifTable()" />
+            <div class="filter-chips">
+              ${["All", "Cat I", "Cat II", "Cat III"].map(c => `<button class="chip ${c === AIF_FILTER ? 'active' : ''}" onclick="AIF_FILTER='${c}';this.parentElement.querySelectorAll('.chip').forEach(b=>b.classList.toggle('active',b.textContent==='${c}'));renderAifTable();">${c}</button>`).join("")}
+            </div>
+            <button class="btn" onclick="refreshAif()">↻ Refresh Live</button>
+          </div>
+          <div id="flagshipAifBox"><div class="empty">Loading live AIF directory &amp; SEBI registry…</div></div>
+        </div>
+
+        <div class="card" id="sebiRegistryCard"><div class="empty">Fetching live official SEBI AIF registration records…</div></div>
 
         <div class="grid-3">
           ${cats.map((c, idx) => `
@@ -148,14 +201,13 @@
                 <h4>${esc(c.category)}</h4>
                 <span class="pill ${idx === 2 ? 'amber' : (idx === 1 ? 'blue' : 'src')}">${idx === 2 ? 'Hedge / L-S' : (idx === 1 ? 'PE / Credit' : 'VC / Infra')}</span>
               </div>
-              <div style="font-size:13px;font-weight:600;margin-bottom:4px;">${esc(c.focus)}</div>
+              <div style="font-size:12.8px;font-weight:600;margin-bottom:2px;">${esc(c.focus)}</div>
               <div class="meta-row"><span>Min Ticket</span><span>${esc(c.min_ticket)}</span></div>
               <div class="meta-row"><span>Leverage</span><span>${esc(c.leverage)}</span></div>
               <div class="meta-row"><span>Tenure</span><span>${esc(c.tenure)}</span></div>
               <div class="meta-row"><span>Typical IRR</span><span class="g">${esc(c.typical_irr)}</span></div>
-              <div class="meta-row"><span>Fee Structure</span><span>${esc(c.typical_fee)}</span></div>
-              <div class="meta-row"><span>Taxation</span><span style="max-width:62%;">${esc(c.taxation)}</span></div>
-              <div class="muted" style="font-size:12px;margin-top:4px;"><b>Ideal for:</b> ${esc(c.ideal_for)}</div>
+              <div class="meta-row"><span>Fee</span><span>${esc(c.typical_fee)}</span></div>
+              <div class="meta-row"><span>Tax</span><span style="max-width:62%;">${esc(c.taxation)}</span></div>
             </div>
           `).join("")}
         </div>
@@ -176,14 +228,44 @@
           <div class="out-grid" id="wfOut"></div>
         </div>
 
-        <div class="card">
-          <div class="card-head"><h3>SEBI Wealth Product Ladder (MF → SIF → PMS → AIF)</h3></div>
-          <div class="table-wrap"><table><thead><tr><th>Product</th><th>Min Ticket</th><th>Shorting</th><th>Liquidity</th><th>Typical Fee</th><th>Taxation</th><th>Regulator</th></tr></thead><tbody>
-          ${ladder.map(r => `<tr><td><b>${esc(r.product)}</b></td><td class="tnum">${esc(r.min_ticket)}</td><td>${esc(r.shorting)}</td><td>${esc(r.liquidity)}</td><td>${esc(r.fee)}</td><td>${esc(r.tax)}</td><td><span class="ex-tag">${esc(r.regulator)}</span></td></tr>`).join("")}
-          </tbody></table></div>
-        </div>
+        <div id="aifNewsBox"></div>
       `;
       runWaterfall();
+    }
+
+    async function refreshAif() {
+      document.getElementById("flagshipAifBox").innerHTML = `<div class="empty">Refreshing live SEBI &amp; news data…</div>`;
+      AIF_CAT = await (await fetch("/api/alt/aifs?refresh=true")).json();
+      renderLiveAifData();
+    }
+
+    function renderLiveAifData() {
+      if (!AIF_CAT) return;
+      document.getElementById("sebiTotalBadge").textContent = AIF_CAT.sebi_total_registered ? AIF_CAT.sebi_total_registered.toLocaleString("en-IN") + "+" : "2,100+";
+      renderAifTable();
+
+      const rows = AIF_CAT.sebi_latest_rows || [];
+      document.getElementById("sebiRegistryCard").innerHTML = `
+        <div class="card-head">
+          <h3>Live Official SEBI Registered AIF Records</h3>
+          <a class="btn" href="${esc(AIF_CAT.sebi_registry_url)}" target="_blank" rel="noopener">Open Full SEBI List (${AIF_CAT.sebi_total_registered.toLocaleString("en-IN")}) ↗</a>
+        </div>
+        ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Name / Trust</th><th>Reg No.</th><th>Category</th><th>Contact Person</th><th>City</th><th>Validity</th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td><b>${esc(r.name)}</b></td><td class="tnum">${esc(r.reg_no)}</td><td><span class="pill ${r.category === 'Cat III' ? 'amber' : (r.category === 'Cat II' ? 'blue' : 'src')}">${esc(r.category)}</span></td><td>${esc(r.contact)}</td><td>${esc(r.city)}</td><td class="muted">${esc(r.validity)}</td></tr>`).join("")}
+        </tbody></table></div>` : `<div class="empty">SEBI registry temporarily throttled — click the button above to view official records.</div>`}
+      `;
+      document.getElementById("aifNewsBox").innerHTML = renderNewsBlock(AIF_CAT.news, "Latest Indian AIF News & Launches");
+    }
+
+    function renderAifTable() {
+      if (!AIF_CAT) return;
+      const q = (document.getElementById("aifSearch")?.value || "").trim().toLowerCase();
+      let rows = AIF_CAT.flagship_aifs || [];
+      if (AIF_FILTER !== "All") rows = rows.filter(r => r.category === AIF_FILTER);
+      if (q) rows = rows.filter(r => `${r.manager} ${r.scheme} ${r.sub_type} ${r.focus}`.toLowerCase().includes(q));
+      document.getElementById("flagshipAifBox").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Manager</th><th>Scheme / Strategy</th><th>Cat</th><th>Sub-Type</th><th>Focus</th><th>Structure</th><th>Min Ticket</th><th>Portal</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.manager)}</b></td><td>${esc(r.scheme)}</td><td><span class="pill ${r.category === 'Cat III' ? 'amber' : (r.category === 'Cat II' ? 'blue' : 'src')}">${esc(r.category)}</span></td><td>${esc(r.sub_type)}</td><td>${esc(r.focus)}</td><td class="muted">${esc(r.structure)}</td><td class="tnum">${esc(r.min_ticket)}</td><td><a class="ext" href="${esc(r.link)}" target="_blank" rel="noopener">Official ↗</a></td></tr>`).join("")}
+      </tbody></table></div>`;
     }
 
     async function runWaterfall() {
@@ -205,37 +287,39 @@
       `;
     }
 
-    function renderSif() {
-      const all = DATA.sif_strategies || [];
-      const rows = SIF_BUCKET === "All" ? all : all.filter(s => s.bucket === SIF_BUCKET);
-      const buckets = ["All", "Equity-Oriented", "Hybrid-Oriented", "Debt-Oriented"];
+    /* ================= SIF ================= */
+    function renderSifShell() {
       const ladder = DATA.ladder_matrix || [];
       document.getElementById("altRoot").innerHTML = `
         <div class="hero">
           <div>
-            <span class="pill blue">SEBI SIF Framework (2025) · ₹10 Lakh Minimum</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="pill src">✓ Groww Live SIF API</span>
+              <span class="pill blue">✓ AMFI SIF Portal</span>
+              <span class="pill amber">✓ Google News RSS</span>
+            </div>
             <h1>Specialized Investment Funds (SIF)</h1>
-            <p>India's newest asset class bridging Mutual Funds (₹500) and PMS (₹50 Lakh). SIFs unlock tactical <b>up to 25% unhedged shorting</b> via derivatives — enabling all-weather Long-Short equity, hybrid, and debt strategies in a regulated MF-like wrapper.</p>
+            <p>Live catalog of SEBI-approved Indian SIF schemes (₹10 Lakh minimum bridge between Mutual Funds &amp; PMS) with real NAV, Expense Ratio, Launch Date, Fund Manager, and live performance across all AMCs.</p>
           </div>
-          <span class="ex-tag">Min Ticket: ₹10 Lakh</span>
-        </div>
-
-        <div class="grid-3">
-          <div class="cat-card"><span class="pill src" style="width:fit-content;">Why SIF Wins</span><h4>Downside Protection</h4><div class="muted" style="font-size:13px;">Unlike pure long-only Mutual Funds, SIFs can deploy up to <b>25% short exposure</b> to protect capital or profit during prolonged market corrections.</div></div>
-          <div class="cat-card"><span class="pill blue" style="width:fit-content;">Accessibility</span><h4>5× Lower Entry Than PMS</h4><div class="muted" style="font-size:13px;">Get hedge-fund-style flexibility at <b>₹10 Lakh</b> instead of ₹50L (PMS) or ₹1 Cr (AIF), with transparent NAV reporting and SEBI oversight.</div></div>
-          <div class="cat-card"><span class="pill amber" style="width:fit-content;">AbhayQuant Edge</span><h4>Algo-Native Discipline</h4><div class="muted" style="font-size:13px;">Zero-lookahead <b>Fib + CPR Long/Short signals</b> in the Algo tab mirror the exact tactical risk framework institutional SIF managers use.</div></div>
+          <div style="text-align:right;">
+            <div id="sifTotalBadge" class="tnum" style="font-size:24px;font-weight:900;">—</div>
+            <div id="sifAmcBadge" class="muted" style="font-size:11px;font-weight:700;">Live SIF Schemes</div>
+          </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3>7 SEBI-Approved SIF Investment Strategies</h3>
-            <div class="filter-chips">
-              ${buckets.map(b => `<button class="chip ${b === SIF_BUCKET ? 'active' : ''}" onclick="SIF_BUCKET='${b}';renderSif();">${esc(b)}</button>`).join("")}
-            </div>
+            <h3>All Live Indian SIF Schemes</h3>
+            <span class="ex-tag">Min Ticket: ₹10,00,000 (₹1L accredited)</span>
           </div>
-          <div class="table-wrap"><table><thead><tr><th>Bucket</th><th>Strategy Name</th><th>SEBI Mandate &amp; Shorting Rule</th><th>Risk</th><th>Best Market Regime</th></tr></thead><tbody>
-          ${rows.map(s => `<tr><td><span class="ex-tag">${esc(s.bucket)}</span></td><td><b>${esc(s.name)}</b></td><td>${esc(s.mandate)}</td><td><span class="pill ${s.risk.includes('Very') ? 'amber' : (s.risk.includes('Low') ? 'src' : 'blue')}">${esc(s.risk)}</span></td><td class="muted">${esc(s.best_for)}</td></tr>`).join("")}
-          </tbody></table></div>
+          <div class="filter-bar">
+            <input id="sifSearch" class="txt-in" style="width:240px;" placeholder="Search AMC, fund or manager..." oninput="renderSifTable()" />
+            <div class="filter-chips">
+              ${["All", "Equity-Oriented", "Hybrid-Oriented", "Debt-Oriented"].map(b => `<button class="chip ${b === SIF_BUCKET ? 'active' : ''}" onclick="SIF_BUCKET='${b}';this.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x.textContent==='${b}'));renderSifTable();">${b}</button>`).join("")}
+            </div>
+            <button class="btn" onclick="refreshSif()">↻ Refresh Live</button>
+          </div>
+          <div id="liveSifBox"><div class="empty">Fetching all live Indian SIF schemes from Groww &amp; AMFI…</div></div>
         </div>
 
         <div class="card">
@@ -244,9 +328,50 @@
           ${ladder.map(r => `<tr style="${r.product.startsWith('SIF') ? 'background:var(--green-dim);' : ''}"><td><b>${esc(r.product)}</b></td><td class="tnum">${esc(r.min_ticket)}</td><td>${esc(r.shorting)}</td><td>${esc(r.liquidity)}</td><td>${esc(r.fee)}</td><td>${esc(r.tax)}</td></tr>`).join("")}
           </tbody></table></div>
         </div>
+
+        <div id="sifNewsBox"></div>
       `;
     }
 
+    async function refreshSif() {
+      document.getElementById("liveSifBox").innerHTML = `<div class="empty">Refreshing all live SIF schemes…</div>`;
+      SIF_CAT = await (await fetch("/api/alt/sifs?refresh=true")).json();
+      renderLiveSifData();
+    }
+
+    function renderLiveSifData() {
+      if (!SIF_CAT) return;
+      document.getElementById("sifTotalBadge").textContent = SIF_CAT.count || 0;
+      document.getElementById("sifAmcBadge").textContent = `${SIF_CAT.count} Live Schemes · ${SIF_CAT.amc_count} AMCs`;
+      renderSifTable();
+      document.getElementById("sifNewsBox").innerHTML = renderNewsBlock(SIF_CAT.news, "Latest SEBI SIF Launches & News");
+    }
+
+    function renderSifTable() {
+      if (!SIF_CAT) return;
+      const q = (document.getElementById("sifSearch")?.value || "").trim().toLowerCase();
+      let rows = SIF_CAT.schemes || [];
+      if (SIF_BUCKET !== "All") rows = rows.filter(s => s.bucket === SIF_BUCKET);
+      if (q) rows = rows.filter(s => `${s.name} ${s.fund_house} ${s.strategy} ${s.fund_manager}`.toLowerCase().includes(q));
+      document.getElementById("liveSifBox").innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Scheme Name</th><th>AMC</th><th>Strategy</th><th>Live NAV</th><th>1M %</th><th>3M %</th><th>Since Launch</th><th>ER %</th><th>Risk</th><th>Launch</th><th>Manager</th><th>Link</th></tr></thead><tbody>
+      ${rows.map(s => `<tr>
+        <td><b>${esc(s.name)}</b><div class="muted" style="font-size:10.5px;">${esc(s.scheme_code)}${s.isin ? ' · ' + esc(s.isin) : ''}</div></td>
+        <td>${esc(s.fund_house)}</td>
+        <td><span class="ex-tag">${esc(s.strategy)}</span></td>
+        <td class="tnum"><b>${s.nav !== null ? '₹' + fmtNum(s.nav, 4) : '—'}</b><div class="muted" style="font-size:10px;">${esc(s.nav_date || '')}</div></td>
+        <td class="tnum ${s.ret_1m >= 0 ? 'g' : 'r'}">${fmtPct(s.ret_1m, 2)}</td>
+        <td class="tnum ${s.ret_3m >= 0 ? 'g' : 'r'}">${fmtPct(s.ret_3m, 2)}</td>
+        <td class="tnum ${s.ret_since_launch >= 0 ? 'g' : 'r'}"><b>${fmtPct(s.ret_since_launch, 2)}</b></td>
+        <td class="tnum">${s.expense_ratio !== null ? s.expense_ratio.toFixed(2) + '%' : '—'}</td>
+        <td><span class="pill ${String(s.risk).toLowerCase().includes('very') ? 'amber' : (String(s.risk).toLowerCase().includes('low') ? 'src' : 'blue')}">${esc(s.risk)}</span></td>
+        <td class="tnum muted" style="white-space:nowrap;">${esc(s.launch_date)}</td>
+        <td class="muted" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(s.fund_manager)}">${esc(s.fund_manager)}</td>
+        <td><a class="ext" href="${esc(s.url)}" target="_blank" rel="noopener">Groww ↗</a></td>
+      </tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty">No SIF schemes match this filter.</div>`;
+    }
+
+    /* ================= MARKET PRODUCTS ================= */
     function renderProducts() {
       const comms = DATA.commodities || [];
       const reits = DATA.reits || [];
