@@ -65,6 +65,7 @@ from src.trade_plan import (
 from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
 from src.cpr import attach_cpr, summarize_latest_cpr
 from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_funds
+from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -87,6 +88,7 @@ OUTLOOK_PATH = Path(__file__).resolve().parent / "outlook.html"
 VALUATION_PATH = Path(__file__).resolve().parent / "valuation.html"
 SHELL_PATH = Path(__file__).resolve().parent / "shell.html"
 MF_PATH = Path(__file__).resolve().parent / "mutual_funds.html"
+ETF_PATH = Path(__file__).resolve().parent / "etf.html"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
     ("^NSEI", "NIFTY 50"),
@@ -247,6 +249,88 @@ def api_mf_compare_popular() -> dict:
     rows: list = []
     with ThreadPoolExecutor(max_workers=5) as pool:
         futs = [pool.submit(_one, x) for x in POPULAR_FUNDS]
+        for fut in as_completed(futs):
+            res = fut.result()
+            if res is not None:
+                rows.append(res)
+    rows.sort(key=lambda x: x["score"], reverse=True)
+    return {"count": len(rows), "rows": rows}
+
+
+@app.get("/etf", response_class=HTMLResponse)
+def etf_page() -> str:
+    """In-depth Indian ETF Analyzer (NSE Live + Groww + AMFI + Yahoo Finance)."""
+    return ETF_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/etf/popular")
+def api_etf_popular() -> list:
+    return POPULAR_ETFS
+
+
+@app.get("/api/etf/screener")
+def api_etf_screener(
+    q: str = Query(""),
+    category: str = Query("All"),
+    sort_by: str = Query("traded_val_cr"),
+    limit: int = Query(60, ge=1, le=200),
+) -> dict:
+    uni = fetch_nse_etf_universe()
+    rows = search_etfs(query=q, category=category, sort_by=sort_by, limit=limit)
+    cats = sorted(set(r.get("category", "Equity Index") for r in (uni.get("rows") or [])))
+    return {
+        "total_universe": len(uni.get("rows") or []),
+        "timestamp": uni.get("timestamp") or "",
+        "categories": ["All"] + cats,
+        "count": len(rows),
+        "rows": rows,
+    }
+
+
+@app.get("/api/etf/search")
+def api_etf_search(q: str = Query(""), limit: int = Query(18, ge=1, le=40)) -> list:
+    return search_etfs(query=q, limit=limit)
+
+
+@app.get("/api/etf/analyze")
+def api_etf_analyze(symbol: str = Query("NIFTYBEES"), refresh: bool = Query(False)) -> dict:
+    try:
+        return analyze_etf(symbol=symbol, force_refresh=refresh)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/etf/compare-popular")
+def api_etf_compare_popular() -> dict:
+    def _one(item: dict) -> Optional[dict]:
+        try:
+            d = analyze_etf(item["symbol"], force_refresh=False)
+            return {
+                "symbol": d["symbol"],
+                "name": d["name"],
+                "category": d["category"],
+                "ltp": d.get("ltp"),
+                "inav": d.get("inav"),
+                "premium_pct": d.get("premium_pct"),
+                "aum_cr": d.get("aum_cr"),
+                "expense_ratio": d.get("expense_ratio"),
+                "avg_tv20_cr": d.get("avg_traded_val_20d_cr"),
+                "liquidity_grade": d.get("liquidity_grade"),
+                "r1y": d["trailing"].get("1y"),
+                "r3y": d["trailing"].get("3y"),
+                "r5y": d["trailing"].get("5y"),
+                "sharpe": d["risk"].get("sharpe"),
+                "max_dd": d["risk"].get("max_drawdown_pct"),
+                "score": d["evaluation"]["score"],
+                "verdict": d["evaluation"]["verdict"],
+                "tag": d["evaluation"]["tag"],
+            }
+        except Exception:
+            return None
+
+    rows: list = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = [pool.submit(_one, x) for x in POPULAR_ETFS[:12]]
         for fut in as_completed(futs):
             res = fut.result()
             if res is not None:
