@@ -2,6 +2,12 @@
 
 **Engineered by Abhay Thakur**
 
+[![Open Live App](https://img.shields.io/badge/Live%20App-Open%20AbhayQuant-00b386?style=for-the-badge)](https://arthaquant-production.up.railway.app)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Launcher-387ed1?style=for-the-badge)](https://abhayexplorer.github.io/abhayquant/)
+
+- **Live Website (FastAPI on Railway):** https://arthaquant-production.up.railway.app
+- **GitHub Pages Launcher:** https://abhayexplorer.github.io/abhayquant/
+
 A unified, Groww/Zerodha-inspired Indian equity research & zero-lookahead Fibonacci algorithmic trading terminal built with **FastAPI**, **Python**, **TradingView Lightweight Charts**, and **multi-source live market intelligence**.
 
 ## Key Features
