@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AbhayQuant — Side-by-Side Compare (Stocks · Mutual Funds · ETFs)</title>
+  <script src="/static/lightweight-charts.js"></script>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419; --surface: #161c24; --soft: #1d2530;
+      --border: rgba(148,163,184,0.16); --text: #f1f5f9; --muted: #8b98a8;
+      --green: #00d09c; --green-dim: rgba(0,208,156,0.14);
+      --red: #eb5b3c; --amber: #f59e0b; --accent: #387ed1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; -webkit-font-smoothing: antialiased; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .navbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); padding: 11px 20px; }
+    .nav-inner { max-width: 1320px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { text-decoration: none; color: var(--text); }
+    .brand strong { display: block; font-size: 16px; }
+    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
+    .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nlink { text-decoration: none; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .nlink.active { color: #fff; background: #00b386; }
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 16px 20px 48px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 17px; margin-bottom: 14px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 11px; }
+    .card-head h3 { margin: 0; font-size: 15px; font-weight: 800; }
+    .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .slots { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .slots { grid-template-columns: 1fr; } }
+    .slot { background: var(--soft); border: 1px solid var(--border); border-radius: 11px; padding: 10px; position: relative; }
+    .slot-lbl { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+    .slot-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+    .kind-sel, .slot-in { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 600; outline: none; margin-bottom: 6px; }
+    .dd { position: absolute; left: 10px; right: 10px; top: calc(100% - 6px); z-index: 60; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; max-height: 240px; overflow-y: auto; box-shadow: 0 12px 30px rgba(0,0,0,0.3); display: none; }
+    .dd-item { padding: 8px 10px; font-size: 12px; cursor: pointer; border-bottom: 1px solid var(--border); }
+    .dd-item:hover { background: var(--green-dim); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .chip { padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--text); cursor: pointer; }
+    .chip:hover { border-color: var(--green); color: var(--green); }
+    .btn { padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+    .btn.primary { background: #00b386; color: #fff; border-color: #00b386; }
+    .btn.sm { padding: 5px 10px; font-size: 11.5px; }
+    .btn.active-toggle { background: #00b386; color: #fff; border-color: #00b386; }
+    .pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .03em; }
+    .pill.BUY { background: var(--green); color: #fff; }
+    .pill.AVOID { background: var(--red); color: #fff; }
+    .pill.HOLD { background: var(--amber); color: #1f1402; }
+    .ex-tag { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); }
+    .win-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 960px) { .win-grid { grid-template-columns: repeat(2, 1fr); } }
+    .p-cell { background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .p-cell .pl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+    .p-cell .pv { font-size: 14px; font-weight: 800; margin-top: 2px; }
+    .chart-box { width: 100%; height: 340px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { background: var(--soft); color: var(--muted); font-size: 10.5px; text-transform: uppercase; padding: 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    .bar-track { height: 9px; border-radius: 999px; background: var(--soft); overflow: hidden; border: 1px solid var(--border); margin-top: 4px; }
+    .bar-fill { height: 100%; background: var(--green); border-radius: 999px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/"><div><strong>AbhayQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div></a>
+      <div class="nav-links">
+        <a class="nlink" href="/valuation">Stock Hub</a>
+        <a class="nlink" href="/mutual-funds">Mutual Funds</a>
+        <a class="nlink" href="/etf">ETF</a>
+        <a class="nlink active" href="/compare">Compare</a>
+        <a class="nlink" href="/bonds">Bonds &amp; Earnings</a>
+        <a class="nlink" href="/outlook">Market Outlook</a>
+        <a class="nlink" href="/pro">Algo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- PICKER -->
+    <div class="card">
+      <div class="card-head">
+        <h3>Side-by-Side Battle <span class="muted" style="font-size:12px;font-weight:600;">(Compare any 2–4 Stocks, Mutual Funds &amp; ETFs)</span></h3>
+        <button class="btn primary" onclick="runCompare()">Run Comparison</button>
+      </div>
+      <div class="slots" id="slots"></div>
+      <div class="chips" id="presetChips"></div>
+    </div>
+
+    <!-- WINNER SUMMARY -->
+    <div class="card" id="winnersCard"><div class="empty">Loading head-to-head comparison…</div></div>
+
+    <!-- NORMALIZED GROWTH CHART -->
+    <div class="card">
+      <div class="card-head">
+        <h3>Growth of ₹10,000 (Rebased to Same Start Date)</h3>
+        <div style="display:flex;gap:5px;">
+          <button class="btn sm" onclick="switchChart('1y', this)">1Y</button>
+          <button class="btn sm active-toggle" onclick="switchChart('3y', this)">3Y</button>
+          <button class="btn sm" onclick="switchChart('5y', this)">5Y</button>
+        </div>
+      </div>
+      <div class="legend" id="chartLegend"></div>
+      <div id="cmpChart" class="chart-box"></div>
+    </div>
+
+    <!-- SIDE-BY-SIDE METRIC MATRIX -->
+    <div class="card" id="matrixCard"></div>
+
+    <!-- HOLDINGS OVERLAP X-RAY -->
+    <div class="card" id="overlapCard"></div>
+  </main>
+
+  <script>
+    const COLORS = ["#00b386", "#387ed1", "#f59e0b", "#eb5b3c"];
+    let SLOTS = [
+      { kind: "etf", id: "NIFTYBEES", label: "NIFTYBEES (ETF)" },
+      { kind: "mf", id: "120716", label: "UTI Nifty 50 Index Direct (MF)" },
+      { kind: "stock", id: "", label: "" },
+      { kind: "etf", id: "", label: "" },
+    ];
+    let CMP_DATA = null;
+    let CUR_YR = "3y";
+    window.LW_CHART = null;
+    const DD_TIMERS = {};
+
+    const fmtNum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fmtPct = (v, d = 1) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(d)}%`;
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    function renderSlots() {
+      document.getElementById("slots").innerHTML = SLOTS.map((s, i) => `
+        <div class="slot" id="slot-${i}">
+          <div class="slot-lbl"><span><span class="slot-dot" style="background:${COLORS[i]};"></span>Asset ${i + 1}${i >= 2 ? ' (Optional)' : ''}</span>${s.id ? `<button class="btn sm" style="padding:1px 6px;font-size:10px;" onclick="clearSlot(${i})">×</button>` : ''}</div>
+          <select class="kind-sel" onchange="SLOTS[${i}].kind=this.value;SLOTS[${i}].id='';SLOTS[${i}].label='';renderSlots();">
+            <option value="etf" ${s.kind === 'etf' ? 'selected' : ''}>ETF (NSE)</option>
+            <option value="mf" ${s.kind === 'mf' ? 'selected' : ''}>Mutual Fund (AMFI)</option>
+            <option value="stock" ${s.kind === 'stock' ? 'selected' : ''}>Stock (NSE/BSE)</option>
+          </select>
+          <input class="slot-in" id="sin-${i}" type="text" autocomplete="off"
+                 value="${esc(s.id)}"
+                 placeholder="${s.kind === 'etf' ? 'e.g. NIFTYBEES, GOLDBEES' : (s.kind === 'mf' ? 'Search MF name or code' : 'e.g. RELIANCE, TCS')}"
+                 oninput="onSlotInput(${i}, this.value)" />
+          <div class="dd" id="sdd-${i}"></div>
+        </div>
+      `).join("");
+    }
+
+    function clearSlot(i) {
+      SLOTS[i].id = ""; SLOTS[i].label = "";
+      renderSlots();
+    }
+
+    function onSlotInput(i, val) {
+      SLOTS[i].id = val.trim();
+      clearTimeout(DD_TIMERS[i]);
+      const dd = document.getElementById(`sdd-${i}`);
+      const q = val.trim();
+      if (!q) { dd.style.display = "none"; return; }
+      const kind = SLOTS[i].kind;
+      DD_TIMERS[i] = setTimeout(async () => {
+        try {
+          const url = kind === "etf"
+            ? `/api/etf/search?q=${encodeURIComponent(q)}&limit=10`
+            : (kind === "mf"
+              ? `/api/mf/search?q=${encodeURIComponent(q)}&limit=10`
+              : `/api/stocks/search?q=${encodeURIComponent(q)}&limit=10`);
+          const rows = await (await fetch(url)).json();
+          if (!rows.length) { dd.style.display = "none"; return; }
+          dd.innerHTML = rows.map(r => {
+            const id = kind === "mf" ? r.scheme_code : r.symbol;
+            const nm = r.name || id;
+            return `<div class="dd-item" onclick="pickSlot(${i}, '${esc(id)}', '${esc(nm)}')"><b>${esc(id)}</b> <span class="muted">${esc(nm.slice(0, 34))}</span></div>`;
+          }).join("");
+          dd.style.display = "block";
+        } catch (e) { dd.style.display = "none"; }
+      }, 150);
+    }
+
+    function pickSlot(i, id, nm) {
+      SLOTS[i].id = id;
+      SLOTS[i].label = nm;
+      document.getElementById(`sin-${i}`).value = id;
+      document.getElementById(`sdd-${i}`).style.display = "none";
+    }
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".slot")) document.querySelectorAll(".dd").forEach(el => el.style.display = "none");
+    });
+
+    async function loadPresets() {
+      try {
+        const list = await (await fetch("/api/compare/presets")).json();
+        document.getElementById("presetChips").innerHTML = list.map((p, idx) =>
+          `<button class="chip" onclick='applyPreset(${JSON.stringify(p.items)})'>${esc(p.title)} <span class="muted">· ${esc(p.subtitle)}</span></button>`
+        ).join("");
+      } catch (e) {}
+    }
+
+    function applyPreset(items) {
+      SLOTS = [0, 1, 2, 3].map(i => items[i] ? { kind: items[i].kind, id: items[i].id, label: items[i].id } : { kind: "etf", id: "", label: "" });
+      renderSlots();
+      runCompare();
+    }
+
+    async function runCompare() {
+      const items = SLOTS.filter(s => s.id && s.id.trim()).map(s => ({ kind: s.kind, id: s.id.trim() }));
+      if (items.length < 2) {
+        document.getElementById("winnersCard").innerHTML = `<div class="empty r">Please pick at least 2 assets to compare.</div>`;
+        return;
+      }
+      document.getElementById("winnersCard").innerHTML = `<div class="empty">Fetching live data &amp; aligning ₹10,000 growth curves for ${items.length} assets…</div>`;
+      try {
+        const res = await fetch("/api/compare/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items, years: 3 }),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        CMP_DATA = await res.json();
+        renderComparison(CMP_DATA);
+      } catch (err) {
+        document.getElementById("winnersCard").innerHTML = `<div class="empty r">Comparison failed: ${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderComparison(d) {
+      const assets = d.assets || [];
+      const w = d.winners || {};
+      const winCell = (lbl, obj, suf = "") => obj
+        ? `<div class="p-cell"><div class="pl">${lbl}</div><div class="pv g">${esc((obj.name || obj.id).slice(0, 26))}</div><div class="muted tnum" style="font-size:11.5px;">${esc(obj.kind)} · <b>${obj.value}${suf}</b></div></div>`
+        : `<div class="p-cell"><div class="pl">${lbl}</div><div class="pv muted">—</div></div>`;
+
+      document.getElementById("winnersCard").innerHTML = `
+        <div class="card-head"><h3>Head-to-Head Category Winners</h3><span class="ex-tag">${assets.length} assets compared</span></div>
+        <div class="win-grid">
+          ${winCell("Highest Overall Score", w.highest_score, "/100")}
+          ${winCell("Best 3Y CAGR", w.best_3y, "%/yr")}
+          ${winCell("Best Sharpe (Risk-Adj)", w.best_sharpe, "")}
+          ${winCell("Lowest Fee (Expense Ratio)", w.lowest_fee, "%")}
+        </div>
+      `;
+
+      // Metric Matrix
+      const row = (lbl, fn) => `<tr><td><b>${lbl}</b></td>${assets.map((a, i) => `<td class="tnum">${fn(a, i)}</td>`).join("")}</tr>`;
+      document.getElementById("matrixCard").innerHTML = `
+        <div class="card-head"><h3>Complete Side-by-Side Matrix</h3></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Metric</th>${assets.map((a, i) => `<th><span class="slot-dot" style="background:${COLORS[i]};"></span>${esc(a.name.slice(0, 26))}<br><span class="muted" style="font-weight:600;text-transform:none;">${esc(a.subtitle)}</span></th>`).join("")}</tr></thead>
+          <tbody>
+            ${row("Asset Type", a => `<span class="ex-tag">${esc(a.kind)}</span>`)}
+            ${row("AbhayQuant Score", a => `<b>${a.score ?? '—'}/100</b> <span class="pill ${esc(a.tag || 'HOLD')}">${esc(a.verdict)}</span>`)}
+            ${row("Price / NAV", a => `₹${fmtNum(a.price)} <span class="muted">(${esc(a.price_label)})</span>`)}
+            ${row("AUM / Market Cap", a => esc(a.size_display))}
+            ${row("Expense Ratio / P/E", a => esc(a.fee_display))}
+            ${row("Live iNAV Prem/Disc", a => a.premium_pct === null || a.premium_pct === undefined ? '—' : `<span class="${a.premium_pct >= 0.75 ? 'r' : 'g'}">${fmtPct(a.premium_pct, 2)}</span>`)}
+            ${row("Liquidity", a => esc(a.liquidity_display))}
+            ${row("1Y Return", a => `<span class="${(a.trailing?.['1y'] || 0) >= 0 ? 'g' : 'r'}"><b>${fmtPct(a.trailing?.['1y'])}</b></span>`)}
+            ${row("3Y CAGR", a => `<span class="${(a.trailing?.['3y'] || 0) >= 0 ? 'g' : 'r'}"><b>${fmtPct(a.trailing?.['3y'])}</b></span>`)}
+            ${row("5Y CAGR", a => `<span class="${(a.trailing?.['5y'] || 0) >= 0 ? 'g' : 'r'}"><b>${fmtPct(a.trailing?.['5y'])}</b></span>`)}
+            ${row("10Y CAGR", a => fmtPct(a.trailing?.['10y']))}
+            ${row("Sharpe Ratio", a => fmtNum(a.risk?.sharpe))}
+            ${row("Sortino Ratio", a => fmtNum(a.risk?.sortino))}
+            ${row("Alpha / Beta", a => `${fmtNum(a.risk?.alpha)} / ${fmtNum(a.risk?.beta)}`)}
+            ${row("Volatility (Std Dev)", a => a.risk?.volatility_pct ? `${fmtNum(a.risk.volatility_pct)}%` : '—')}
+            ${row("Max Drawdown", a => `<span class="r">${fmtPct(a.risk?.max_drawdown_pct)}</span>`)}
+            ${row("Rolling 3Y % Positive", a => a.rolling_3y?.pct_positive ? `${fmtNum(a.rolling_3y.pct_positive, 1)}%` : '—')}
+            ${row("Exit Load", a => `<span class="muted">${esc(a.exit_load)}</span>`)}
+            ${row("India Tax Rule", a => `<span style="font-size:11.5px;">${esc(a.tax_note)}</span>`)}
+          </tbody>
+        </table></div>
+      `;
+
+      // Holdings Overlap X-Ray
+      const ovs = d.overlaps || [];
+      document.getElementById("overlapCard").innerHTML = `
+        <div class="card-head"><h3>Holdings Overlap X-Ray</h3><span class="ex-tag">Detects duplicate stock exposure</span></div>
+        ${ovs.length ? `<div class="two-col">${ovs.map(o => `
+          <div class="p-cell">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <b style="font-size:12.5px;">${esc(o.pair)}</b>
+              <span class="tnum ${o.overlap_pct >= 60 ? 'r' : (o.overlap_pct >= 30 ? 'a' : 'g')}" style="font-weight:900;font-size:16px;">${fmtNum(o.overlap_pct, 1)}%</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, o.overlap_pct)}%;background:${o.overlap_pct >= 60 ? 'var(--red)' : (o.overlap_pct >= 30 ? 'var(--amber)' : 'var(--green)')};"></div></div>
+            <div class="muted" style="font-size:11.5px;margin-top:6px;">${o.common_count} overlapping stocks${o.top_common?.length ? ': ' + o.top_common.slice(0, 5).map(c => `${esc(c.name)} (${fmtNum(c.overlap, 1)}%)`).join(", ") : ''}</div>
+          </div>
+        `).join("")}</div>` : `<div class="empty">Overlap requires at least 2 assets with disclosed constituent holdings.</div>`}
+      `;
+
+      renderChart();
+    }
+
+    function switchChart(yr, btn) {
+      CUR_YR = yr;
+      btn.parentElement.querySelectorAll(".btn.sm").forEach(b => b.classList.remove("active-toggle"));
+      btn.classList.add("active-toggle");
+      renderChart();
+    }
+
+    function renderChart() {
+      if (!CMP_DATA) return;
+      const el = document.getElementById("cmpChart");
+      el.innerHTML = "";
+      const pack = CMP_DATA.curves?.[CUR_YR] || {};
+      const curves = pack.curves || {};
+      const assets = CMP_DATA.assets || [];
+      document.getElementById("chartLegend").innerHTML = assets.map((a, i) => {
+        const pts = curves[a.key] || [];
+        const end = pts.length ? pts[pts.length - 1].value : null;
+        return `<span><span class="slot-dot" style="background:${COLORS[i]};"></span>${esc(a.name.slice(0, 24))}${end ? ` → <b class="tnum">₹${Math.round(end).toLocaleString('en-IN')}</b>` : ''}</span>`;
+      }).join("") + (pack.start_date ? `<span class="muted" style="font-weight:500;">(${pack.start_date} to ${pack.end_date})</span>` : "");
+
+      if (!Object.keys(curves).length || typeof LightweightCharts === "undefined") {
+        el.innerHTML = `<div class="empty">Insufficient overlapping price history for this range.</div>`;
+        return;
+      }
+      const isLight = (document.documentElement.getAttribute("data-at-theme") || "light") === "light";
+      const chart = LightweightCharts.createChart(el, {
+        width: el.clientWidth || 720, height: 340,
+        layout: { background: { color: isLight ? "#ffffff" : "#060b14" }, textColor: isLight ? "#475569" : "#94a3b8" },
+        grid: { vertLines: { color: isLight ? "#f1f5f9" : "rgba(148,163,184,0.07)" }, horzLines: { color: isLight ? "#f1f5f9" : "rgba(148,163,184,0.07)" } },
+        rightPriceScale: { borderColor: isLight ? "#e2e8f0" : "rgba(148,163,184,0.18)" },
+        timeScale: { borderColor: isLight ? "#e2e8f0" : "rgba(148,163,184,0.18)" },
+      });
+      window.LW_CHART = chart;
+      assets.forEach((a, i) => {
+        const pts = curves[a.key];
+        if (!pts || !pts.length) return;
+        const ls = chart.addLineSeries({ color: COLORS[i], lineWidth: 2.2, priceLineVisible: false });
+        ls.setData(pts);
+      });
+      chart.timeScale().fitContent();
+    }
+
+    renderSlots();
+    loadPresets();
+    runCompare();
+    window.addEventListener("resize", () => {
+      const el = document.getElementById("cmpChart");
+      if (window.LW_CHART && el.clientWidth > 0) window.LW_CHART.applyOptions({ width: el.clientWidth });
+    });
+  </script>
+</body>
+</html>

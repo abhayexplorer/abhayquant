@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AbhayQuant — Bonds, SGB, FD &amp; Earnings Calendar</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419; --surface: #161c24; --soft: #1d2530;
+      --border: rgba(148,163,184,0.16); --text: #f1f5f9; --muted: #8b98a8;
+      --green: #00d09c; --green-dim: rgba(0,208,156,0.14);
+      --red: #eb5b3c; --amber: #f59e0b; --accent: #387ed1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; -webkit-font-smoothing: antialiased; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .navbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); padding: 11px 20px; }
+    .nav-inner { max-width: 1320px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { text-decoration: none; color: var(--text); }
+    .brand strong { display: block; font-size: 16px; }
+    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
+    .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nlink { text-decoration: none; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .nlink.active { color: #fff; background: #00b386; }
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 16px 20px 48px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 17px; margin-bottom: 14px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 11px; }
+    .card-head h3 { margin: 0; font-size: 15px; font-weight: 800; }
+    .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 11px; padding: 11px 13px; }
+    .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 20px; font-weight: 800; margin-top: 2px; }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+    .subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .stab { padding: 8px 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 800; font-size: 13px; cursor: pointer; }
+    .stab.active { background: #00b386; color: #fff; border-color: #00b386; }
+    .tpane { display: none; }
+    .tpane.active { display: block; }
+    .calc-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 960px) { .calc-grid { grid-template-columns: repeat(2, 1fr); } }
+    input.num-in, select.sel, input.txt-in { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 13px; font-weight: 600; outline: none; }
+    .btn { padding: 8px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+    .btn.primary { background: #00b386; color: #fff; border-color: #00b386; }
+    .pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .03em; }
+    .pill.BUY { background: var(--green); color: #fff; }
+    .pill.AVOID { background: var(--red); color: #fff; }
+    .pill.HOLD { background: var(--amber); color: #1f1402; }
+    .ex-tag { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); }
+    .table-wrap { overflow-x: auto; max-height: 540px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-size: 10.5px; text-transform: uppercase; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    td { padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .bar-track { height: 9px; border-radius: 999px; background: var(--soft); overflow: hidden; border: 1px solid var(--border); margin-top: 5px; }
+    .bar-fill { height: 100%; background: var(--green); border-radius: 999px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/"><div><strong>AbhayQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div></a>
+      <div class="nav-links">
+        <a class="nlink" href="/valuation">Stock Hub</a>
+        <a class="nlink" href="/mutual-funds">Mutual Funds</a>
+        <a class="nlink" href="/etf">ETF</a>
+        <a class="nlink" href="/compare">Compare</a>
+        <a class="nlink active" href="/bonds">Bonds &amp; Earnings</a>
+        <a class="nlink" href="/outlook">Market Outlook</a>
+        <a class="nlink" href="/pro">Algo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- LIVE MACRO & GOLD BENCHMARK -->
+    <div class="card">
+      <div class="card-head">
+        <h3>Fixed Income, Sovereign Gold Bonds &amp; Global Yields</h3>
+        <button class="btn" onclick="loadBonds(true)">↻ Refresh Live</button>
+      </div>
+      <div class="kpis" id="benchKpis"><div class="empty">Loading live Gold, USD/INR, SGB &amp; Yield benchmarks…</div></div>
+    </div>
+
+    <!-- SUB-TABS -->
+    <div class="subtabs">
+      <button class="stab active" data-pane="sgb" onclick="openPane('sgb')">Sovereign Gold Bonds (Live)</button>
+      <button class="stab" data-pane="tax" onclick="openPane('tax')">Post-Tax FD vs Debt vs Gold</button>
+      <button class="stab" data-pane="debt" onclick="openPane('debt')">Debt / Gilt / Liquid ETFs</button>
+      <button class="stab" data-pane="earnings" onclick="openPane('earnings')">Earnings Calendar &amp; Actions</button>
+    </div>
+
+    <!-- PANE: SGB -->
+    <section id="pane-sgb" class="tpane active">
+      <div class="card" id="sgbCard"><div class="empty">Loading all live NSE Sovereign Gold Bonds…</div></div>
+    </section>
+
+    <!-- PANE: POST-TAX CALCULATOR -->
+    <section id="pane-tax" class="tpane">
+      <div class="card">
+        <div class="card-head"><h3>Indian Post-Tax Return Battle (FD vs Debt ETF vs Gold ETF vs SGB)</h3><span class="ex-tag">Includes Budget 2024 tax rules</span></div>
+        <div class="calc-grid">
+          <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Investment (₹)</div><input id="cPrin" class="num-in" type="number" value="100000" step="10000" oninput="runPostTax()" /></div>
+          <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Holding Years</div><input id="cYrs" class="num-in" type="number" value="5" min="1" max="20" oninput="runPostTax()" /></div>
+          <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Your Tax Slab</div>
+            <select id="cSlab" class="sel" onchange="runPostTax()">
+              <option value="0">0% (No Tax)</option>
+              <option value="5">5%</option>
+              <option value="10">10%</option>
+              <option value="20">20%</option>
+              <option value="30" selected>30%</option>
+            </select>
+          </div>
+          <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">FD Rate (%/yr)</div><input id="cFd" class="num-in" type="number" value="7.0" step="0.1" oninput="runPostTax()" /></div>
+          <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Gold Expected (%/yr)</div><input id="cGold" class="num-in" type="number" value="10.0" step="0.5" oninput="runPostTax()" /></div>
+        </div>
+        <div id="postTaxOut"></div>
+      </div>
+    </section>
+
+    <!-- PANE: DEBT ETFs -->
+    <section id="pane-debt" class="tpane">
+      <div class="card" id="debtCard"><div class="empty">Loading live NSE Debt / Gilt / Liquid ETFs…</div></div>
+    </section>
+
+    <!-- PANE: EARNINGS CALENDAR & CORP ACTIONS -->
+    <section id="pane-earnings" class="tpane">
+      <div class="card">
+        <div class="card-head">
+          <h3>Upcoming Nifty Earnings Calendar &amp; Last EPS Surprise</h3>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="extraSyms" class="txt-in" style="width:210px;" placeholder="Add symbol (e.g. ZOMATO, BEL)" />
+            <button class="btn primary" onclick="loadEarnings(true)">Check</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="earningsTable"><div class="empty">Click this tab to fetch live upcoming earnings dates…</div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Live NSE Corporate Actions</h3><span class="ex-tag">Dividends · Splits · Bonus</span></div>
+        <div class="table-wrap" id="corpTable"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let EARN_LOADED = false;
+    const fmtNum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fmtPct = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(d)}%`;
+    const fmtInr = (v) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : "₹" + Math.round(Number(v)).toLocaleString("en-IN");
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    function openPane(id) {
+      document.querySelectorAll(".stab").forEach(b => b.classList.toggle("active", b.dataset.pane === id));
+      document.querySelectorAll(".tpane").forEach(p => p.classList.toggle("active", p.id === `pane-${id}`));
+      if (id === "tax") runPostTax();
+      if (id === "earnings" && !EARN_LOADED) loadEarnings(false);
+    }
+
+    async function loadBonds(refresh = false) {
+      try {
+        const d = await (await fetch(`/api/bonds/dashboard?refresh=${refresh ? "true" : "false"}`)).json();
+        const b = d.benchmark || {};
+        const pick = d.best_sgb_pick;
+        document.getElementById("benchKpis").innerHTML = `
+          <div class="kpi"><div class="lbl">24K Gold (Spot INR)</div><div class="val tnum">₹${fmtNum(b.gold_spot_inr_g, 0)}/g</div><div class="sub">$${fmtNum(b.gold_usd_oz, 0)}/oz</div></div>
+          <div class="kpi"><div class="lbl">India Landed Gold</div><div class="val tnum">₹${fmtNum(b.gold_india_landed_inr_g, 0)}/g</div><div class="sub">Incl. ~6% duty + 3% GST</div></div>
+          <div class="kpi"><div class="lbl">USD / INR</div><div class="val tnum">₹${fmtNum(b.usdinr, 2)}</div><div class="sub">FX rate</div></div>
+          <div class="kpi"><div class="lbl">US 10Y Yield</div><div class="val tnum">${b.us_10y_yield_pct ? fmtNum(b.us_10y_yield_pct) + '%' : '—'}</div><div class="sub">Global rate benchmark</div></div>
+          <div class="kpi"><div class="lbl">Lowest-Prem SGB</div><div class="val tnum ${pick && pick.prem_vs_gold_pct <= 2 ? 'g' : 'a'}" style="font-size:16px;">${pick ? esc(pick.symbol) : '—'}</div><div class="sub">${pick ? `${esc(pick.maturity)} · Prem ${fmtPct(pick.prem_vs_gold_pct)} · Eff ${pick.eff_coupon_pct}%` : 'NSE live'}</div></div>
+        `;
+
+        const sgbs = d.sgbs || [];
+        document.getElementById("sgbCard").innerHTML = `
+          <div class="card-head"><h3>All ${sgbs.length} Live NSE Sovereign Gold Bonds</h3><span class="ex-tag">${esc(d.sgb_timestamp || 'Live')} · Sorted by Liquidity</span></div>
+          <div class="muted" style="font-size:12px;margin-bottom:10px;">💡 RBI pays <b>2.5%/yr on the original Issue Price</b> (not market price), and capital gain is <b>0% tax if held to maturity</b>. Compare <b>Prem vs Gold %</b> before buying!</div>
+          <div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Maturity</th><th>Yrs Left</th><th>Market LTP</th><th>Issue Price</th><th>Prem vs Gold</th><th>Eff. Coupon</th><th>Status</th><th>Traded Val (Cr)</th><th>1Y %</th></tr></thead><tbody>
+          ${sgbs.map(s => `<tr>
+            <td><b>${esc(s.symbol)}</b></td>
+            <td>${esc(s.maturity)}</td>
+            <td class="tnum">${s.years_left ?? '—'}</td>
+            <td class="tnum"><b>₹${fmtNum(s.ltp, 2)}</b></td>
+            <td class="tnum muted">₹${fmtNum(s.issue_price, 0)}</td>
+            <td class="tnum ${s.prem_vs_gold_pct >= 6 ? 'r' : (s.prem_vs_gold_pct <= 2 ? 'g' : 'a')}"><b>${fmtPct(s.prem_vs_gold_pct)}</b></td>
+            <td class="tnum">${s.eff_coupon_pct ? fmtNum(s.eff_coupon_pct) + '%' : '—'}</td>
+            <td><span class="pill ${s.status === 'FAIR / GOOD' ? 'BUY' : (s.status === 'HIGH PREMIUM' ? 'AVOID' : 'HOLD')}">${esc(s.status)}</span></td>
+            <td class="tnum">₹${fmtNum(s.traded_val_cr, 2)}</td>
+            <td class="tnum ${s.ret_365d >= 0 ? 'g' : 'r'}">${fmtPct(s.ret_365d, 1)}</td>
+          </tr>`).join("")}
+          </tbody></table></div>
+        `;
+
+        const debts = d.debt_etfs || [];
+        document.getElementById("debtCard").innerHTML = `
+          <div class="card-head"><h3>Top Live Debt, Gilt &amp; Liquid ETFs (NSE)</h3><span class="ex-tag">${debts.length} ETFs</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Underlying</th><th>LTP</th><th>iNAV</th><th>Prem/Disc</th><th>Traded Val (Cr)</th><th>30D %</th><th>1Y %</th></tr></thead><tbody>
+          ${debts.map(r => `<tr>
+            <td><b>${esc(r.symbol)}</b></td>
+            <td>${esc((r.assets || r.name || '').slice(0, 42))}</td>
+            <td class="tnum">₹${fmtNum(r.ltp)}</td>
+            <td class="tnum">₹${fmtNum(r.inav)}</td>
+            <td class="tnum">${fmtPct(r.premium_pct)}</td>
+            <td class="tnum">₹${fmtNum(r.traded_val_cr, 2)}</td>
+            <td class="tnum ${r.ret_30d >= 0 ? 'g' : 'r'}">${fmtPct(r.ret_30d, 2)}</td>
+            <td class="tnum ${r.ret_365d >= 0 ? 'g' : 'r'}">${fmtPct(r.ret_365d, 2)}</td>
+          </tr>`).join("")}
+          </tbody></table></div>
+        `;
+      } catch (e) {
+        document.getElementById("sgbCard").innerHTML = `<div class="empty r">Failed to load live Bonds &amp; SGB feed.</div>`;
+      }
+    }
+
+    async function runPostTax() {
+      const qs = new URLSearchParams({
+        principal: document.getElementById("cPrin").value || 100000,
+        years: document.getElementById("cYrs").value || 5,
+        tax_slab_pct: document.getElementById("cSlab").value || 30,
+        fd_rate_pct: document.getElementById("cFd").value || 7.0,
+        gold_cagr_pct: document.getElementById("cGold").value || 10.0,
+      });
+      try {
+        const d = await (await fetch(`/api/bonds/post-tax?${qs}`)).json();
+        const rows = d.rows || [];
+        const maxFv = Math.max(...rows.map(r => r.net_fv), 1);
+        document.getElementById("postTaxOut").innerHTML = `
+          <div class="table-wrap"><table><thead><tr><th>#</th><th>Instrument</th><th>Gross Corpus</th><th>Tax Paid</th><th>Net Post-Tax Corpus</th><th>Net CAGR</th><th>Rule Note</th></tr></thead><tbody>
+          ${rows.map((r, i) => `<tr>
+            <td>${i === 0 ? '<span class="pill BUY">WINNER</span>' : i + 1}</td>
+            <td><b>${esc(r.name)}</b><div class="bar-track" style="width:140px;"><div class="bar-fill" style="width:${(r.net_fv / maxFv) * 100}%;background:${i === 0 ? 'var(--green)' : '#387ed1'};"></div></div></td>
+            <td class="tnum">${fmtInr(r.gross_fv)}</td>
+            <td class="tnum r">${fmtInr(r.tax_paid)}</td>
+            <td class="tnum g"><b>${fmtInr(r.net_fv)}</b></td>
+            <td class="tnum"><b>${fmtNum(r.post_tax_cagr_pct)}%</b></td>
+            <td class="muted" style="font-size:11.5px;">${esc(r.note)}</td>
+          </tr>`).join("")}
+          </tbody></table></div>
+        `;
+      } catch (e) {}
+    }
+
+    async function loadEarnings(forceExtra = false) {
+      const extra = document.getElementById("extraSyms").value.trim();
+      document.getElementById("earningsTable").innerHTML = `<div class="empty">Fetching live Nifty 50 upcoming quarterly earnings dates &amp; EPS surprises…</div>`;
+      try {
+        const d = await (await fetch(`/api/earnings/calendar?symbols=${encodeURIComponent(extra)}&refresh=${forceExtra ? 'true' : 'false'}`)).json();
+        EARN_LOADED = true;
+        const rows = d.earnings || [];
+        document.getElementById("earningsTable").innerHTML = `<table><thead><tr><th>Symbol</th><th>Company</th><th>Next Earnings Date</th><th>EPS Est</th><th>Rev Est (Cr)</th><th>Last Report</th><th>Actual vs Est</th><th>Surprise %</th></tr></thead><tbody>
+        ${rows.map(r => `<tr>
+          <td><b>${esc(r.symbol)}</b></td>
+          <td>${esc(r.name)}</td>
+          <td class="tnum"><b>${esc(r.next_earnings_date || 'TBA')}</b> ${r.next_earnings_date ? `<span class="ex-tag">${r.is_estimate ? 'Est' : 'Confirmed'}</span>` : ''}</td>
+          <td class="tnum">${r.eps_estimate !== null ? '₹' + fmtNum(r.eps_estimate) : '—'}</td>
+          <td class="tnum">${r.rev_estimate_cr ? '₹' + Math.round(r.rev_estimate_cr).toLocaleString('en-IN') : '—'}</td>
+          <td class="tnum muted">${esc(r.last_report_date || '—')}</td>
+          <td class="tnum">${r.last_reported_eps !== null ? `₹${fmtNum(r.last_reported_eps)} vs ₹${fmtNum(r.last_eps_estimate)}` : '—'}</td>
+          <td class="tnum ${r.last_surprise_pct >= 0 ? 'g' : 'r'}"><b>${fmtPct(r.last_surprise_pct)}</b></td>
+        </tr>`).join("")}
+        </tbody></table>`;
+
+        const ca = d.corp_actions || [];
+        document.getElementById("corpTable").innerHTML = ca.length
+          ? `<table><thead><tr><th>Ex-Date</th><th>Symbol</th><th>Company</th><th>Action / Dividend / Split</th></tr></thead><tbody>${ca.map(c => `<tr><td class="tnum">${esc(c.ex_date)}</td><td><b>${esc(c.symbol)}</b></td><td>${esc(c.company)}</td><td>${esc(c.subject)}</td></tr>`).join("")}</tbody></table>`
+          : `<div class="empty">No corporate actions returned right now.</div>`;
+      } catch (e) {
+        document.getElementById("earningsTable").innerHTML = `<div class="empty r">Failed to load earnings calendar.</div>`;
+      }
+    }
+
+    // Boot
+    loadBonds(false);
+    runPostTax();
+  </script>
+</body>
+</html>

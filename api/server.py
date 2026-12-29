@@ -66,6 +66,8 @@ from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
 from src.cpr import attach_cpr, summarize_latest_cpr
 from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_funds
 from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
+from src.compare_engine import POPULAR_BATTLES, compare_assets
+from src.fixed_income import compare_fixed_income_post_tax, fetch_earnings_and_actions, get_fixed_income_dashboard
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -89,6 +91,8 @@ VALUATION_PATH = Path(__file__).resolve().parent / "valuation.html"
 SHELL_PATH = Path(__file__).resolve().parent / "shell.html"
 MF_PATH = Path(__file__).resolve().parent / "mutual_funds.html"
 ETF_PATH = Path(__file__).resolve().parent / "etf.html"
+COMPARE_PATH = Path(__file__).resolve().parent / "compare.html"
+BONDS_PATH = Path(__file__).resolve().parent / "bonds.html"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
     ("^NSEI", "NIFTY 50"),
@@ -337,6 +341,68 @@ def api_etf_compare_popular() -> dict:
                 rows.append(res)
     rows.sort(key=lambda x: x["score"], reverse=True)
     return {"count": len(rows), "rows": rows}
+
+
+@app.get("/compare", response_class=HTMLResponse)
+def compare_page() -> str:
+    """Universal Side-by-Side Comparison (Stocks + Mutual Funds + ETFs)."""
+    return COMPARE_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/compare/presets")
+def api_compare_presets() -> list:
+    return POPULAR_BATTLES
+
+
+class CompareRequest(BaseModel):
+    items: List[dict] = Field(..., min_length=2, max_length=4)
+    years: int = 3
+
+
+@app.post("/api/compare/run")
+def api_compare_run(req: CompareRequest) -> dict:
+    try:
+        return compare_assets(items=req.items, chart_years=req.years)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/bonds", response_class=HTMLResponse)
+def bonds_page() -> str:
+    """Bonds, Sovereign Gold Bonds (SGB), Post-Tax FD Comparator & Earnings Calendar."""
+    return BONDS_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/bonds/dashboard")
+def api_bonds_dashboard(refresh: bool = Query(False)) -> dict:
+    return get_fixed_income_dashboard(force_refresh=refresh)
+
+
+@app.get("/api/bonds/post-tax")
+def api_bonds_post_tax(
+    principal: float = Query(100000.0, ge=1000),
+    years: int = Query(5, ge=1, le=30),
+    tax_slab_pct: float = Query(30.0, ge=0, le=45),
+    fd_rate_pct: float = Query(7.0, ge=0, le=20),
+    debt_etf_pct: float = Query(7.2, ge=0, le=20),
+    gold_cagr_pct: float = Query(10.0, ge=-10, le=30),
+    sgb_coupon_pct: float = Query(1.2, ge=0, le=5),
+) -> dict:
+    return compare_fixed_income_post_tax(
+        principal=principal,
+        years=years,
+        tax_slab_pct=tax_slab_pct,
+        fd_rate_pct=fd_rate_pct,
+        debt_etf_pct=debt_etf_pct,
+        gold_cagr_pct=gold_cagr_pct,
+        sgb_coupon_pct=sgb_coupon_pct,
+    )
+
+
+@app.get("/api/earnings/calendar")
+def api_earnings_calendar(symbols: str = Query(""), refresh: bool = Query(False)) -> dict:
+    extras = [s.strip() for s in symbols.split(",") if s.strip()] if symbols else None
+    return fetch_earnings_and_actions(extra_symbols=extras, force_refresh=refresh)
 
 
 @app.get("/simple-view", response_class=HTMLResponse)

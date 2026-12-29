@@ -101,9 +101,9 @@
     .main-tabs::-webkit-scrollbar { display: none; }
     .mtab {
       position: relative; border: none; background: transparent;
-      color: var(--muted); font-weight: 600; font-size: 13.5px;
-      padding: 0 15px; cursor: pointer; white-space: nowrap;
-      display: inline-flex; align-items: center; gap: 6px;
+      color: var(--muted); font-weight: 600; font-size: 13px;
+      padding: 0 11px; cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 5px;
       transition: color .15s ease;
     }
     .mtab:hover { color: var(--text); }
@@ -181,6 +181,8 @@
       <button class="mtab active" data-tab="stock-hub" onclick="openTab('stock-hub')">Stock Hub</button>
       <button class="mtab" data-tab="mutual-funds" onclick="openTab('mutual-funds')">Mutual Funds</button>
       <button class="mtab" data-tab="etf" onclick="openTab('etf')">ETF</button>
+      <button class="mtab" data-tab="compare" onclick="openTab('compare')">Compare</button>
+      <button class="mtab" data-tab="bonds" onclick="openTab('bonds')">Bonds &amp; Earnings</button>
       <button class="mtab" data-tab="market-outlook" onclick="openTab('market-outlook')">Market Outlook</button>
       <button class="mtab" data-tab="algo" onclick="openTab('algo')">Algo</button>
     </nav>
@@ -202,6 +204,8 @@
     <iframe id="frame-stock-hub" class="tab-frame active" title="Stock Hub"></iframe>
     <iframe id="frame-mutual-funds" class="tab-frame" title="Mutual Funds"></iframe>
     <iframe id="frame-etf" class="tab-frame" title="ETF"></iframe>
+    <iframe id="frame-compare" class="tab-frame" title="Compare"></iframe>
+    <iframe id="frame-bonds" class="tab-frame" title="Bonds &amp; Earnings"></iframe>
     <iframe id="frame-market-outlook" class="tab-frame" title="Market Outlook"></iframe>
     <iframe id="frame-algo" class="tab-frame" title="Algo"></iframe>
   </main>
@@ -211,6 +215,8 @@
       "stock-hub": "/stock/RELIANCE.NS?embed=1",
       "mutual-funds": "/mutual-funds?embed=1",
       "etf": "/etf?embed=1",
+      "compare": "/compare?embed=1",
+      "bonds": "/bonds?embed=1",
       "market-outlook": "/outlook?embed=1",
       "algo": "/pro?embed=1",
     };
