@@ -1,4 +1,4 @@
-# ArthaQuant — Equity Research & Algo Terminal
+# AbhayQuant — Equity Research & Algo Terminal
 
 **Engineered by Abhay Thakur**
 
