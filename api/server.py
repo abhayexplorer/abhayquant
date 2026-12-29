@@ -63,6 +63,7 @@ from src.trade_plan import (
     get_style_meta,
 )
 from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
+from src.cpr import attach_cpr, summarize_latest_cpr
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -246,6 +247,8 @@ def _compute_hub_technical(sig_sym: str, pair: str, capital: float, risk_pct: fl
     mtf = api_mtf_conviction(symbol=sig_sym, pair=pair, capital=capital, risk_pct=risk_pct, allow_short=True)
     raw = fetch_ohlcv(symbol=sig_sym, interval=ltf_iv, period=period, use_cache=not refresh)
     prep = build_mtf_dataframe(raw, htf_rule=htf_rule)
+    prep_cpr = attach_cpr(prep, interval=ltf_iv)
+    cpr_info = summarize_latest_cpr(prep_cpr, interval=ltf_iv)
     tail = prep.tail(220)
     last = tail.iloc[-1]
 
@@ -284,7 +287,7 @@ def _compute_hub_technical(sig_sym: str, pair: str, capital: float, risk_pct: fl
         {"ratio": "1.272", "label": "Down Ext 1", "price": round(f0 - 1.272 * rng, 2), "kind": "ext"},
         {"ratio": "1.618", "label": "Down Ext 2", "price": round(f0 - 1.618 * rng, 2), "kind": "ext"},
     ]
-    out = {"mtf": mtf, "candles": candles, "fib_levels": fib_levels, "pair": pair, "ltf_interval": ltf_iv}
+    out = {"mtf": mtf, "candles": candles, "fib_levels": fib_levels, "cpr": cpr_info, "pair": pair, "ltf_interval": ltf_iv}
     _HUB_TECH_CACHE[ckey] = (_time.time(), out)
     return out
 

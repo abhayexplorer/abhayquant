@@ -445,6 +445,7 @@
                 <span class="muted" style="font-size:11.5px;">TradingView Lightweight Charts engine · Zoom, pan &amp; crosshair with 0.382 / 0.618 lines</span>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button class="btn sm active-toggle" id="btnToggleCPR" onclick="toggleCPR()">CPR Lines</button>
                 <button class="btn sm active-toggle" id="btnModeTV" onclick="setChartMode('tv')">TradingView Live</button>
                 <button class="btn sm" id="btnModeFib" onclick="setChartMode('fib')">Fib Map SVG</button>
                 <a class="btn sm" id="tvExtLink" href="https://www.tradingview.com/" target="_blank" rel="noopener">Open TV ↗</a>
@@ -458,6 +459,7 @@
           <div style="display:flex;flex-direction:column;gap:14px;">
             <div class="card" style="margin:0;" id="decisionCard"><div class="skel" style="height:170px;"></div></div>
             <div class="card" style="margin:0;" id="gatesCard"><div class="skel" style="height:200px;"></div></div>
+            <div class="card" style="margin:0;" id="cprCard"></div>
           </div>
         </div>
 
@@ -622,6 +624,7 @@
     let EXCHANGE = "ALL";
     let CURRENT_SYMBOL = "RELIANCE.NS";
     let CHART_MODE = "tv";
+    let SHOW_CPR = true;
     let LAST_TV_SYMBOL = "";
     let LAST_HUB = null;
     let ACTIVE_FIN_TAB = "quarters";
@@ -757,6 +760,23 @@
         }
       });
 
+      // Crisp CPR (Central Pivot Range) Price Lines when toggled ON
+      const cprData = (LAST_HUB && LAST_HUB.technical && LAST_HUB.technical.cpr) || null;
+      if (SHOW_CPR && cprData && cprData.available) {
+        [
+          [cprData.tc, "#a855f7", "CPR TC", 1, 1],
+          [cprData.pivot, "#f59e0b", "CPR P", 1, 2],
+          [cprData.bc, "#a855f7", "CPR BC", 1, 1],
+        ].forEach(([pr, col, ttl, lw, ls]) => {
+          if (pr != null) {
+            cSeries.createPriceLine({
+              price: pr, color: col, lineWidth: lw, lineStyle: ls,
+              axisLabelVisible: true, title: ttl,
+            });
+          }
+        });
+      }
+
       const last = candles[candles.length - 1];
       hud.innerHTML = `<b>${esc(tvSym)}</b> · ${esc(last.t)} · O ${last.o.toFixed(2)} · H ${last.h.toFixed(2)} · L ${last.l.toFixed(2)} · <b class="${last.c >= last.o ? 'g' : 'r'}">C ${last.c.toFixed(2)}</b>`;
       chart.subscribeCrosshairMove(param => {
@@ -778,6 +798,15 @@
         }
       });
       LW_RO.observe(mount);
+    }
+
+    function toggleCPR() {
+      SHOW_CPR = !SHOW_CPR;
+      document.getElementById("btnToggleCPR").classList.toggle("active-toggle", SHOW_CPR);
+      if (CHART_MODE === "tv" && LAST_HUB && LAST_HUB.technical) {
+        const d = LAST_HUB.fundamentals || {};
+        mountTradingView(LAST_HUB.technical.candles, LAST_HUB.technical.fib_levels, toTradingViewSymbol(d.signal_symbol || LAST_HUB.symbol, d.nse_symbol));
+      }
     }
 
     function setChartMode(mode) {
@@ -1030,6 +1059,40 @@
         <div class="card-head"><h3>5-Gate Fib Check</h3><span class="pill ${techCls}">${esc(techVerdict)} · ${mtf ? mtf.score : 0}/5</span></div>
         ${mtf ? (mtf.gates || []).map(g => `<div class="gate-row ${g.status}"><div><b>${esc(g.label)}</b><div class="muted" style="font-size:11px;">${esc(g.detail)}</div></div><span class="pill ${g.status === 'PASS' ? 'BUY' : (g.status === 'FAIL' ? 'AVOID' : 'HOLD')}">${esc(g.status)}</span></div>`).join("") : `<div class="empty">No technical gates available.</div>`}
       `;
+
+      // CPR (Central Pivot Range) Live Card
+      const cpr = (tech && tech.cpr) || null;
+      const cprCard = document.getElementById("cprCard");
+      if (cprCard) {
+        if (cpr && cpr.available) {
+          const wCls = cpr.width_type === "NARROW" ? "BUY" : (cpr.width_type === "WIDE" ? "AVOID" : "FAIR");
+          const pCls = cpr.position === "ABOVE CPR" ? "BUY" : (cpr.position === "BELOW CPR" ? "AVOID" : "HOLD");
+          const pairNow = document.getElementById("pairSel").value;
+          const tip = (pairNow === "1h_to_15m" || pairNow === "D_to_4h")
+            ? "Backtest tip: Narrow CPR flipped Intraday/Swing OOS expectancy positive."
+            : (pairNow === "W_to_D" ? "Backtest tip: Skipping entries INSIDE CPR improved Positional OOS expectancy." : "Backtest tip: On weekly/monthly horizons use CPR as support/resistance only.");
+          cprCard.innerHTML = `
+            <div class="card-head" style="margin-bottom:8px;">
+              <h3>${esc(cpr.period_label)} CPR Levels</h3>
+              <div style="display:flex;gap:5px;">
+                <span class="pill ${wCls}">${esc(cpr.width_type)} (${cpr.width_pct}%)</span>
+                <span class="pill ${pCls}">${esc(cpr.position)}</span>
+              </div>
+            </div>
+            <div class="plan-grid" style="margin-top:0;">
+              <div class="p-cell"><div class="pl">Top (TC)</div><div class="pv tnum">${fmtPrice(cpr.tc, cur)}</div></div>
+              <div class="p-cell"><div class="pl">Pivot (P)</div><div class="pv tnum a">${fmtPrice(cpr.pivot, cur)}</div></div>
+              <div class="p-cell"><div class="pl">Bottom (BC)</div><div class="pv tnum">${fmtPrice(cpr.bc, cur)}</div></div>
+              <div class="p-cell"><div class="pl">R1</div><div class="pv tnum g">${fmtPrice(cpr.r1, cur)}</div></div>
+              <div class="p-cell"><div class="pl">S1</div><div class="pv tnum r">${fmtPrice(cpr.s1, cur)}</div></div>
+              <div class="p-cell"><div class="pl">Width Ratio</div><div class="pv tnum">${cpr.width_ratio != null ? cpr.width_ratio.toFixed(2) + "×" : "—"}</div></div>
+            </div>
+            <div class="muted" style="font-size:11.5px;margin-top:8px;">${esc(cpr.note)}<br/><b>${esc(tip)}</b></div>
+          `;
+        } else {
+          cprCard.innerHTML = `<div class="card-head"><h3>CPR Levels</h3></div><div class="empty">Not enough bars for CPR.</div>`;
+        }
+      }
 
       // KNOW THIS COMPANY IN 30 SECONDS (Beginner-Friendly Business Decoder)
       const bp = d.business_profile || {};

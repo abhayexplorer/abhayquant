@@ -1,0 +1,21 @@
+style,mode,full_n,full_wr,full_exp_r,oos_n,oos_wr,oos_exp_r
+Intraday (15m / Daily CPR),baseline,297,59.6,0.07,93,53.8,-0.048
+Intraday (15m / Daily CPR),cpr_avoid_mid,276,60.9,0.09,80,55.0,-0.038
+Intraday (15m / Daily CPR),cpr_direction,255,60.4,0.08,74,54.1,-0.047
+Intraday (15m / Daily CPR),cpr_narrow_only,141,61.7,0.108,51,60.8,0.089
+Intraday (15m / Daily CPR),cpr_dir_notwide,174,58.6,0.056,56,53.6,-0.044
+Swing (4h / Daily CPR),baseline,236,58.1,0.039,82,53.7,-0.016
+Swing (4h / Daily CPR),cpr_avoid_mid,225,59.1,0.061,79,53.2,-0.016
+Swing (4h / Daily CPR),cpr_direction,218,58.7,0.066,74,55.4,0.023
+Swing (4h / Daily CPR),cpr_narrow_only,155,58.1,0.057,56,60.7,0.109
+Swing (4h / Daily CPR),cpr_dir_notwide,179,55.3,0.002,64,56.2,0.025
+Positional (1d / Weekly CPR),baseline,322,60.2,0.087,104,60.6,0.063
+Positional (1d / Weekly CPR),cpr_avoid_mid,305,61.0,0.102,102,61.8,0.089
+Positional (1d / Weekly CPR),cpr_direction,285,60.4,0.084,91,60.4,0.049
+Positional (1d / Weekly CPR),cpr_narrow_only,186,61.3,0.109,63,57.1,0.0
+Positional (1d / Weekly CPR),cpr_dir_notwide,215,61.9,0.118,66,60.6,0.045
+Long-Term (1wk / Monthly CPR),baseline,100,72.0,0.318,32,68.8,0.285
+Long-Term (1wk / Monthly CPR),cpr_avoid_mid,100,73.0,0.322,32,68.8,0.252
+Long-Term (1wk / Monthly CPR),cpr_direction,99,71.7,0.279,30,66.7,0.202
+Long-Term (1wk / Monthly CPR),cpr_narrow_only,69,66.7,0.235,20,65.0,0.229
+Long-Term (1wk / Monthly CPR),cpr_dir_notwide,80,68.8,0.233,27,63.0,0.15
