@@ -64,6 +64,7 @@ from src.trade_plan import (
 )
 from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
 from src.cpr import attach_cpr, summarize_latest_cpr
+from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_funds
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -85,6 +86,7 @@ SIMPLE_PATH = Path(__file__).resolve().parent / "simple.html"
 OUTLOOK_PATH = Path(__file__).resolve().parent / "outlook.html"
 VALUATION_PATH = Path(__file__).resolve().parent / "valuation.html"
 SHELL_PATH = Path(__file__).resolve().parent / "shell.html"
+MF_PATH = Path(__file__).resolve().parent / "mutual_funds.html"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
     ("^NSEI", "NIFTY 50"),
@@ -189,6 +191,68 @@ def _candles_to_df(candles: List[Candle]) -> pd.DataFrame:
 def unified_shell() -> str:
     """Unified Groww / Zerodha style top-tab portal (Stock Hub, Simple Desk, Market Outlook, Pro Studio)."""
     return SHELL_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/mutual-funds", response_class=HTMLResponse)
+def mutual_funds_page() -> str:
+    """In-depth Indian Mutual Funds Analyzer (AMFI + Groww + Kuvera)."""
+    return MF_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/mf/popular")
+def api_mf_popular() -> list:
+    return POPULAR_FUNDS
+
+
+@app.get("/api/mf/search")
+def api_mf_search(q: str = Query(""), limit: int = Query(18, ge=1, le=40)) -> list:
+    return search_mutual_funds(query=q, limit=limit)
+
+
+@app.get("/api/mf/analyze")
+def api_mf_analyze(
+    code: str = Query("122639"),
+    search_id: str = Query(""),
+    refresh: bool = Query(False),
+) -> dict:
+    try:
+        return analyze_mutual_fund(scheme_code=code, search_id=search_id, force_refresh=refresh)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/mf/compare-popular")
+def api_mf_compare_popular() -> dict:
+    def _one(item: dict) -> Optional[dict]:
+        try:
+            d = analyze_mutual_fund(item["code"], force_refresh=False)
+            return {
+                "code": d["scheme_code"],
+                "name": d["name"],
+                "sub_category": d.get("sub_category") or item["cat"],
+                "aum_cr": d.get("aum_cr"),
+                "expense_ratio": d.get("expense_ratio"),
+                "rating": d.get("rating"),
+                "r1y": d["trailing"].get("1y"),
+                "r3y": d["trailing"].get("3y"),
+                "r5y": d["trailing"].get("5y"),
+                "alpha": d["risk"].get("alpha"),
+                "sharpe": d["risk"].get("sharpe"),
+                "score": d["evaluation"]["score"],
+                "verdict": d["evaluation"]["verdict"],
+            }
+        except Exception:
+            return None
+
+    rows: list = []
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futs = [pool.submit(_one, x) for x in POPULAR_FUNDS]
+        for fut in as_completed(futs):
+            res = fut.result()
+            if res is not None:
+                rows.append(res)
+    rows.sort(key=lambda x: x["score"], reverse=True)
+    return {"count": len(rows), "rows": rows}
 
 
 @app.get("/simple-view", response_class=HTMLResponse)

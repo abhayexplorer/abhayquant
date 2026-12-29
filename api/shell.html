@@ -179,6 +179,7 @@
 
     <nav class="main-tabs" role="tablist">
       <button class="mtab active" data-tab="stock-hub" onclick="openTab('stock-hub')">Stock Hub</button>
+      <button class="mtab" data-tab="mutual-funds" onclick="openTab('mutual-funds')">Mutual Funds</button>
       <button class="mtab" data-tab="market-outlook" onclick="openTab('market-outlook')">Market Outlook</button>
       <button class="mtab" data-tab="algo" onclick="openTab('algo')">Algo</button>
     </nav>
@@ -198,6 +199,7 @@
   <!-- KEEP-ALIVE SEAMLESS TAB FRAMES -->
   <main class="viewport">
     <iframe id="frame-stock-hub" class="tab-frame active" title="Stock Hub"></iframe>
+    <iframe id="frame-mutual-funds" class="tab-frame" title="Mutual Funds"></iframe>
     <iframe id="frame-market-outlook" class="tab-frame" title="Market Outlook"></iframe>
     <iframe id="frame-algo" class="tab-frame" title="Algo"></iframe>
   </main>
@@ -205,6 +207,7 @@
   <script>
     const TAB_URLS = {
       "stock-hub": "/stock/RELIANCE.NS?embed=1",
+      "mutual-funds": "/mutual-funds?embed=1",
       "market-outlook": "/outlook?embed=1",
       "algo": "/pro?embed=1",
     };

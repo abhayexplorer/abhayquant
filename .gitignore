@@ -10,5 +10,6 @@ data/whatsapp_config.json
 data/nse_master.json
 data/fundamentals_cache/
 data/intel_cache/
+data/mf_cache/
 .env
 *.log

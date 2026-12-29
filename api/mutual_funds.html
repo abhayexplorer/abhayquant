@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AbhayQuant — Mutual Funds Analyzer</title>
+  <script src="/static/lightweight-charts.js"></script>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #161c24;
+      --soft: #1d2530;
+      --border: rgba(148,163,184,0.16);
+      --text: #f1f5f9;
+      --muted: #8b98a8;
+      --green: #00d09c;
+      --green-dim: rgba(0,208,156,0.14);
+      --red: #eb5b3c;
+      --red-dim: rgba(235,91,60,0.15);
+      --amber: #f59e0b;
+      --accent: #387ed1;
+      --accent2: #00b386;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); }
+    .r { color: var(--red); }
+    .a { color: var(--amber); }
+    .muted { color: var(--muted); }
+
+    .navbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); padding: 11px 20px; }
+    .nav-inner { max-width: 1320px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { text-decoration: none; color: var(--text); }
+    .brand strong { display: block; font-size: 16px; }
+    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
+    .nav-links { display: flex; gap: 6px; }
+    .nlink { text-decoration: none; padding: 7px 13px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .nlink.active { color: #fff; background: #00b386; }
+
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 16px 20px 48px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 17px; margin-bottom: 14px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 11px; }
+    .card-head h3 { margin: 0; font-size: 15px; font-weight: 800; }
+
+    .search-row { display: grid; grid-template-columns: 1fr auto; gap: 9px; align-items: center; }
+    @media (max-width: 720px) { .search-row { grid-template-columns: 1fr; } }
+    .search-wrap { position: relative; }
+    .search-input {
+      width: 100%; padding: 10px 14px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--soft); color: var(--text);
+      font-size: 13.5px; font-weight: 600; outline: none;
+    }
+    .search-input:focus { border-color: var(--green); }
+    .dropdown {
+      position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 50;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+      max-height: 310px; overflow-y: auto; box-shadow: 0 14px 36px rgba(0,0,0,0.3); display: none;
+    }
+    .dd-item { padding: 9px 13px; display: flex; justify-content: space-between; gap: 10px; cursor: pointer; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .dd-item:hover { background: var(--green-dim); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .chip { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--text); cursor: pointer; }
+    .chip:hover { border-color: var(--green); color: var(--green); }
+
+    .btn { padding: 8px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-weight: 700; font-size: 12.5px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+    .btn.primary { background: #00b386; color: #fff; border-color: #00b386; }
+    .btn.sm { padding: 5px 10px; font-size: 11.5px; }
+    .btn.active-toggle { background: #00b386; color: #fff; border-color: #00b386; }
+
+    .pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; }
+    .pill.BUY { background: var(--green); color: #fff; }
+    .pill.AVOID { background: var(--red); color: #fff; }
+    .pill.HOLD { background: var(--amber); color: #1f1402; }
+    .pill.src { background: var(--green-dim); border: 1px solid rgba(0,179,134,0.35); color: var(--green); }
+    .ex-tag { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); }
+
+    .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 14px; }
+    @media (max-width: 1020px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 11px; padding: 11px 13px; }
+    .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 20px; font-weight: 800; margin-top: 2px; }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+    .subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .stab { padding: 8px 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 800; font-size: 13px; cursor: pointer; }
+    .stab.active { background: #00b386; color: #fff; border-color: #00b386; }
+    .tpane { display: none; }
+    .tpane.active { display: block; }
+
+    .main-grid { display: grid; grid-template-columns: 1.45fr 0.55fr; gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 1000px) { .main-grid { grid-template-columns: 1fr; } }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+
+    .nav-chart { width: 100%; height: 320px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); position: relative; }
+    .checklist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+    .checklist li { padding: 7px 10px; border-radius: 9px; background: var(--soft); border: 1px solid var(--border); }
+    .checklist.pro li { border-left: 3px solid var(--green); }
+    .checklist.con li { border-left: 3px solid var(--red); }
+
+    .bar-row { margin-bottom: 9px; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+    .bar-track { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; border: 1px solid var(--border); }
+    .bar-fill { height: 100%; background: var(--green); border-radius: 999px; }
+    .bar-fill.cat { background: #387ed1; }
+
+    .p-cell { background: var(--soft); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; }
+    .p-cell .pl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+    .p-cell .pv { font-size: 15px; font-weight: 800; margin-top: 2px; }
+    .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    @media (max-width: 640px) { .plan-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .table-wrap { overflow-x: auto; max-height: 540px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-size: 10.5px; text-transform: uppercase; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    td { padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tr.click:hover { background: var(--green-dim); cursor: pointer; }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/"><div><strong>AbhayQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div></a>
+      <div class="nav-links">
+        <a class="nlink" href="/valuation">Stock Hub</a>
+        <a class="nlink active" href="/mutual-funds">Mutual Funds</a>
+        <a class="nlink" href="/outlook">Market Outlook</a>
+        <a class="nlink" href="/pro">Algo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- SEARCH -->
+    <div class="card">
+      <div class="search-row">
+        <div class="search-wrap">
+          <input id="mfSearch" class="search-input" type="text" autocomplete="off"
+                 placeholder="Search ANY of 40,000+ Indian Mutual Funds (e.g. Parag Parikh, HDFC Mid Cap, Nifty 50 Index, Small Cap)..."
+                 oninput="onMfSearch()" onkeydown="if(event.key==='Enter'){pickFirst();}" />
+          <div id="mfDrop" class="dropdown"></div>
+        </div>
+        <button class="btn primary" onclick="pickFirst()">Analyze Fund</button>
+      </div>
+      <div class="chips" id="popularChips"></div>
+    </div>
+
+    <!-- HERO -->
+    <div class="card" id="mfHero"><div class="empty">Loading in-depth Mutual Fund analysis (AMFI + Groww + Kuvera)…</div></div>
+
+    <!-- 4 TABS -->
+    <div class="subtabs">
+      <button class="stab active" data-tab="overview" onclick="switchTab('overview')">Overview &amp; SIP</button>
+      <button class="stab" data-tab="holdings" onclick="switchTab('holdings')">Holdings &amp; Sectors</button>
+      <button class="stab" data-tab="risk" onclick="switchTab('risk')">Risk &amp; Rolling 3Y</button>
+      <button class="stab" data-tab="compare" onclick="switchTab('compare')">Compare Top Funds</button>
+    </div>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="pane-overview" class="tpane active">
+      <div class="main-grid">
+        <div class="card" style="margin:0;">
+          <div class="card-head">
+            <div>
+              <h3>Historical NAV Performance</h3>
+              <span class="muted" style="font-size:11.5px;">Full AMFI daily NAV history · TradingView Lightweight Charts</span>
+            </div>
+            <div style="display:flex;gap:5px;">
+              <button class="btn sm" data-r="1y" onclick="setRange('1y')">1Y</button>
+              <button class="btn sm" data-r="3y" onclick="setRange('3y')">3Y</button>
+              <button class="btn sm active-toggle" data-r="5y" onclick="setRange('5y')">5Y</button>
+              <button class="btn sm" data-r="all" onclick="setRange('all')">ALL</button>
+            </div>
+          </div>
+          <div id="navChartBox" class="nav-chart"></div>
+          <div id="retCompareBox" style="margin-top:14px;"></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="card" style="margin:0;" id="mfVerdictCard"></div>
+          <div class="card" style="margin:0;" id="mfInfoCard"></div>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE SIP CALCULATOR -->
+      <div class="card">
+        <div class="card-head">
+          <h3>SIP Wealth Simulator (Using This Fund's Historical Return)</h3>
+          <span class="muted tnum" id="sipRateLbl" style="font-size:12px;"></span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:16px;align-items:center;">
+          <div>
+            <label style="font-size:12px;font-weight:700;" class="muted">Monthly SIP: <b id="sipAmtTxt" style="color:var(--text);">₹10,000</b></label>
+            <input type="range" id="sipAmt" min="1000" max="100000" step="1000" value="10000" oninput="calcSip()" style="width:100%;" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;" class="muted">Duration: <b id="sipYrsTxt" style="color:var(--text);">10 Years</b></label>
+            <input type="range" id="sipYrs" min="1" max="25" step="1" value="10" oninput="calcSip()" style="width:100%;" />
+          </div>
+          <div class="plan-grid">
+            <div class="p-cell"><div class="pl">Invested</div><div class="pv tnum" id="sipInv">—</div></div>
+            <div class="p-cell"><div class="pl">Est. Gains</div><div class="pv tnum g" id="sipGain">—</div></div>
+            <div class="p-cell"><div class="pl">Total Corpus</div><div class="pv tnum" id="sipTot">—</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col" id="mfProsCons"></div>
+    </section>
+
+    <!-- TAB 2: HOLDINGS & SECTORS -->
+    <section id="pane-holdings" class="tpane">
+      <div class="two-col">
+        <div class="card" style="margin:0;" id="assetAllocCard"></div>
+        <div class="card" style="margin:0;" id="sectorAllocCard"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3 id="holdingsTitle">Top Stock &amp; Instrument Holdings</h3>
+          <input id="holdFilter" class="search-input" style="max-width:240px;padding:6px 10px;font-size:12px;" placeholder="Filter holding or sector..." oninput="renderHoldings()" />
+        </div>
+        <div class="table-wrap" id="holdingsWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RISK & ROLLING 3Y -->
+    <section id="pane-risk" class="tpane">
+      <div class="card" id="riskGridCard"></div>
+      <div class="two-col">
+        <div class="card" style="margin:0;" id="rollingCard"></div>
+        <div class="card" style="margin:0;" id="ranksCard"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: COMPARE POPULAR -->
+    <section id="pane-compare" class="tpane">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Compare Top Indian Mutual Funds</h3>
+            <span class="muted" style="font-size:12px;">Ranked by AbhayQuant Fund Score (0–100) · Click any fund to analyze in depth.</span>
+          </div>
+          <button class="btn primary sm" onclick="loadCompare()">Load Comparison</button>
+        </div>
+        <div class="table-wrap" id="cmpWrap"><div class="empty">Click <b>Load Comparison</b> to rank 10 popular funds side by side.</div></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let CUR_MF = null;
+    let NAV_RANGE = "5y";
+    let MF_CHART = null;
+    let MF_RO = null;
+    let SEARCH_TIMER = null;
+    let LAST_HITS = [];
+
+    function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function fmt(v, d = 2) { return (v == null || Number.isNaN(Number(v))) ? "—" : Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+    function fmtPct(v, sign = true) { if (v == null) return "—"; const n = Number(v); return `${sign && n > 0 ? "+" : ""}${n.toFixed(2)}%`; }
+    function fmtCr(v) { if (v == null) return "—"; return "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 }) + " Cr"; }
+    function vCls(v) { const u = String(v || "").toUpperCase(); if (u.includes("STRONG") || u.includes("GOOD")) return "BUY"; if (u.includes("UNDER")) return "AVOID"; return "HOLD"; }
+
+    function switchTab(id) {
+      document.querySelectorAll(".stab").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
+      document.querySelectorAll(".tpane").forEach(p => p.classList.toggle("active", p.id === `pane-${id}`));
+      if (id === "compare" && document.getElementById("cmpWrap").textContent.includes("Click")) loadCompare();
+    }
+
+    async function loadPopularChips() {
+      try {
+        const list = await (await fetch("/api/mf/popular")).json();
+        document.getElementById("popularChips").innerHTML = list.map(x =>
+          `<button class="chip" onclick="loadFund('${esc(x.code)}')">${esc(x.name.replace(" Direct Growth", "").replace(" Direct", ""))}</button>`
+        ).join("");
+      } catch (e) {}
+    }
+
+    function onMfSearch() {
+      clearTimeout(SEARCH_TIMER);
+      const q = document.getElementById("mfSearch").value.trim();
+      const drop = document.getElementById("mfDrop");
+      if (!q) { drop.style.display = "none"; return; }
+      SEARCH_TIMER = setTimeout(async () => {
+        try {
+          const rows = await (await fetch(`/api/mf/search?${new URLSearchParams({ q, limit: "16" })}`)).json();
+          LAST_HITS = rows;
+          drop.innerHTML = rows.length
+            ? rows.map(r => `<div class="dd-item" onclick="selectHit('${esc(r.scheme_code)}','${esc(r.search_id || "")}')">
+                <div><div style="font-weight:700;">${esc(r.name)}</div><div class="muted tnum" style="font-size:11px;">AMFI ${esc(r.scheme_code)} · ${esc(r.source || "")}</div></div>
+                <span class="ex-tag">${esc(r.plan || "MF")}</span>
+              </div>`).join("")
+            : `<div class="dd-item"><span class="muted">No matching scheme found.</span></div>`;
+          drop.style.display = "block";
+        } catch (e) { drop.style.display = "none"; }
+      }, 180);
+    }
+    function selectHit(code, sid) { document.getElementById("mfDrop").style.display = "none"; loadFund(code, sid); }
+    function pickFirst() {
+      document.getElementById("mfDrop").style.display = "none";
+      if (LAST_HITS.length) loadFund(LAST_HITS[0].scheme_code, LAST_HITS[0].search_id || "");
+    }
+    document.addEventListener("click", (e) => { if (!e.target.closest(".search-wrap")) document.getElementById("mfDrop").style.display = "none"; });
+
+    async function loadFund(code, searchId = "", refresh = false) {
+      document.getElementById("mfHero").innerHTML = `<div class="empty">Fetching full AMFI NAV history + Groww holdings + Kuvera metrics for scheme <b>${esc(code)}</b>…</div>`;
+      try {
+        const q = new URLSearchParams({ code, search_id: searchId, refresh: refresh ? "true" : "false" });
+        const r = await fetch(`/api/mf/analyze?${q}`);
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || "Failed");
+        CUR_MF = d;
+        document.getElementById("mfSearch").value = d.name;
+        renderFund(d);
+      } catch (e) {
+        document.getElementById("mfHero").innerHTML = `<div class="empty r">Error loading fund ${esc(code)}: ${esc(e.message)}</div>`;
+      }
+    }
+
+    function setRange(r) {
+      NAV_RANGE = r;
+      document.querySelectorAll("[data-r]").forEach(b => b.classList.toggle("active-toggle", b.dataset.r === r));
+      if (CUR_MF) renderNavChart(CUR_MF.nav_series || []);
+    }
+
+    function renderNavChart(series) {
+      const box = document.getElementById("navChartBox");
+      if (!box || !series.length || typeof window.LightweightCharts === "undefined") return;
+      let filtered = series;
+      if (NAV_RANGE !== "all") {
+        const yrs = NAV_RANGE === "1y" ? 1 : (NAV_RANGE === "3y" ? 3 : 5);
+        const lastDt = new Date(series[series.length - 1].t);
+        const cut = new Date(lastDt.setFullYear(lastDt.getFullYear() - yrs)).toISOString().slice(0, 10);
+        filtered = series.filter(p => p.t >= cut);
+        if (filtered.length < 5) filtered = series;
+      }
+      if (MF_RO) { MF_RO.disconnect(); MF_RO = null; }
+      if (MF_CHART) { MF_CHART.remove(); MF_CHART = null; }
+      const isLight = document.documentElement.getAttribute("data-at-theme") === "light";
+      box.innerHTML = `<div id="mfLwMount" style="width:100%;height:100%;"></div>`;
+      const mount = document.getElementById("mfLwMount");
+      const chart = window.LightweightCharts.createChart(mount, {
+        width: mount.clientWidth || 720, height: mount.clientHeight || 318,
+        layout: { background: { color: isLight ? "#ffffff" : "#0f1419" }, textColor: isLight ? "#475569" : "#94a3b8", fontSize: 11 },
+        grid: { vertLines: { color: isLight ? "#f1f5f9" : "rgba(148,163,184,0.07)" }, horzLines: { color: isLight ? "#f1f5f9" : "rgba(148,163,184,0.07)" } },
+        rightPriceScale: { borderColor: isLight ? "#e2e8f0" : "rgba(148,163,184,0.18)" },
+        timeScale: { borderColor: isLight ? "#e2e8f0" : "rgba(148,163,184,0.18)" },
+      });
+      MF_CHART = chart;
+      window.LW_CHART = chart;
+      const area = chart.addAreaSeries({
+        lineColor: "#00b386", topColor: "rgba(0,179,134,0.28)", bottomColor: "rgba(0,179,134,0.02)", lineWidth: 2,
+      });
+      area.setData(filtered.map(p => ({ time: p.t, value: p.v })));
+      chart.timeScale().fitContent();
+      MF_RO = new ResizeObserver(() => {
+        if (mount.clientWidth > 0 && mount.clientHeight > 0) chart.applyOptions({ width: mount.clientWidth, height: mount.clientHeight });
+      });
+      MF_RO.observe(mount);
+    }
+
+    function calcSip() {
+      const amt = Number(document.getElementById("sipAmt").value);
+      const yrs = Number(document.getElementById("sipYrs").value);
+      document.getElementById("sipAmtTxt").textContent = "₹" + amt.toLocaleString("en-IN");
+      document.getElementById("sipYrsTxt").textContent = `${yrs} Year${yrs === 1 ? "" : "s"}`;
+      const tr = (CUR_MF && CUR_MF.trailing) || {};
+      const baseRate = tr["5y"] ?? tr["3y"] ?? tr["inception"] ?? 12.0;
+      const rate = Math.max(4, Math.min(20, Number(baseRate)));
+      document.getElementById("sipRateLbl").textContent = `Simulated @ ${rate.toFixed(1)}% / yr (capped 4–20%)`;
+      const n = yrs * 12, r = rate / 100 / 12;
+      const inv = amt * n;
+      const fv = amt * ((Math.pow(1 + r, n) - 1) / r) * (1 + r);
+      document.getElementById("sipInv").textContent = "₹" + Math.round(inv).toLocaleString("en-IN");
+      document.getElementById("sipGain").textContent = "+₹" + Math.round(fv - inv).toLocaleString("en-IN");
+      document.getElementById("sipTot").textContent = "₹" + Math.round(fv).toLocaleString("en-IN");
+    }
+
+    function renderHoldings() {
+      if (!CUR_MF) return;
+      const q = (document.getElementById("holdFilter").value || "").toLowerCase();
+      const rows = (CUR_MF.holdings || []).filter(h => !q || h.name.toLowerCase().includes(q) || h.sector.toLowerCase().includes(q));
+      document.getElementById("holdingsTitle").textContent = `Top Holdings (${rows.length} shown of ${CUR_MF.holdings_total_count || rows.length})`;
+      document.getElementById("holdingsWrap").innerHTML = rows.length
+        ? `<table><thead><tr><th>Company / Instrument</th><th>Sector</th><th>Asset Type</th><th>Rating</th><th style="text-align:right;">Weight %</th></tr></thead><tbody>${rows.map(h => `<tr><td><b>${esc(h.name)}</b></td><td>${esc(h.sector)}</td><td>${esc(h.asset)}</td><td>${esc(h.rating || "—")}</td><td style="text-align:right;font-weight:800;" class="tnum">${h.weight_pct.toFixed(2)}%</td></tr>`).join("")}</tbody></table>`
+        : `<div class="empty">No holdings data available for this fund.</div>`;
+    }
+
+    function renderFund(d) {
+      const ev = d.evaluation || {};
+      const tr = d.trailing || {};
+      const cr = d.cat_returns || {};
+      const rk = d.risk || {};
+      const links = d.links || {};
+      const stars = d.rating ? "★".repeat(d.rating) + "☆".repeat(Math.max(0, 5 - d.rating)) : "—";
+      const srcPills = (d.sources || []).map(s => `<span class="pill src">✓ ${esc(s)}</span>`).join(" ");
+
+      document.getElementById("mfHero").innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;">
+          <div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px;">
+              <span class="pill ${vCls(ev.verdict)}">${esc(ev.verdict || "REVIEW")}</span>
+              ${d.risk_level ? `<span class="ex-tag">${esc(d.risk_level)} Risk</span>` : ""}
+              ${d.sub_category ? `<span class="ex-tag">${esc(d.sub_category)}</span>` : ""}
+              <span class="a" style="font-size:13px;font-weight:800;">${stars}</span>
+              ${srcPills}
+            </div>
+            <h2 style="margin:2px 0 3px;font-size:24px;">${esc(d.name)}</h2>
+            <div class="muted" style="font-size:12.5px;">${esc(d.fund_house)} · ISIN: <b>${esc(d.isin || "—")}</b> · AMFI: <b>${esc(d.scheme_code)}</b></div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${links.groww ? `<a class="btn sm" href="${esc(links.groww)}" target="_blank" rel="noopener">Groww ↗</a>` : ""}
+            ${links.valueresearch ? `<a class="btn sm" href="${esc(links.valueresearch)}" target="_blank" rel="noopener">Value Research ↗</a>` : ""}
+            ${links.morningstar ? `<a class="btn sm" href="${esc(links.morningstar)}" target="_blank" rel="noopener">Morningstar ↗</a>` : ""}
+            <button class="btn primary sm" onclick="loadFund('${esc(d.scheme_code)}','',true)">Refresh</button>
+          </div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><div class="lbl">Latest NAV</div><div class="val tnum">₹${fmt(d.latest_nav, 2)}</div><div class="sub">${esc(d.latest_date || "")} ${d.return_1d != null ? `<span class="${d.return_1d >= 0 ? 'g' : 'r'}">(${fmtPct(d.return_1d)})</span>` : ""}</div></div>
+          <div class="kpi"><div class="lbl">AUM (Fund Size)</div><div class="val tnum">${fmtCr(d.aum_cr)}</div><div class="sub">Min SIP: ${d.min_sip ? "₹" + d.min_sip : "—"}</div></div>
+          <div class="kpi"><div class="lbl">Expense Ratio</div><div class="val tnum">${d.expense_ratio != null ? d.expense_ratio.toFixed(2) + "%" : "—"}</div><div class="sub">Direct Plan Fee</div></div>
+          <div class="kpi"><div class="lbl">3Y / 5Y CAGR</div><div class="val tnum g">${fmtPct(tr["3y"])}</div><div class="sub">5Y: <b>${fmtPct(tr["5y"])}</b> · Inc: ${fmtPct(tr["inception"])}</div></div>
+          <div class="kpi"><div class="lbl">Fund Score</div><div class="val tnum">${ev.score ?? "—"}<span style="font-size:13px;color:var(--muted);">/100</span></div><div class="sub">Alpha: ${rk.alpha != null ? rk.alpha.toFixed(2) : "—"} · Sharpe: ${rk.sharpe != null ? rk.sharpe.toFixed(2) : "—"}</div></div>
+        </div>
+      `;
+
+      renderNavChart(d.nav_series || []);
+
+      // Fund vs Category Return Bars
+      const periods = [["3M", "3m"], ["6M", "6m"], ["1Y", "1y"], ["3Y CAGR", "3y"], ["5Y CAGR", "5y"], ["10Y CAGR", "10y"]];
+      document.getElementById("retCompareBox").innerHTML = `
+        <div style="font-size:12px;font-weight:800;margin-bottom:8px;">Fund Return <span class="g">■</span> vs Category Average <span style="color:#387ed1;">■</span></div>
+        <div class="plan-grid">
+          ${periods.map(([lbl, k]) => {
+            const fv = tr[k], cv = cr[k];
+            const mx = Math.max(25, Math.abs(fv || 0), Math.abs(cv || 0));
+            return `<div class="p-cell">
+              <div class="pl">${lbl}</div>
+              <div class="bar-lbl tnum" style="margin:4px 0 2px;"><span>Fund</span><b class="${(fv || 0) >= 0 ? 'g' : 'r'}">${fmtPct(fv)}</b></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${fv != null ? Math.min(100, Math.max(3, Math.abs(fv) / mx * 100)) : 0}%;${(fv || 0) < 0 ? 'background:var(--red);' : ''}"></div></div>
+              <div class="bar-lbl tnum" style="margin:5px 0 2px;"><span>Category</span><b>${fmtPct(cv)}</b></div>
+              <div class="bar-track"><div class="bar-fill cat" style="width:${cv != null ? Math.min(100, Math.max(3, Math.abs(cv) / mx * 100)) : 0}%;"></div></div>
+            </div>`;
+          }).join("")}
+        </div>
+      `;
+
+      document.getElementById("mfVerdictCard").innerHTML = `
+        <div class="card-head"><h3>Fund Verdict</h3><span class="pill ${vCls(ev.verdict)}">${ev.score}/100</span></div>
+        <div style="font-size:20px;font-weight:900;margin-bottom:6px;">${esc(ev.verdict)}</div>
+        <p class="muted" style="font-size:12.5px;margin:0;">${esc(ev.action)}</p>
+        ${d.description ? `<p class="muted" style="font-size:12px;margin:10px 0 0;border-top:1px solid var(--border);padding-top:9px;">${esc(d.description)}</p>` : ""}
+      `;
+
+      document.getElementById("mfInfoCard").innerHTML = `
+        <div class="card-head"><h3>Fund Details</h3></div>
+        <div style="display:grid;gap:7px;font-size:12.5px;">
+          <div><span class="muted">Benchmark:</span> <b>${esc(d.benchmark || "—")}</b></div>
+          <div><span class="muted">Fund Managers:</span> <b>${esc(d.fund_manager || "—")}</b></div>
+          <div><span class="muted">Launch Date:</span> <b>${esc(d.launch_date || "—")}</b></div>
+          <div><span class="muted">Lock-in:</span> <b>${esc(d.lock_in || "None")}</b></div>
+          <div><span class="muted">Min Lumpsum:</span> <b>${d.min_lumpsum ? "₹" + d.min_lumpsum.toLocaleString("en-IN") : "—"}</b></div>
+          <div style="border-top:1px solid var(--border);padding-top:7px;"><span class="muted">Exit Load:</span> ${esc(d.exit_load || "—")}</div>
+        </div>
+      `;
+
+      document.getElementById("mfProsCons").innerHTML = `
+        <div class="card" style="margin:0;"><div class="card-head"><h3>Strengths</h3><span class="g">▲</span></div><ul class="checklist pro">${(ev.strengths || ["No standout strengths detected."]).map(x => `<li><span class="g">✓</span> ${esc(x)}</li>`).join("")}</ul></div>
+        <div class="card" style="margin:0;"><div class="card-head"><h3>Watchouts &amp; Risks</h3><span class="r">▼</span></div><ul class="checklist con">${(ev.risks || ["No major red flags detected."]).map(x => `<li><span class="r">⚠</span> ${esc(x)}</li>`).join("")}</ul></div>
+      `;
+
+      calcSip();
+
+      // TAB 2: ASSET & SECTOR ALLOCATION + HOLDINGS
+      const assets = d.assets || [];
+      document.getElementById("assetAllocCard").innerHTML = `
+        <div class="card-head"><h3>Asset Allocation</h3></div>
+        ${assets.length ? assets.map(a => `<div class="bar-row"><div class="bar-lbl"><b>${esc(a.asset)}</b><span class="tnum">${a.weight_pct.toFixed(1)}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, a.weight_pct)}%;"></div></div></div>`).join("") : `<div class="empty">No asset split data.</div>`}
+      `;
+      const secs = d.sectors || [];
+      document.getElementById("sectorAllocCard").innerHTML = `
+        <div class="card-head"><h3>Top Equity Sectors</h3></div>
+        ${secs.length ? secs.map(s => `<div class="bar-row"><div class="bar-lbl"><b>${esc(s.sector)}</b><span class="tnum">${s.weight_pct.toFixed(1)}%</span></div><div class="bar-track"><div class="bar-fill cat" style="width:${Math.min(100, s.weight_pct * 2.5)}%;"></div></div></div>`).join("") : `<div class="empty">No sector breakdown (e.g. debt/gilt fund).</div>`}
+      `;
+      renderHoldings();
+
+      // TAB 3: RISK, ROLLING 3Y & CATEGORY RANKS
+      document.getElementById("riskGridCard").innerHTML = `
+        <div class="card-head"><h3>Institutional Risk Ratios</h3><span class="muted" style="font-size:12px;">Alpha, Beta, Sharpe, Sortino &amp; Drawdown</span></div>
+        <div class="plan-grid" style="grid-template-columns:repeat(auto-fill,minmax(165px,1fr));">
+          <div class="p-cell"><div class="pl">Alpha (Excess Return)</div><div class="pv tnum ${(rk.alpha || 0) >= 0 ? 'g' : 'r'}">${rk.alpha != null ? rk.alpha.toFixed(2) : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Beta (Sensitivity)</div><div class="pv tnum">${rk.beta != null ? rk.beta.toFixed(2) : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Sharpe Ratio</div><div class="pv tnum">${rk.sharpe != null ? rk.sharpe.toFixed(2) : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Sortino Ratio</div><div class="pv tnum">${rk.sortino != null ? rk.sortino.toFixed(2) : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Std Dev (Volatility)</div><div class="pv tnum">${rk.volatility_pct != null ? rk.volatility_pct.toFixed(2) + "%" : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Info Ratio</div><div class="pv tnum">${rk.info_ratio != null ? rk.info_ratio.toFixed(2) : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Max Drawdown (All)</div><div class="pv tnum r">${rk.max_drawdown_pct != null ? rk.max_drawdown_pct.toFixed(1) + "%" : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Calmar Ratio</div><div class="pv tnum">${rk.calmar != null ? rk.calmar.toFixed(2) : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Best Year</div><div class="pv tnum g">${rk.best_year ? `${rk.best_year.year}: +${rk.best_year.pct}%` : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Worst Year</div><div class="pv tnum r">${rk.worst_year ? `${rk.worst_year.year}: ${rk.worst_year.pct}%` : "—"}</div></div>
+        </div>
+      `;
+
+      const r3 = d.rolling_3y || {};
+      document.getElementById("rollingCard").innerHTML = `
+        <div class="card-head"><h3>Rolling 3-Year Consistency</h3><span class="muted" style="font-size:11.5px;">${r3.samples || 0} monthly 3Y windows</span></div>
+        ${r3.samples ? `<div class="plan-grid">
+          <div class="p-cell"><div class="pl">Min 3Y CAGR</div><div class="pv tnum ${r3.min >= 0 ? 'g' : 'r'}">${fmtPct(r3.min)}</div></div>
+          <div class="p-cell"><div class="pl">Median 3Y CAGR</div><div class="pv tnum g">${fmtPct(r3.median)}</div></div>
+          <div class="p-cell"><div class="pl">Max 3Y CAGR</div><div class="pv tnum g">${fmtPct(r3.max)}</div></div>
+          <div class="p-cell"><div class="pl">% Positive</div><div class="pv tnum">${r3.pct_positive}%</div></div>
+          <div class="p-cell"><div class="pl">% Beat 12%/yr</div><div class="pv tnum g">${r3.pct_above_12}%</div></div>
+          <div class="p-cell"><div class="pl">% Beat 15%/yr</div><div class="pv tnum">${r3.pct_above_15}%</div></div>
+        </div>` : `<div class="empty">Needs at least 3.5 years of NAV history for rolling 3Y analysis.</div>`}
+      `;
+
+      const rnks = d.ranks || {};
+      document.getElementById("ranksCard").innerHTML = `
+        <div class="card-head"><h3>Category Rank Matrix</h3></div>
+        <div class="plan-grid">
+          ${[["3M","3m"],["6M","6m"],["1Y","1y"],["3Y","3y"],["5Y","5y"],["10Y","10y"]].map(([lbl, k]) => {
+            const o = rnks[k] || {};
+            return `<div class="p-cell"><div class="pl">${lbl} Rank</div><div class="pv tnum">${o.rank ? `#${o.rank} <span class="muted" style="font-size:12px;">/ ${o.of}</span>` : "—"}</div></div>`;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    async function loadCompare() {
+      document.getElementById("cmpWrap").innerHTML = `<div class="empty">Analyzing 10 top Indian mutual funds in parallel…</div>`;
+      try {
+        const d = await (await fetch("/api/mf/compare-popular")).json();
+        const rows = d.rows || [];
+        document.getElementById("cmpWrap").innerHTML = `<table><thead><tr><th>Fund Name</th><th>Category</th><th>AUM</th><th>Exp %</th><th>Rating</th><th>1Y</th><th>3Y CAGR</th><th>5Y CAGR</th><th>Alpha</th><th>Sharpe</th><th>Score</th><th>Verdict</th></tr></thead><tbody>${rows.map(r => `
+          <tr class="click" onclick="switchTab('overview'); loadFund('${esc(r.code)}'); window.scrollTo({top:0,behavior:'smooth'});">
+            <td><b>${esc(r.name)}</b></td><td>${esc(r.sub_category)}</td>
+            <td class="tnum">${fmtCr(r.aum_cr)}</td><td class="tnum">${r.expense_ratio != null ? r.expense_ratio.toFixed(2) + "%" : "—"}</td>
+            <td class="a">${r.rating ? "★".repeat(r.rating) : "—"}</td>
+            <td class="tnum ${(r.r1y || 0) >= 0 ? 'g' : 'r'}">${fmtPct(r.r1y)}</td>
+            <td class="tnum g">${fmtPct(r.r3y)}</td><td class="tnum g">${fmtPct(r.r5y)}</td>
+            <td class="tnum">${r.alpha != null ? r.alpha.toFixed(2) : "—"}</td>
+            <td class="tnum">${r.sharpe != null ? r.sharpe.toFixed(2) : "—"}</td>
+            <td class="tnum"><b>${r.score}</b></td>
+            <td><span class="pill ${vCls(r.verdict)}">${esc(r.verdict)}</span></td>
+          </tr>`).join("")}</tbody></table>`;
+      } catch (e) {
+        document.getElementById("cmpWrap").innerHTML = `<div class="empty r">Comparison failed: ${esc(e.message)}</div>`;
+      }
+    }
+
+    (function init() {
+      loadPopularChips();
+      loadFund("122639");
+    })();
+  </script>
+</body>
+</html>
