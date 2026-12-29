@@ -68,6 +68,7 @@ from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_f
 from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
 from src.compare_engine import POPULAR_BATTLES, compare_assets
 from src.fixed_income import compare_fixed_income_post_tax, fetch_earnings_and_actions, get_fixed_income_dashboard
+from src.alt_markets import get_alt_markets_dashboard, simulate_aif_waterfall
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -93,6 +94,7 @@ MF_PATH = Path(__file__).resolve().parent / "mutual_funds.html"
 ETF_PATH = Path(__file__).resolve().parent / "etf.html"
 COMPARE_PATH = Path(__file__).resolve().parent / "compare.html"
 BONDS_PATH = Path(__file__).resolve().parent / "bonds.html"
+ALT_PATH = Path(__file__).resolve().parent / "alt_markets.html"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
     ("^NSEI", "NIFTY 50"),
@@ -403,6 +405,36 @@ def api_bonds_post_tax(
 def api_earnings_calendar(symbols: str = Query(""), refresh: bool = Query(False)) -> dict:
     extras = [s.strip() for s in symbols.split(",") if s.strip()] if symbols else None
     return fetch_earnings_and_actions(extra_symbols=extras, force_refresh=refresh)
+
+
+@app.get("/alt", response_class=HTMLResponse)
+def alt_markets_page() -> str:
+    """Institutional AIF, SIF & Market Products Hub."""
+    return ALT_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/alt/dashboard")
+def api_alt_dashboard(refresh: bool = Query(False)) -> dict:
+    return get_alt_markets_dashboard(force_refresh=refresh)
+
+
+@app.get("/api/alt/aif-waterfall")
+def api_alt_aif_waterfall(
+    capital_cr: float = Query(1.0, ge=0.1),
+    gross_irr_pct: float = Query(18.0, ge=-20, le=60),
+    years: int = Query(5, ge=1, le=15),
+    mgmt_fee_pct: float = Query(2.0, ge=0, le=5),
+    hurdle_pct: float = Query(10.0, ge=0, le=25),
+    carry_pct: float = Query(20.0, ge=0, le=40),
+) -> dict:
+    return simulate_aif_waterfall(
+        capital_cr=capital_cr,
+        gross_irr_pct=gross_irr_pct,
+        years=years,
+        mgmt_fee_pct=mgmt_fee_pct,
+        hurdle_pct=hurdle_pct,
+        carry_pct=carry_pct,
+    )
 
 
 @app.get("/simple-view", response_class=HTMLResponse)

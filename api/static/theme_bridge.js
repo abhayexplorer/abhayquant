@@ -56,6 +56,8 @@
     }
     html[data-at-theme="light"] #bgCanvas { display: none !important; }
     html[data-at-theme="light"] .card,
+    html[data-at-theme="light"] .hero,
+    html[data-at-theme="light"] .cat-card,
     html[data-at-theme="light"] .cmd-hero,
     html[data-at-theme="light"] .story-card,
     html[data-at-theme="light"] .decision,

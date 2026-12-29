@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AbhayQuant — AIF, SIF &amp; Market Products</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419; --surface: #161c24; --soft: #1d2530;
+      --border: rgba(148,163,184,0.16); --text: #f1f5f9; --muted: #8b98a8;
+      --green: #00d09c; --green-dim: rgba(0,208,156,0.14);
+      --red: #eb5b3c; --amber: #f59e0b; --accent: #387ed1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 16px 20px 52px; }
+    .navbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); padding: 11px 20px; }
+    .nav-inner { max-width: 1320px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { text-decoration: none; color: var(--text); }
+    .brand strong { display: block; font-size: 16px; }
+    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
+    .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nlink { text-decoration: none; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .nlink.active { color: #fff; background: #00b386; }
+
+    .hero {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px 22px; margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .hero h1 { margin: 6px 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .hero p { margin: 0; font-size: 13.5px; color: var(--muted); max-width: 780px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: -0.01em; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+    .pill.src { background: var(--green-dim); color: var(--green); border: 1px solid rgba(0,179,134,0.35); }
+    .pill.blue { background: rgba(56,126,209,0.14); color: var(--accent); border: 1px solid rgba(56,126,209,0.32); }
+    .pill.amber { background: rgba(245,158,11,0.14); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+    .ex-tag { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 980px) { .grid-3 { grid-template-columns: 1fr; } }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    @media (max-width: 1120px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 12px; padding: 12px 13px; }
+    .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 19px; font-weight: 800; margin-top: 3px; }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .cat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 17px; display: flex; flex-direction: column; gap: 8px; }
+    .cat-card h4 { margin: 0; font-size: 16px; font-weight: 800; }
+    .meta-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
+    .meta-row:last-of-type { border-bottom: none; }
+    .meta-row span:first-child { color: var(--muted); font-weight: 600; flex-shrink: 0; }
+    .meta-row span:last-child { text-align: right; font-weight: 700; }
+
+    .calc-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 1020px) { .calc-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 580px) { .calc-grid { grid-template-columns: repeat(2, 1fr); } }
+    input.num-in { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 13px; font-weight: 700; outline: none; }
+    .out-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    @media (max-width: 920px) { .out-grid { grid-template-columns: repeat(2, 1fr); } }
+    .p-cell { background: var(--soft); border: 1px solid var(--border); border-radius: 11px; padding: 11px 13px; }
+    .p-cell .pl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+    .p-cell .pv { font-size: 17px; font-weight: 800; margin-top: 2px; }
+
+    .filter-chips { display: flex; gap: 7px; flex-wrap: wrap; }
+    .chip { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
+    .chip.active, .chip:hover { background: #00b386; color: #fff; border-color: #00b386; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    th { background: var(--soft); color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; padding: 10px 11px; border-bottom: 1px solid var(--border); text-align: left; }
+    td { padding: 10px 11px; border-bottom: 1px solid var(--border); }
+    tr.click:hover { background: var(--green-dim); cursor: pointer; }
+    .empty { padding: 26px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/"><div><strong>AbhayQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div></a>
+      <div class="nav-links">
+        <a class="nlink active" href="/">Markets</a>
+        <a class="nlink" href="/compare">Compare</a>
+        <a class="nlink" href="/outlook">Market Outlook</a>
+        <a class="nlink" href="/pro">Algo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="altRoot">
+    <div class="empty">Loading institutional market intelligence…</div>
+  </main>
+
+  <script>
+    const PARAMS = new URLSearchParams(window.location.search);
+    const VIEW = (PARAMS.get("view") || "aif").toLowerCase();
+    let DATA = null;
+    let SIF_BUCKET = "All";
+
+    const fmtNum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fmtPct = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(d)}%`;
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    function openInStockHub(sym) {
+      if (window.parent && window.parent !== window && window.parent.openMarketAsset) {
+        window.parent.openMarketAsset("stocks", `/stock/${encodeURIComponent(sym)}`);
+      } else {
+        window.location.href = `/stock/${encodeURIComponent(sym)}`;
+      }
+    }
+
+    async function boot() {
+      try {
+        DATA = await (await fetch("/api/alt/dashboard")).json();
+        if (VIEW === "sif") renderSif();
+        else if (VIEW === "products") renderProducts();
+        else renderAif();
+      } catch (e) {
+        document.getElementById("altRoot").innerHTML = `<div class="card empty r">Failed to load market products data.</div>`;
+      }
+    }
+
+    function renderAif() {
+      const cats = DATA.aif_categories || [];
+      const ladder = DATA.ladder_matrix || [];
+      document.getElementById("altRoot").innerHTML = `
+        <div class="hero">
+          <div>
+            <span class="pill src">SEBI AIF Regulations · Institutional Segment</span>
+            <h1>Alternative Investment Funds (AIF)</h1>
+            <p>Private Equity, Venture Capital, Private Credit, and Hedge Fund (Long-Short) strategies for ₹1 Cr+ investors. Compare Category I, II &amp; III mandates, taxation, and model the real impact of 2/20 fee waterfalls on net IRR.</p>
+          </div>
+          <span class="ex-tag">Min Ticket: ₹1 Crore</span>
+        </div>
+
+        <div class="grid-3">
+          ${cats.map((c, idx) => `
+            <div class="cat-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h4>${esc(c.category)}</h4>
+                <span class="pill ${idx === 2 ? 'amber' : (idx === 1 ? 'blue' : 'src')}">${idx === 2 ? 'Hedge / L-S' : (idx === 1 ? 'PE / Credit' : 'VC / Infra')}</span>
+              </div>
+              <div style="font-size:13px;font-weight:600;margin-bottom:4px;">${esc(c.focus)}</div>
+              <div class="meta-row"><span>Min Ticket</span><span>${esc(c.min_ticket)}</span></div>
+              <div class="meta-row"><span>Leverage</span><span>${esc(c.leverage)}</span></div>
+              <div class="meta-row"><span>Tenure</span><span>${esc(c.tenure)}</span></div>
+              <div class="meta-row"><span>Typical IRR</span><span class="g">${esc(c.typical_irr)}</span></div>
+              <div class="meta-row"><span>Fee Structure</span><span>${esc(c.typical_fee)}</span></div>
+              <div class="meta-row"><span>Taxation</span><span style="max-width:62%;">${esc(c.taxation)}</span></div>
+              <div class="muted" style="font-size:12px;margin-top:4px;"><b>Ideal for:</b> ${esc(c.ideal_for)}</div>
+            </div>
+          `).join("")}
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Interactive AIF 2/20 Fee Waterfall Simulator</h3>
+            <span class="ex-tag">Management Fee + Hurdle + Carry Drag</span>
+          </div>
+          <div class="calc-grid">
+            <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Commitment (₹ Cr)</div><input id="aCap" class="num-in" type="number" value="1" min="0.25" step="0.25" oninput="runWaterfall()" /></div>
+            <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Gross IRR (%/yr)</div><input id="aIrr" class="num-in" type="number" value="18" min="0" max="50" step="0.5" oninput="runWaterfall()" /></div>
+            <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Tenure (Yrs)</div><input id="aYrs" class="num-in" type="number" value="5" min="1" max="15" oninput="runWaterfall()" /></div>
+            <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Mgmt Fee (%/yr)</div><input id="aMgmt" class="num-in" type="number" value="2" min="0" max="5" step="0.25" oninput="runWaterfall()" /></div>
+            <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Hurdle Rate (%)</div><input id="aHurdle" class="num-in" type="number" value="10" min="0" max="20" step="0.5" oninput="runWaterfall()" /></div>
+            <div><div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">Carry Fee (%)</div><input id="aCarry" class="num-in" type="number" value="20" min="0" max="35" step="1" oninput="runWaterfall()" /></div>
+          </div>
+          <div class="out-grid" id="wfOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>SEBI Wealth Product Ladder (MF → SIF → PMS → AIF)</h3></div>
+          <div class="table-wrap"><table><thead><tr><th>Product</th><th>Min Ticket</th><th>Shorting</th><th>Liquidity</th><th>Typical Fee</th><th>Taxation</th><th>Regulator</th></tr></thead><tbody>
+          ${ladder.map(r => `<tr><td><b>${esc(r.product)}</b></td><td class="tnum">${esc(r.min_ticket)}</td><td>${esc(r.shorting)}</td><td>${esc(r.liquidity)}</td><td>${esc(r.fee)}</td><td>${esc(r.tax)}</td><td><span class="ex-tag">${esc(r.regulator)}</span></td></tr>`).join("")}
+          </tbody></table></div>
+        </div>
+      `;
+      runWaterfall();
+    }
+
+    async function runWaterfall() {
+      const qs = new URLSearchParams({
+        capital_cr: document.getElementById("aCap").value || 1,
+        gross_irr_pct: document.getElementById("aIrr").value || 18,
+        years: document.getElementById("aYrs").value || 5,
+        mgmt_fee_pct: document.getElementById("aMgmt").value || 2,
+        hurdle_pct: document.getElementById("aHurdle").value || 10,
+        carry_pct: document.getElementById("aCarry").value || 20,
+      });
+      const d = await (await fetch(`/api/alt/aif-waterfall?${qs}`)).json();
+      document.getElementById("wfOut").innerHTML = `
+        <div class="p-cell"><div class="pl">Gross Corpus</div><div class="pv tnum">₹${fmtNum(d.gross_fv_cr, 3)} Cr</div><div class="muted" style="font-size:11px;">At ${d.gross_irr_pct}% gross IRR</div></div>
+        <div class="p-cell"><div class="pl">Mgmt Fee Drag</div><div class="pv tnum r">-₹${fmtNum(d.mgmt_fee_drag_cr, 3)} Cr</div><div class="muted" style="font-size:11px;">Annual fee impact</div></div>
+        <div class="p-cell"><div class="pl">Performance Carry</div><div class="pv tnum r">-₹${fmtNum(d.carry_fee_cr, 3)} Cr</div><div class="muted" style="font-size:11px;">${d.hurdle_cleared ? 'Hurdle cleared' : 'Below hurdle (0 carry)'}</div></div>
+        <div class="p-cell"><div class="pl">Net Investor Corpus</div><div class="pv tnum g">₹${fmtNum(d.net_fv_cr, 3)} Cr</div><div class="muted" style="font-size:11px;">Net gain +₹${fmtNum(d.net_profit_cr, 3)} Cr</div></div>
+        <div class="p-cell"><div class="pl">Net Post-Fee IRR</div><div class="pv tnum g">${fmtNum(d.net_irr_pct, 2)}%</div><div class="muted" style="font-size:11px;">Total drag ₹${fmtNum(d.total_fee_drag_cr, 3)} Cr</div></div>
+      `;
+    }
+
+    function renderSif() {
+      const all = DATA.sif_strategies || [];
+      const rows = SIF_BUCKET === "All" ? all : all.filter(s => s.bucket === SIF_BUCKET);
+      const buckets = ["All", "Equity-Oriented", "Hybrid-Oriented", "Debt-Oriented"];
+      const ladder = DATA.ladder_matrix || [];
+      document.getElementById("altRoot").innerHTML = `
+        <div class="hero">
+          <div>
+            <span class="pill blue">SEBI SIF Framework (2025) · ₹10 Lakh Minimum</span>
+            <h1>Specialized Investment Funds (SIF)</h1>
+            <p>India's newest asset class bridging Mutual Funds (₹500) and PMS (₹50 Lakh). SIFs unlock tactical <b>up to 25% unhedged shorting</b> via derivatives — enabling all-weather Long-Short equity, hybrid, and debt strategies in a regulated MF-like wrapper.</p>
+          </div>
+          <span class="ex-tag">Min Ticket: ₹10 Lakh</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="cat-card"><span class="pill src" style="width:fit-content;">Why SIF Wins</span><h4>Downside Protection</h4><div class="muted" style="font-size:13px;">Unlike pure long-only Mutual Funds, SIFs can deploy up to <b>25% short exposure</b> to protect capital or profit during prolonged market corrections.</div></div>
+          <div class="cat-card"><span class="pill blue" style="width:fit-content;">Accessibility</span><h4>5× Lower Entry Than PMS</h4><div class="muted" style="font-size:13px;">Get hedge-fund-style flexibility at <b>₹10 Lakh</b> instead of ₹50L (PMS) or ₹1 Cr (AIF), with transparent NAV reporting and SEBI oversight.</div></div>
+          <div class="cat-card"><span class="pill amber" style="width:fit-content;">AbhayQuant Edge</span><h4>Algo-Native Discipline</h4><div class="muted" style="font-size:13px;">Zero-lookahead <b>Fib + CPR Long/Short signals</b> in the Algo tab mirror the exact tactical risk framework institutional SIF managers use.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>7 SEBI-Approved SIF Investment Strategies</h3>
+            <div class="filter-chips">
+              ${buckets.map(b => `<button class="chip ${b === SIF_BUCKET ? 'active' : ''}" onclick="SIF_BUCKET='${b}';renderSif();">${esc(b)}</button>`).join("")}
+            </div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Bucket</th><th>Strategy Name</th><th>SEBI Mandate &amp; Shorting Rule</th><th>Risk</th><th>Best Market Regime</th></tr></thead><tbody>
+          ${rows.map(s => `<tr><td><span class="ex-tag">${esc(s.bucket)}</span></td><td><b>${esc(s.name)}</b></td><td>${esc(s.mandate)}</td><td><span class="pill ${s.risk.includes('Very') ? 'amber' : (s.risk.includes('Low') ? 'src' : 'blue')}">${esc(s.risk)}</span></td><td class="muted">${esc(s.best_for)}</td></tr>`).join("")}
+          </tbody></table></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>MF vs SIF vs PMS vs AIF — At a Glance</h3></div>
+          <div class="table-wrap"><table><thead><tr><th>Product</th><th>Min Ticket</th><th>Shorting</th><th>Liquidity</th><th>Typical Fee</th><th>Taxation</th></tr></thead><tbody>
+          ${ladder.map(r => `<tr style="${r.product.startsWith('SIF') ? 'background:var(--green-dim);' : ''}"><td><b>${esc(r.product)}</b></td><td class="tnum">${esc(r.min_ticket)}</td><td>${esc(r.shorting)}</td><td>${esc(r.liquidity)}</td><td>${esc(r.fee)}</td><td>${esc(r.tax)}</td></tr>`).join("")}
+          </tbody></table></div>
+        </div>
+      `;
+    }
+
+    function renderProducts() {
+      const comms = DATA.commodities || [];
+      const reits = DATA.reits || [];
+      const invits = DATA.invits || [];
+      const others = DATA.other_products || [];
+      document.getElementById("altRoot").innerHTML = `
+        <div class="hero">
+          <div>
+            <span class="pill src">Live Indian &amp; Global Multi-Asset Feed</span>
+            <h1>Market Products</h1>
+            <p>Track live Indian REITs, Infrastructure Trusts (InvITs), Commodities, FX, Treasury Yields &amp; India VIX — plus PMS, NPS, MLDs, T-Bills, Corporate Bonds, and Index F&amp;O in one investor dashboard.</p>
+          </div>
+          <span class="ex-tag">Multi-Asset Coverage</span>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Live Commodities, FX, Yields &amp; Volatility</h3><span class="pill src">● LIVE</span></div>
+          <div class="kpis">
+            ${comms.map(c => `<div class="kpi"><div class="lbl">${esc(c.name)}</div><div class="val tnum">${c.price !== null ? fmtNum(c.price) : '—'}</div><div class="sub tnum ${c.change_pct >= 0 ? 'g' : 'r'}">${c.change_pct !== null ? fmtPct(c.change_pct) : ''} · ${esc(c.desc)}</div></div>`).join("")}
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Indian REITs (Commercial &amp; Retail)</h3><span class="ex-tag">Click row for Stocks</span></div>
+            <div class="table-wrap"><table><thead><tr><th>Ticker</th><th>Name</th><th>Live Price</th><th>Day %</th></tr></thead><tbody>
+            ${reits.map(r => `<tr class="click" onclick="openInStockHub('${esc(r.symbol)}')"><td><b>${esc(r.symbol)}</b></td><td>${esc(r.name)}<div class="muted" style="font-size:11px;">${esc(r.desc)}</div></td><td class="tnum"><b>₹${fmtNum(r.price)}</b></td><td class="tnum ${r.change_pct >= 0 ? 'g' : 'r'}">${fmtPct(r.change_pct)}</td></tr>`).join("")}
+            </tbody></table></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Indian InvITs (Power &amp; Roads)</h3><span class="ex-tag">High Cash-Yield Assets</span></div>
+            <div class="table-wrap"><table><thead><tr><th>Ticker</th><th>Name</th><th>Live Price</th><th>Day %</th></tr></thead><tbody>
+            ${invits.map(r => `<tr class="click" onclick="openInStockHub('${esc(r.symbol)}')"><td><b>${esc(r.symbol)}</b></td><td>${esc(r.name)}<div class="muted" style="font-size:11px;">${esc(r.desc)}</div></td><td class="tnum"><b>₹${fmtNum(r.price)}</b></td><td class="tnum ${r.change_pct >= 0 ? 'g' : 'r'}">${fmtPct(r.change_pct)}</td></tr>`).join("")}
+            </tbody></table></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Full Indian Capital Market Product Directory</h3><span class="ex-tag">PMS · NPS · MLD · T-Bills · Corp Bonds · F&amp;O</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Product</th><th>Min Ticket</th><th>Risk</th><th>Return / Yield Profile</th><th>Taxation</th><th>Key Edge</th></tr></thead><tbody>
+          ${others.map(o => `<tr><td><b>${esc(o.name)}</b></td><td class="tnum">${esc(o.min_ticket)}</td><td><span class="ex-tag">${esc(o.risk)}</span></td><td>${esc(o.yield_or_ret)}</td><td class="muted">${esc(o.tax)}</td><td>${esc(o.edge)}</td></tr>`).join("")}
+          </tbody></table></div>
+        </div>
+      `;
+    }
+
+    boot();
+  </script>
+</body>
+</html>
