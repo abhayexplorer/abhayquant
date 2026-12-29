@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AT Fib Studio — Designed by Abhay Thakur</title>
+  <style>
+    :root {
+      --bg: #070b11;
+      --bg-grad: radial-gradient(900px 420px at 15% -10%, rgba(56,189,248,0.12), transparent 60%),
+                 radial-gradient(760px 380px at 90% -8%, rgba(99,102,241,0.12), transparent 60%);
+      --card: rgba(15, 22, 33, 0.88);
+      --card-solid: #0f1621;
+      --soft: #16202e;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(148, 163, 184, 0.28);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.12);
+      --red: #f43f5e;
+      --red-bg: rgba(244, 63, 94, 0.12);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.12);
+      --accent: #38bdf8;
+      --accent2: #6366f1;
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", sans-serif;
+      background-color: var(--bg);
+      background-image: var(--bg-grad);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.48;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* Top Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 11, 17, 0.82);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .logo-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 14px;
+      color: #fff;
+      letter-spacing: -0.04em;
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.25);
+    }
+    .brand-text strong { display: block; font-size: 16.5px; letter-spacing: -0.02em; line-height: 1.15; }
+    .brand-text small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; letter-spacing: 0.02em; }
+    .nav-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--green-bg);
+      border: 1px solid rgba(16,185,129,0.28);
+      color: var(--green);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .nav-btn {
+      text-decoration: none;
+      padding: 8px 15px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #04121d;
+      background: linear-gradient(135deg, var(--accent), #7dd3fc);
+      transition: transform .15s ease, filter .15s ease;
+    }
+    .nav-btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+    /* Live Ticker Strip */
+    .ticker {
+      background: rgba(11, 16, 25, 0.9);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 22px;
+    }
+    .ticker-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      gap: 22px;
+      align-items: center;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    .tk { display: inline-flex; gap: 7px; align-items: center; }
+    .tk .n { color: var(--muted); font-weight: 600; }
+    .tk .p { font-weight: 700; }
+
+    /* Main Container */
+    .wrap {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 22px 44px;
+      flex: 1;
+    }
+
+    /* Hero Title Row */
+    .hero-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .hero-head h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+    .hero-head h1 span {
+      background: linear-gradient(90deg, var(--accent), #a5b4fc);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+    .author-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .author-pill b { color: var(--text); }
+
+    /* Picker Toolbar */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    }
+    .picker {
+      display: grid;
+      grid-template-columns: 1.1fr 1.25fr 1.1fr 0.85fr auto;
+      gap: 12px;
+      align-items: end;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 960px) { .picker { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } }
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+    }
+    select, input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0a1019;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      transition: border-color .15s ease;
+    }
+    select:focus, input:focus { outline: none; border-color: var(--accent); }
+    .btn {
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform .12s ease, filter .12s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+    .btn-green { background: var(--green); color: #032116; width: 100%; }
+    .btn-red { background: var(--red); color: #fff; width: 100%; }
+    .btn-soft { background: var(--soft); color: var(--text); border: 1px solid var(--border); width: 100%; }
+    .btn-sm { padding: 7px 12px; font-size: 12px; width: auto; }
+
+    /* Main 2-column executive layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+    /* Decision Hero Card */
+    .decision {
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border-hi);
+      background: var(--card);
+      position: relative;
+      overflow: hidden;
+    }
+    .decision.LONG {
+      border-color: rgba(16,185,129,0.55);
+      background: linear-gradient(145deg, rgba(16,185,129,0.16), rgba(15,22,33,0.95) 60%);
+    }
+    .decision.SHORT {
+      border-color: rgba(244,63,94,0.55);
+      background: linear-gradient(145deg, rgba(244,63,94,0.16), rgba(15,22,33,0.95) 60%);
+    }
+    .decision.HOLD {
+      border-color: rgba(245,158,11,0.45);
+      background: linear-gradient(145deg, rgba(245,158,11,0.12), rgba(15,22,33,0.95) 60%);
+    }
+    .dec-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .big-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    .big-tag.LONG { background: var(--green); color: #032116; }
+    .big-tag.SHORT { background: var(--red); color: #fff; }
+    .big-tag.HOLD { background: var(--amber); color: #241602; }
+    .score-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.32);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #334155; display: inline-block; }
+    .dot.on-g { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.on-r { background: var(--red); box-shadow: 0 0 8px var(--red); }
+    .decision h2 { margin: 0 0 6px; font-size: 27px; letter-spacing: -0.025em; }
+    .decision p { margin: 0; font-size: 14.5px; color: var(--muted); }
+
+    /* 3 Metric Execution Cards */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 720px) { .steps { grid-template-columns: 1fr; } }
+    .step-card h3 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+    .step-tag {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(148,163,184,0.10);
+      font-size: 13.5px;
+    }
+    .kv-row:last-child { border-bottom: none; }
+    .kv-row span { color: var(--muted); }
+    .g { color: var(--green); }
+    .r { color: var(--red); }
+    .w { color: var(--amber); }
+    .a { color: var(--accent); }
+
+    /* Proof Strip */
+    .proof-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 640px) { .proof-grid { grid-template-columns: repeat(2, 1fr); } }
+    .pstat {
+      background: #0a1019;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 13px;
+    }
+    .pstat .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+    .pstat .v { font-size: 19px; font-weight: 800; margin-top: 3px; }
+
+    /* Right column: Checklist + Watchlist */
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-head h3 { margin: 0; font-size: 15.5px; font-weight: 700; }
+    .chk-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      border-radius: 11px;
+      background: #0a1019;
+      border: 1px solid var(--border);
+    }
+    .chk-row:last-child { margin-bottom: 0; }
+    .chk-title { font-weight: 600; font-size: 13.5px; }
+    .chk-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .pill.PASS, .pill.LONG { background: var(--green-bg); color: var(--green); border: 1px solid rgba(16,185,129,0.28); }
+    .pill.WAIT, .pill.HOLD { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(245,158,11,0.28); }
+    .pill.FAIL, .pill.SHORT { background: var(--red-bg); color: var(--red); border: 1px solid rgba(244,63,94,0.28); }
+    .pill.NEUTRAL { background: var(--soft); color: var(--muted); border: 1px solid var(--border); }
+
+    .stock-list { max-height: 410px; overflow-y: auto; display: grid; gap: 7px; padding-right: 2px; }
+    .s-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #0a1019;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .s-row:hover { border-color: var(--accent); background: rgba(56,189,248,0.06); }
+    .s-row .sn { font-weight: 700; font-size: 13.5px; }
+    .s-row .ss { font-size: 11.5px; color: var(--muted); }
+
+    .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+    /* Branded Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      background: rgba(7, 11, 17, 0.9);
+      padding: 18px 22px;
+      margin-top: 10px;
+    }
+    .footer-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .footer-inner strong { color: var(--text); }
+    .footer-inner a { color: var(--accent); text-decoration: none; font-weight: 600; }
+
+    .toast {
+      position: fixed; right: 20px; bottom: 20px;
+      background: #0b241b; border: 1px solid var(--green); color: var(--text);
+      padding: 11px 16px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
+      display: none; z-index: 90; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    }
+    .toast.err { background: #2c1218; border-color: var(--red); }
+  </style>
+  <script src="/static/theme_bridge.js"></script>
+</head>
+<body>
+  <!-- TOP NAVBAR -->
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/">
+        <div class="logo-box">AT</div>
+        <div class="brand-text">
+          <strong>AT Fib Studio</strong>
+          <small>Designed by Abhay Thakur</small>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <span class="status-chip"><span class="pulse"></span><span id="liveFeedTag">LIVE ENGINE</span></span>
+        <a class="nav-btn" href="/outlook" style="background:var(--soft);color:var(--text);border:1px solid var(--border);">Market Outlook</a>
+        <a class="nav-btn" href="/valuation" style="background:var(--soft);color:var(--text);border:1px solid var(--border);">Stock Hub</a>
+        <a class="nav-btn" href="/pro">Open Pro Studio →</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- LIVE TICKER STRIP -->
+  <div class="ticker">
+    <div class="ticker-inner" id="tickerBar">
+      <span class="tk"><span class="n">Loading live prices...</span></span>
+    </div>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="wrap">
+    <div class="hero-head">
+      <div>
+        <h1>Multi-Timeframe <span>Fibonacci Trading</span> Desk</h1>
+        <p>Clear 5-gate BUY &amp; SELL signals with strict risk sizing, stop loss, and expected return.</p>
+      </div>
+      <div class="author-pill">Designed &amp; Engineered by <b>Abhay Thakur</b></div>
+    </div>
+
+    <!-- PICKER BAR -->
+    <div class="card picker">
+      <div>
+        <label>Index / Market Group</label>
+        <select id="groupSel" onchange="loadList()"></select>
+      </div>
+      <div>
+        <label>Stock / Instrument</label>
+        <select id="symSel" onchange="checkNow()"></select>
+      </div>
+      <div>
+        <label>Trading Style</label>
+        <select id="pairSel" onchange="checkNow(); loadList();">
+          <option value="W_to_D" selected>Positional (2–8 Weeks · Safer)</option>
+          <option value="D_to_4h">Swing (4–12 Days)</option>
+        </select>
+      </div>
+      <div>
+        <label>Capital (₹)</label>
+        <input id="capInput" class="tnum" type="number" value="100000" min="1000" step="1000" />
+      </div>
+      <div>
+        <button class="btn btn-primary" onclick="checkNow()">Analyze</button>
+      </div>
+    </div>
+
+    <!-- 2-COLUMN EXECUTIVE WORKSPACE -->
+    <div class="layout">
+      <!-- LEFT COLUMN -->
+      <div>
+        <section id="decisionCard" class="decision HOLD">
+          <div class="dec-top">
+            <span id="bigTag" class="big-tag HOLD">CHECKING...</span>
+            <span id="scoreBar" class="score-pill"></span>
+          </div>
+          <h2 id="bigTitle">Loading signal...</h2>
+          <p id="bigSub">Please wait while we evaluate all 5 multi-timeframe rules.</p>
+        </section>
+
+        <!-- 3 EXECUTION CARDS -->
+        <div class="steps">
+          <div class="card step-card">
+            <div class="step-tag">Step 01 · Levels</div>
+            <h3>Entry, SL &amp; Targets</h3>
+            <div class="kv-row"><span>Entry Price</span><b class="tnum" id="vEntry">—</b></div>
+            <div class="kv-row"><span>Stop Loss (1.0/0.0)</span><b class="r tnum" id="vSl">—</b></div>
+            <div class="kv-row"><span>Target 1 (Exit 65%)</span><b class="g tnum" id="vTp1">—</b></div>
+            <div class="kv-row"><span>Target 2 (Exit 35%)</span><b class="g tnum" id="vTp2">—</b></div>
+          </div>
+
+          <div class="card step-card">
+            <div class="step-tag">Step 02 · Risk Math</div>
+            <h3>Capital &amp; Returns</h3>
+            <div class="kv-row"><span>Quantity / Lots</span><b class="a tnum" id="vQty">—</b></div>
+            <div class="kv-row"><span>Cash Required</span><b class="tnum" id="vCash">—</b></div>
+            <div class="kv-row"><span>Max Loss (If SL)</span><b class="r tnum" id="vLoss">—</b></div>
+            <div class="kv-row"><span>Expected Profit</span><b class="g tnum" id="vProfit">—</b></div>
+          </div>
+
+          <div class="card step-card">
+            <div class="step-tag">Step 03 · Execute</div>
+            <h3>Take Action</h3>
+            <p class="note" id="execHint" style="margin:0 0 12px;">Test with virtual money before going live.</p>
+            <button id="btnExec" class="btn btn-green" onclick="executePaper()" style="margin-bottom:8px;">Start Paper Trade</button>
+            <button class="btn btn-soft" onclick="sendTestTelegram()">Send Telegram Alert</button>
+          </div>
+        </div>
+
+        <!-- BACKTEST PROOF STRIP -->
+        <div class="card">
+          <div class="card-head">
+            <h3>Historical Proof (Zero-Lookahead Backtest)</h3>
+            <span class="pill NEUTRAL" id="proofPairTag">W → D</span>
+          </div>
+          <div class="proof-grid">
+            <div class="pstat"><div class="k">Win Rate</div><div class="v g tnum" id="pWr">—</div></div>
+            <div class="pstat"><div class="k">Profit Factor</div><div class="v tnum" id="pPf">—</div></div>
+            <div class="pstat"><div class="k">Max Drawdown</div><div class="v r tnum" id="pDd">—</div></div>
+            <div class="pstat"><div class="k">Max Loss Streak</div><div class="v tnum" id="pStrk">—</div></div>
+          </div>
+          <div class="note" id="proofSub"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div>
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-head">
+            <h3>5-Gate Rule Checklist</h3>
+            <span id="checkCount" class="pill HOLD">—</span>
+          </div>
+          <div id="checkList"></div>
+          <div class="note">Discipline rule: enter trades <b>only when all 5 / 5 gates pass</b>.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Today's Ranked Watchlist</h3>
+            <button class="btn btn-soft btn-sm" onclick="loadList()">Refresh</button>
+          </div>
+          <input id="watchSearch" placeholder="Search stock name or ticker..." oninput="renderList()" style="margin-bottom:10px; padding:8px 11px; font-size:13px;" />
+          <div id="stockList" class="stock-list"></div>
+          <div class="note">Click any row to load its full plan on the left.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- BRANDED FOOTER -->
+  <footer>
+    <div class="footer-inner">
+      <div><strong>AT Fib Studio</strong> · Designed &amp; Developed by <strong>Abhay Thakur</strong></div>
+      <div>Multi-Timeframe Fibonacci 0.382 / 0.618 Engine · <a href="/pro">Pro Studio</a> · <a href="/docs" target="_blank">API Docs</a></div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const fmt = (n, d=2) => (n === null || n === undefined || Number.isNaN(Number(n))) ? "-" : Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    let UNIVERSES = { groups: [], items: {} };
+    let curData = null;
+    let listRows = [];
+
+    function toast(msg, err=false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast" + (err ? " err" : "");
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 3500);
+    }
+
+    async function loadTicker() {
+      try {
+        const d = await (await fetch("/api/ticker-strip")).json();
+        document.getElementById("liveFeedTag").textContent = `LIVE · ${d.active_provider.toUpperCase()}`;
+        document.getElementById("tickerBar").innerHTML = d.quotes.map(q => {
+          const pct = q.change_pct;
+          const cls = pct === null || pct === undefined ? "" : (pct >= 0 ? "g" : "r");
+          const sgn = pct >= 0 ? "+" : "";
+          return `<span class="tk" style="cursor:pointer;" onclick="window.location.href='/outlook?group=${q.symbol==='^NSEBANK'?'banknifty':(q.symbol==='BTC-USD'?'crypto_fx_cmd':(q.symbol==='^GSPC'?'global_us':'nifty50'))}'"><span class="n">${q.name}</span><span class="p tnum">${q.price !== null ? fmt(q.price) : "—"}</span>${pct !== null && pct !== undefined ? `<span class="${cls} tnum">${sgn}${pct.toFixed(2)}%</span>` : ""}</span>`;
+        }).join("");
+      } catch (e) {}
+    }
+
+    async function init() {
+      UNIVERSES = await (await fetch("/api/universes")).json();
+      const params = new URLSearchParams(window.location.search);
+      const qGroup = params.get("group");
+      const qSym = params.get("symbol");
+      const gSel = document.getElementById("groupSel");
+      gSel.innerHTML = UNIVERSES.groups.map(g => `<option value="${g.id}">${g.label}</option>`).join("");
+      gSel.value = (qGroup && UNIVERSES.items[qGroup]) ? qGroup : "core10";
+      fillStocks();
+      if (qSym) {
+        const sSel = document.getElementById("symSel");
+        if (!Array.from(sSel.options).some(o => o.value === qSym)) {
+          const opt = document.createElement("option");
+          opt.value = qSym; opt.textContent = qSym;
+          sSel.appendChild(opt);
+        }
+        sSel.value = qSym;
+      }
+      loadTicker();
+      setInterval(loadTicker, 20000);
+      checkNow();
+      loadList();
+    }
+
+    function fillStocks() {
+      const gid = document.getElementById("groupSel").value;
+      const items = UNIVERSES.items[gid] || [];
+      document.getElementById("symSel").innerHTML = items.map(it => `<option value="${it.symbol}">${it.name} (${it.symbol})</option>`).join("");
+    }
+
+    const gateLabels = [
+      "1. Higher-Timeframe Trend",
+      "2. Entry-Timeframe Trend",
+      "3. Momentum / RSI Safe",
+      "4. Fibonacci Trigger Cross",
+      "5. Gap & Volatility Guard",
+    ];
+
+    async function checkNow() {
+      const symbol = document.getElementById("symSel").value || "^NSEI";
+      const pair = document.getElementById("pairSel").value;
+      const capital = Number(document.getElementById("capInput").value) || 100000;
+      const d = await (await fetch(`/api/mtf-conviction?${new URLSearchParams({ symbol, pair, capital, risk_pct: 0.75, allow_short: true })}`)).json();
+      curData = d;
+
+      document.getElementById("decisionCard").className = `decision ${d.verdict}`;
+      const tag = document.getElementById("bigTag");
+      tag.className = `big-tag ${d.verdict}`;
+      const btn = document.getElementById("btnExec");
+
+      if (d.verdict === "LONG") {
+        tag.textContent = "▲ BUY SIGNAL READY";
+        document.getElementById("bigTitle").textContent = `${d.symbol} — Buy Confirmed`;
+        document.getElementById("bigSub").textContent = `All 5 of 5 checks passed. Expected hold: ${d.holding_time}.`;
+        btn.className = "btn btn-green";
+        btn.textContent = "▲ Execute Paper BUY";
+      } else if (d.verdict === "SHORT") {
+        tag.textContent = "▼ SELL SIGNAL READY";
+        document.getElementById("bigTitle").textContent = `${d.symbol} — Sell Confirmed`;
+        document.getElementById("bigSub").textContent = `All 5 of 5 checks passed. Expected hold: ${d.holding_time}.`;
+        btn.className = "btn btn-red";
+        btn.textContent = "▼ Execute Paper SELL";
+      } else {
+        tag.textContent = "WAIT — NO TRADE";
+        document.getElementById("bigTitle").textContent = `${d.symbol} — Stand Aside`;
+        document.getElementById("bigSub").textContent = `${d.score} of 5 checks passed (${d.bias} bias). Enter only when all 5 pass.`;
+        btn.className = "btn btn-soft";
+        btn.textContent = `Save ${d.bias} Plan (Paper)`;
+      }
+
+      const dotCls = d.bias === "BUY" ? "on-g" : "on-r";
+      let dots = "";
+      for (let i = 0; i < 5; i++) dots += `<span class="dot ${i < d.score ? dotCls : ''}"></span>`;
+      document.getElementById("scoreBar").innerHTML = `${dots}&nbsp; ${d.score} / 5 (${d.bias})`;
+
+      const p = d.plan;
+      document.getElementById("vEntry").textContent = fmt(p.entry);
+      document.getElementById("vSl").textContent = fmt(p.stop_loss);
+      document.getElementById("vTp1").textContent = fmt(p.tp1);
+      document.getElementById("vTp2").textContent = fmt(p.tp2);
+      document.getElementById("vQty").textContent = p.lot_size > 1 ? `${fmt(p.qty,2)} (${fmt(p.lots,2)}L)` : `${fmt(p.qty,2)} sh`;
+      document.getElementById("vCash").textContent = `₹${fmt(p.capital_used,0)}`;
+      document.getElementById("vLoss").textContent = `₹${fmt(p.expected_loss,0)}`;
+      document.getElementById("vProfit").textContent = `+₹${fmt(p.expected_profit_total,0)} (+${p.expected_return_pct}%)`;
+      document.getElementById("execHint").innerHTML = d.verdict === "HOLD"
+        ? `Advance plan — enter only if price triggers <b>${fmt(p.entry)}</b>.`
+        : `Take 65% profit at Target 1, then move Stop Loss to entry.`;
+
+      document.getElementById("proofPairTag").textContent = pair === "D_to_4h" ? "D → 4H SWING" : "W → D POSITIONAL";
+      document.getElementById("pWr").textContent = `${d.full_proof.wr}%`;
+      document.getElementById("pPf").textContent = `${d.full_proof.pf}`;
+      document.getElementById("pPf").className = `v tnum ${d.full_proof.pf >= 1.05 ? 'g' : 'w'}`;
+      document.getElementById("pDd").textContent = `-${d.full_proof.max_dd}%`;
+      document.getElementById("pStrk").textContent = `${d.full_proof.max_loss_streak}`;
+      document.getElementById("proofSub").textContent = `Out-of-Sample (unseen 30%): PF ${d.oos_proof.pf} · Max DD -${d.oos_proof.max_dd}% · Effective Risk: ${d.effective_risk_pct}%${d.is_high_vol ? ' (halved for high volatility)' : ''} · Data: ${d.as_of}`;
+
+      document.getElementById("checkCount").textContent = `${d.score} / 5 PASS`;
+      document.getElementById("checkCount").className = `pill ${d.score === 5 ? d.verdict : 'HOLD'}`;
+      document.getElementById("checkList").innerHTML = d.gates.map((g, i) => `
+        <div class="chk-row">
+          <div>
+            <div class="chk-title">${gateLabels[i] || g.label}</div>
+            <div class="chk-sub">${g.detail}</div>
+          </div>
+          <span class="pill ${g.status}">${g.status}</span>
+        </div>`).join("");
+    }
+
+    async function loadList() {
+      fillStocks();
+      const group = document.getElementById("groupSel").value;
+      const pair = document.getElementById("pairSel").value;
+      document.getElementById("stockList").innerHTML = `<div class="note">Scanning ${group}...</div>`;
+      listRows = await (await fetch(`/api/mtf-scan?group=${encodeURIComponent(group)}&pair=${encodeURIComponent(pair)}`)).json();
+      renderList();
+    }
+
+    function renderList() {
+      const q = document.getElementById("watchSearch").value.trim().toLowerCase();
+      const rows = listRows.filter(r => !q || r.name.toLowerCase().includes(q) || r.symbol.toLowerCase().includes(q));
+      document.getElementById("stockList").innerHTML = rows.length
+        ? rows.map(r => {
+            const lbl = r.action === "LONG" ? "▲ BUY" : (r.action === "SHORT" ? "▼ SELL" : `${r.score}/5 WAIT`);
+            return `<div class="s-row" onclick="document.getElementById('symSel').value='${r.symbol}'; checkNow(); window.scrollTo({top:0,behavior:'smooth'});">
+              <div>
+                <div class="sn">${r.name} <span class="ss">${r.symbol}</span></div>
+                <div class="ss tnum">LTP ${fmt(r.close)} · ${r.bias} Trigger ${fmt(r.fib_trigger)}</div>
+              </div>
+              <span class="pill ${r.action}">${lbl}</span>
+            </div>`;
+          }).join("")
+        : `<div class="note">No matching symbols.</div>`;
+    }
+
+    async function executePaper() {
+      if (!curData) return;
+      const p = curData.plan;
+      const side = p.side === "SHORT" ? "SELL" : "BUY";
+      const res = await fetch("/api/paper/order", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          symbol: curData.symbol, side, quantity: p.qty, lot_size: p.lot_size,
+          price: p.entry, stop_loss: p.stop_loss, take_profit: p.tp2,
+          trade_type: curData.trade_type, holding_time: curData.holding_time,
+          reason: `MTF ${curData.score}/5 (${curData.bias})`, tag: "at_fib_studio",
+        })
+      });
+      if (res.ok) toast(`Paper ${side} saved for ${curData.symbol}! View in Pro Studio → Paper Journal.`);
+      else toast("Could not save paper order.", true);
+    }
+
+    async function sendTestTelegram() {
+      const d = await (await fetch("/api/whatsapp/test", { method: "POST" })).json();
+      if (d.ok) toast("Test alert sent to Telegram!");
+      else toast("Telegram error: " + (d.error || "check settings"), true);
+    }
+
+    init();
+  </script>
+</body>
+</html>

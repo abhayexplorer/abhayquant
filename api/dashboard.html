@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArthaQuant — Algo Terminal · by Abhay Thakur</title>
+  <style>
+    :root {
+      --bg: #0a0f14;
+      --bg2: #0f161f;
+      --card: #131b24;
+      --card2: #0d131a;
+      --border: #222e3c;
+      --text: #e8eef5;
+      --muted: #8a9bb0;
+      --green: #16c784;
+      --red: #ea3943;
+      --amber: #f59e0b;
+      --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      font-size: 13.5px;
+    }
+    /* Top live ticker strip */
+    .ticker-bar {
+      background: #070b0f;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 16px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    .t-item { display: inline-flex; align-items: center; gap: 6px; }
+    .t-name { color: var(--muted); font-weight: 600; }
+    .t-price { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; box-shadow: 0 0 8px var(--green); }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(22,199,132,0.12);
+      color: var(--green);
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: .04em;
+    }
+    /* Header & nav */
+    .topbar {
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .topbar-inner {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { font-weight: 800; font-size: 16.5px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+    .brand span { color: var(--blue); }
+    .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+    .tab {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+    .tab.active { color: #05131c; background: var(--blue); }
+    .nbadge {
+      display: inline-block;
+      background: var(--red);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 5px;
+      min-width: 17px;
+      text-align: center;
+    }
+    .wrap { max-width: 1260px; margin: 0 auto; padding: 16px 18px 40px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+      margin-bottom: 14px;
+    }
+    .card h3 { margin: 0 0 11px; font-size: 14.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 9px; align-items: end; }
+    label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+    select, input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card2);
+      color: var(--text);
+      font-size: 13px;
+    }
+    select:focus, input:focus { outline: none; border-color: var(--blue); }
+    .btn {
+      padding: 8px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card2);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { filter: brightness(1.12); }
+    .btn.primary { background: var(--blue); color: #05131c; border: none; }
+    .btn.green { background: var(--green); color: #041d11; border: none; }
+    .btn.red { background: var(--red); color: #fff; border: none; }
+    .btn.amber { background: var(--amber); color: #241602; border: none; }
+    .btn.sm { padding: 5px 9px; font-size: 11.5px; }
+    .btn-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .banner {
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .banner.LONG { border-color: var(--green); background: linear-gradient(90deg, rgba(22,199,132,0.14), rgba(19,27,36,0.9)); }
+    .banner.SHORT { border-color: var(--red); background: linear-gradient(90deg, rgba(234,57,67,0.14), rgba(19,27,36,0.9)); }
+    .banner.HOLD { border-color: var(--amber); background: linear-gradient(90deg, rgba(245,158,11,0.09), rgba(19,27,36,0.9)); }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 800; font-size: 11.5px; letter-spacing: .04em; }
+    .badge.LONG { background: var(--green); color: #041d11; }
+    .badge.SHORT { background: var(--red); color: #fff; }
+    .badge.HOLD { background: var(--amber); color: #241602; }
+    .banner h2 { margin: 5px 0 2px; font-size: 19px; }
+    .banner p { margin: 0; font-size: 13px; color: var(--text); }
+    .grid2 { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 14px; }
+    .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+    @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+    .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+    .stat { background: var(--card2); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; }
+    .stat .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .stat .v { font-size: 16.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); }
+    .r { color: var(--red); }
+    .b { color: var(--blue); }
+    .w { color: var(--amber); }
+    .muted { color: var(--muted); font-size: 12px; }
+    .checklist { list-style: none; padding: 0; margin: 0; }
+    .checklist li {
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      border-radius: 8px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .table-wrap { overflow-x: auto; max-height: 540px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    th {
+      position: sticky; top: 0; background: #101720; z-index: 2;
+      color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em;
+      padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left;
+    }
+    td { padding: 8px 9px; border-bottom: 1px solid rgba(34,46,60,0.65); text-align: left; white-space: nowrap; }
+    tr.click:hover { background: rgba(56,189,248,0.06); cursor: pointer; }
+    .pill { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+    .pill.LONG, .pill.BUY, .pill.PASS { background: rgba(22,199,132,0.18); color: var(--green); }
+    .pill.SHORT, .pill.SELL, .pill.FAIL { background: rgba(234,57,67,0.18); color: var(--red); }
+    .pill.HOLD, .pill.WAIT { background: rgba(138,155,176,0.18); color: var(--muted); }
+    svg { width: 100%; height: 240px; display: block; background: var(--card2); border-radius: 10px; border: 1px solid var(--border); }
+    .check-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: 12.5px; }
+    .check-row label { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--text); margin: 0; cursor: pointer; font-weight: 500; }
+    .check-row input[type=checkbox] { width: auto; }
+    .alert-card {
+      background: var(--card2); border: 1px solid var(--border); border-left: 4px solid var(--green);
+      border-radius: 10px; padding: 11px 13px; margin-bottom: 9px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .alert-card.SHORT { border-left-color: var(--red); }
+    .alert-card.read { opacity: 0.6; border-left-color: var(--border); }
+    .broker-card { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 13px; }
+    .broker-card.active-broker { border-color: var(--green); background: rgba(22,199,132,0.06); }
+    .toast {
+      position: fixed; right: 18px; bottom: 18px;
+      background: #0d2419; border: 1px solid var(--green); color: var(--text);
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; display: none; z-index: 60;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .toast.err { background: #2c1215; border-color: var(--red); }
+    .live-quote-box {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: var(--card2); border: 1px solid var(--border); padding: 5px 11px; border-radius: 9px; font-size: 12.5px;
+    }
+  </style>
+  <script src="/static/theme_bridge.js"></script>
+</head>
+<body>
+  <!-- LIVE TICKER STRIP -->
+  <div class="ticker-bar">
+    <span class="live-pill"><span class="live-dot"></span><span id="feedLabel">LIVE · YAHOO</span></span>
+    <span id="tickerItems" style="display:inline-flex; gap:18px;"></span>
+    <span style="margin-left:auto; color:var(--muted);" id="tickerClock"></span>
+  </div>
+
+  <!-- HEADER & NAV -->
+  <div class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>ArthaQuant <small style="display:block;font-size:10px;color:var(--muted);font-weight:500;">Algo Terminal · by Abhay Thakur</small></span>
+      </div>
+      <div class="tabs">
+        <a class="tab" href="/valuation" style="text-decoration:none;border:1px solid var(--border);">Stock Hub</a>
+        <a class="tab" href="/outlook" style="text-decoration:none;border:1px solid var(--border);">Market Outlook</a>
+        <button class="tab active" onclick="showTab('mtf', this)">MTF Conviction</button>
+        <button class="tab" onclick="showTab('signal', this)">Live Signal</button>
+        <button class="tab" onclick="showTab('scanner', this)">Market Scanner</button>
+        <button class="tab" onclick="showTab('backtest', this)">Backtest Lab</button>
+        <button class="tab" onclick="showTab('paper', this)">Paper Journal</button>
+        <button class="tab" onclick="showTab('alerts', this)">Notifications<span id="alertBadge" class="nbadge" style="display:none;">0</span></button>
+        <button class="tab" onclick="showTab('broker', this)">Broker &amp; Live Feed</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- TAB 0: MTF CONVICTION (LOW-LOSS MULTI-TIMEFRAME ENGINE) -->
+    <div id="tab-mtf" class="panel active">
+      <div class="card">
+        <h3>
+          <span>Multi-Timeframe Low-Loss Conviction Engine (Zero Lookahead)</span>
+          <span class="pill LONG">OOS VALIDATED</span>
+        </h3>
+        <div class="controls">
+          <div><label>Index Group</label><select id="mtfGroup" onchange="loadMtfScan()"></select></div>
+          <div><label>Symbol</label><input id="mtfSymbol" value="^NSEI" /></div>
+          <div>
+            <label>MTF Pair</label>
+            <select id="mtfPair" onchange="loadMtf(); loadMtfScan();">
+              <option value="W_to_D" selected>Weekly → Daily (Positional · Low DD)</option>
+              <option value="D_to_4h">Daily → 4-Hour (Swing · OOS PF 1.11)</option>
+            </select>
+          </div>
+          <div><label>Capital (₹)</label><input id="mtfCap" type="number" value="100000" min="1000" step="1000" /></div>
+          <div><label>Base Risk (%)</label><input id="mtfRisk" type="number" value="0.75" min="0.25" max="2" step="0.25" /></div>
+          <div><button class="btn primary" style="width:100%" onclick="loadMtf()">Check Conviction</button></div>
+        </div>
+        <div class="muted" style="margin-top:8px;">
+          <b>Why this has less loss:</b> Higher-timeframe trend (completed Weekly / Daily EMA 50) + lower-timeframe EMA 200 + RSI guard + SL = 1.0/0.0 + 65% @ 0.75R + Breakeven + <b>auto 0.5× risk in high volatility</b> + <b>skip overnight gaps &gt; 2.5%</b>.
+        </div>
+      </div>
+
+      <div id="mtfBanner" class="banner HOLD">
+        <div>
+          <div class="btn-row">
+            <span id="mtfBadge" class="badge HOLD">LOADING</span>
+            <span id="mtfScorePill" class="pill HOLD">0 / 5 GATES</span>
+          </div>
+          <h2 id="mtfHeadline">Checking MTF conviction...</h2>
+          <p id="mtfSub"></p>
+        </div>
+        <div class="btn-row">
+          <button class="btn green" onclick="paperFromMtf()">Take Paper Trade</button>
+          <button class="btn" onclick="openMtfInSignal()">View Chart →</button>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>5-Gate MTF Checklist (Trade ONLY at 5 / 5!)</h3>
+          <ul id="mtfGates" class="checklist"></ul>
+        </div>
+        <div class="card">
+          <h3>Low-Loss Trade Plan &amp; Historical Proof</h3>
+          <div id="mtfPlan" class="kv" style="margin-bottom:10px;"></div>
+          <div id="mtfProof" class="kv"></div>
+        </div>
+      </div>
+
+      <div class="card table-wrap">
+        <h3>
+          <span>Index Conviction Scanner (Ranked 5/5 → 0/5)</span>
+          <button class="btn sm" onclick="loadMtfScan()">Refresh Ranking</button>
+        </h3>
+        <table>
+          <thead><tr><th>Stock / Index</th><th>Close</th><th>HTF Trend</th><th>LTF Trend</th><th>RSI</th><th>Bias</th><th>Trigger Level</th><th>Score</th><th>Action</th></tr></thead>
+          <tbody id="mtfScanBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 1: LIVE SIGNAL -->
+    <div id="tab-signal" class="panel">
+      <div class="card">
+        <div class="controls">
+          <div>
+            <label>Index / Sector Group</label>
+            <select id="sigGroup" onchange="populateSigStocks()"></select>
+          </div>
+          <div>
+            <label>Stock / Index</label>
+            <select id="sigStock" onchange="document.getElementById('sigSymbol').value=this.value; loadThesis();"></select>
+          </div>
+          <div>
+            <label>Or Type Ticker</label>
+            <input id="sigSymbol" value="^NSEI" placeholder="e.g. TATAMOTORS.NS" />
+          </div>
+          <div>
+            <label>Trade Style / Timeframe</label>
+            <select id="sigInterval">
+              <option value="15m">Intraday (15m · Same Day)</option>
+              <option value="1h">Swing (1h · 2–5 Days)</option>
+              <option value="4h">Swing (4h · 4–12 Days)</option>
+              <option value="1d" selected>Positional (Daily · 2–8 Wks)</option>
+              <option value="1wk">Long-Term (Weekly · 3–12 Mos)</option>
+            </select>
+          </div>
+          <div>
+            <label>Target Style</label>
+            <select id="sigTp">
+              <option value="scale_be" selected>65% @ 0.75R + BE</option>
+              <option value="rr_1">Simple 1:1 RR</option>
+              <option value="rr_3">Big Move 1:3 RR</option>
+            </select>
+          </div>
+          <div>
+            <label>Capital (₹)</label>
+            <input id="sigCap" type="number" value="100000" min="1000" step="1000" />
+          </div>
+          <div>
+            <label>Risk (%)</label>
+            <input id="sigRisk" type="number" value="1" min="0.25" max="5" step="0.25" />
+          </div>
+          <div>
+            <button class="btn primary" style="width:100%" onclick="loadThesis()">Check Signal</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="sigBanner" class="banner HOLD">
+        <div>
+          <div class="btn-row">
+            <span id="sigBadge" class="badge HOLD">LOADING</span>
+            <span id="sigTypeBadge" class="pill HOLD">POSITIONAL</span>
+            <span id="sigLiveBox" class="live-quote-box">Live: —</span>
+          </div>
+          <h2 id="sigTitle">Loading market thesis...</h2>
+          <p id="sigDesc">Please wait.</p>
+          <p id="sigReasonBox" class="muted" style="margin-top:5px;"></p>
+        </div>
+        <div class="btn-row">
+          <button class="btn green" onclick="paperSidePlan('BUY')">▲ Paper BUY</button>
+          <button class="btn red" onclick="paperSidePlan('SELL')">▼ Paper SELL</button>
+          <button class="btn" onclick="refreshOne()">Update</button>
+        </div>
+      </div>
+
+      <!-- SIMPLE SIDE-BY-SIDE BUY & SELL CARDS -->
+      <div class="grid2" style="margin-bottom:14px;">
+        <div class="card" style="margin:0; border-color:rgba(22,199,132,0.55); background:rgba(22,199,132,0.06);">
+          <h3><span class="g">▲ BUY Setup (If Close &gt; 0.382)</span><button class="btn green sm" onclick="paperSidePlan('BUY')">Paper BUY</button></h3>
+          <div id="buyPlanGrid" class="kv"></div>
+        </div>
+        <div class="card" style="margin:0; border-color:rgba(234,57,67,0.55); background:rgba(234,57,67,0.06);">
+          <h3><span class="r">▼ SELL Setup (If Close &lt; 0.618)</span><button class="btn red sm" onclick="paperSidePlan('SELL')">Paper SELL</button></h3>
+          <div id="sellPlanGrid" class="kv"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>Trade Thesis Checklist (All Must Pass)</h3>
+          <ul id="sigChecklist" class="checklist"></ul>
+        </div>
+        <div class="card">
+          <h3>Exact Trade Plan &amp; Position Size</h3>
+          <div id="sigPlan" class="kv"></div>
+          <p id="sigNote" class="muted" style="margin:9px 0 0;"></p>
+        </div>
+      </div>
+
+      <div class="card" style="position:relative; z-index:1;">
+        <h3>
+          <span>Validated Price &amp; Fibonacci Chart</span>
+          <span class="btn-row">
+            <button class="btn sm primary" id="btnModeFib" onclick="setChartMode('fib')">Simple Fib Map</button>
+            <button class="btn sm" id="btnModeTv" onclick="setChartMode('tv')">TradingView Live</button>
+            <a class="btn sm" id="tvExtLink" href="https://www.tradingview.com/chart/" target="_blank" rel="noopener" style="text-decoration:none;">Open in TradingView ↗</a>
+          </span>
+        </h3>
+        <div id="fibMapWrap" style="display:block;">
+          <svg id="sigChart" viewBox="0 0 800 240"></svg>
+          <div class="muted" style="margin-top:6px;">Green = <b>0.382 BUY trigger</b> · Gray = <b>0.5 Mid</b> · Red = <b>0.618 SELL line</b> · Dark red = <b>1.0 Stop Loss</b> · Blue = <b>EMA 200 trend</b></div>
+        </div>
+        <div id="tvContainer" style="display:none; position:relative; z-index:1; isolation:isolate; width:100%; height:460px; border-radius:10px; overflow:hidden; border:1px solid var(--border); background:#0d1217;"></div>
+        <div class="muted" style="margin-top:6px;">Tip: <b>Simple Fib Map</b> always loads instantly from validated data. Switch to <b>TradingView Live</b> for interactive tools (or click <b>Open in TradingView ↗</b> if your browser blocks embedded frames).</div>
+      </div>
+    </div>
+
+    <!-- TAB 2: MARKET SCANNER -->
+    <div id="tab-scanner" class="panel">
+      <div class="card">
+        <div class="controls">
+          <div>
+            <label>Index / Stock List</label>
+            <select id="scanGroup" onchange="loadScanner()"></select>
+          </div>
+          <div>
+            <label>Trade Style / Timeframe</label>
+            <select id="scanInterval" onchange="loadScanner()">
+              <option value="15m">Intraday (15m)</option>
+              <option value="1h">Swing (1h)</option>
+              <option value="4h">Swing (4h)</option>
+              <option value="1d" selected>Positional (Daily)</option>
+              <option value="1wk">Long-Term (Weekly)</option>
+            </select>
+          </div>
+          <div>
+            <label>Filter Stock Name</label>
+            <input id="scanSearch" placeholder="Search e.g. TCS, HDFC..." oninput="renderScanner()" />
+          </div>
+          <div>
+            <label>Show Only</label>
+            <select id="scanFilter" onchange="renderScanner()">
+              <option value="all">All Stocks</option>
+              <option value="BUY">▲ BUY Signals Only</option>
+              <option value="SELL">▼ SELL Signals Only</option>
+              <option value="UP">Uptrend (Above EMA 200)</option>
+              <option value="DOWN">Downtrend (Below EMA 200)</option>
+              <option value="NEAR">Near 0.382 / 0.618</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button class="btn" onclick="loadScanner()">Scan Group</button>
+            <button class="btn primary" onclick="refreshGroup()">Refresh Live Data</button>
+          </div>
+        </div>
+        <div class="muted" style="margin-top:8px;" id="scanSummary"></div>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Stock / Index</th><th>Type</th><th>Hold Time</th><th>Close</th><th>Day %</th><th>0.382 BUY</th><th>SL (1.0)</th><th>Exp. Loss</th><th>Exp. Profit</th><th>R:R</th><th>Trend</th><th>RSI</th><th>Signal</th><th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="scanBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: BACKTEST LAB -->
+    <div id="tab-backtest" class="panel">
+      <div class="card">
+        <h3>Single Stock Backtest &amp; Full Index Leaderboard</h3>
+        <div class="controls">
+          <div>
+            <label>Index Group (For Batch)</label>
+            <select id="btGroup"></select>
+          </div>
+          <div><label>Single Symbol</label><input id="btSymbol" value="^NSEI" /></div>
+          <div>
+            <label>Timeframe</label>
+            <select id="btInterval">
+              <option value="1d" selected>Daily (10y)</option>
+              <option value="1wk">Weekly (20y)</option>
+              <option value="4h">4-Hour (~2.5y)</option>
+              <option value="1h">1-Hour (~2.5y)</option>
+              <option value="15m">15-Min (60d)</option>
+            </select>
+          </div>
+          <div>
+            <label>Anchor</label>
+            <select id="btAnchor">
+              <option value="swing_pivot" selected>Swing High / Low</option>
+              <option value="prev_period">Previous Period H/L</option>
+              <option value="opening_range">Opening Range</option>
+              <option value="impulse_candle">Impulse Candle</option>
+            </select>
+          </div>
+          <div>
+            <label>Entry</label>
+            <select id="btEntry">
+              <option value="close_cross" selected>Close Cross</option>
+              <option value="retest_limit">Limit Retest (0.382)</option>
+            </select>
+          </div>
+          <div>
+            <label>Stop Loss</label>
+            <select id="btSl">
+              <option value="fib_outer" selected>1.0 / 0.0 (Best)</option>
+              <option value="opposite_zone">0.618 / 0.382</option>
+              <option value="mid_05">0.5 Midline</option>
+              <option value="signal_candle">Signal Candle</option>
+            </select>
+          </div>
+          <div>
+            <label>Target</label>
+            <select id="btTp">
+              <option value="scale_be" selected>65% @ 0.75R + BE</option>
+              <option value="rr_1">1:1 RR</option>
+              <option value="rr_2">1:2 RR</option>
+              <option value="rr_3">1:3 RR</option>
+              <option value="next_level">Next Fib (0 / 1)</option>
+              <option value="partial_trail">50% @ 0 + Runner</option>
+            </select>
+          </div>
+          <div><label>Capital (₹)</label><input id="btCap" type="number" value="100000" /></div>
+        </div>
+        <div class="check-row">
+          <label><input type="checkbox" id="btTrend" checked /> EMA 200 Trend</label>
+          <label><input type="checkbox" id="btRsi" checked /> RSI Filter</label>
+          <label><input type="checkbox" id="btAdx" /> ADX &gt;= 20</label>
+          <label><input type="checkbox" id="btShort" /> Allow Short (SELL)</label>
+          <div class="btn-row" style="margin-left:auto;">
+            <button class="btn primary" onclick="runBacktestLab()">Backtest 1 Symbol</button>
+            <button class="btn green" onclick="runBatchBacktest()">Test Entire Index Group</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="batchBox" class="card" style="display:none;">
+        <h3 id="batchTitle">Index Leaderboard</h3>
+        <div id="batchStats" class="kv" style="margin-bottom:10px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Stock</th><th>Trades</th><th>Win Rate</th><th>Profit Factor</th><th>Net Return</th><th>Max DD</th><th>Buy &amp; Hold</th></tr></thead>
+            <tbody id="batchBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 id="btTitle">Single Symbol Results</h3>
+        <div id="btStats" class="kv"></div>
+      </div>
+
+      <div class="card">
+        <h3>Account Growth (Equity Curve)</h3>
+        <svg id="btChart" viewBox="0 0 800 240"></svg>
+      </div>
+
+      <div class="card table-wrap">
+        <h3>Trade-By-Trade History (Recent 80)</h3>
+        <table>
+          <thead><tr><th>#</th><th>Side</th><th>Entry Date</th><th>Exit Date</th><th>Entry</th><th>Exit</th><th>SL</th><th>Exp. Ret (₹ / %)</th><th>Real P&amp;L (₹)</th><th>Ret %</th><th>R</th><th>Reason</th></tr></thead>
+          <tbody id="btTrades"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 4: PAPER JOURNAL -->
+    <div id="tab-paper" class="panel">
+      <div class="card">
+        <div class="btn-row" style="justify-content:space-between;">
+          <div>
+            <h3 style="margin:0;">Paper Trading Account (Live Mark-to-Market)</h3>
+            <span class="muted">Live P&amp;L updates automatically using your active broker/feed price.</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="loadPaper()">Refresh Live P&amp;L</button>
+            <a class="btn" href="/api/paper/csv" style="text-decoration:none;">Download CSV</a>
+            <button class="btn red" onclick="resetPaper()">Reset to ₹1,00,000</button>
+          </div>
+        </div>
+        <div id="paperStats" class="kv" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>Log Manual Paper Trade</h3>
+        <div class="controls">
+          <div><label>Symbol</label><input id="pSym" value="^NSEI" oninput="autoFillLotSize()" /></div>
+          <div><label>Side</label><select id="pSide"><option>BUY</option><option>SELL</option></select></div>
+          <div><label>Lot Size</label><input id="pLot" type="number" value="75" min="1" step="1" /></div>
+          <div><label>Total Shares / Qty</label><input id="pQty" type="number" value="75" step="0.01" /></div>
+          <div><label>Entry Price</label><input id="pEntry" type="number" value="25880" step="0.05" /></div>
+          <div><label>Stop Loss</label><input id="pSl" type="number" value="25457" step="0.05" /></div>
+          <div><label>Take Profit</label><input id="pTp" type="number" value="26500" step="0.05" /></div>
+          <div><button class="btn green" style="width:100%" onclick="manualPaperOrder()">Add Trade</button></div>
+        </div>
+      </div>
+
+      <div class="card table-wrap">
+        <h3>Open Paper Positions <span id="paperUpdated" class="muted"></span></h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Type / Hold</th>
+              <th>Side</th>
+              <th>Shares / Lots</th>
+              <th>Entry</th>
+              <th>Live Price</th>
+              <th>Live P&amp;L (₹ / %)</th>
+              <th>SL / Exp. Loss</th>
+              <th>TP / Exp. Profit</th>
+              <th>R:R</th>
+              <th>Reason</th>
+              <th>Close Trade</th>
+            </tr>
+          </thead>
+          <tbody id="paperOpen"></tbody>
+        </table>
+      </div>
+
+      <div class="card table-wrap">
+        <h3>Closed Paper Trade History</h3>
+        <table>
+          <thead><tr><th>Symbol</th><th>Side</th><th>Qty</th><th>Entry</th><th>Exit</th><th>P&amp;L (₹)</th><th>Reason</th></tr></thead>
+          <tbody id="paperClosed"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 5: NOTIFICATIONS -->
+    <div id="tab-alerts" class="panel">
+      <div class="card">
+        <div class="btn-row" style="justify-content:space-between; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">Buy Signal Notifications</h3>
+            <span class="muted">Pop-up + sound chime whenever any stock in your chosen index triggers BUY.</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnBrowserNotif" onclick="enableBrowserNotif()">Enable Pop-ups</button>
+            <button class="btn amber" onclick="sendTestAlert()">Send Test Alert</button>
+            <button class="btn primary" onclick="checkAlertsNow()">Check Signals Now</button>
+          </div>
+        </div>
+        <div class="controls">
+          <div><label>Monitor Index / Group</label><select id="alGroup"></select></div>
+          <div>
+            <label>Trade Style / Timeframe</label>
+            <select id="alInterval">
+              <option value="15m">Intraday (15m)</option>
+              <option value="1h">Swing (1h)</option>
+              <option value="4h">Swing (4h)</option>
+              <option value="1d" selected>Positional (Daily)</option>
+              <option value="1wk">Long-Term (Weekly)</option>
+            </select>
+          </div>
+          <div>
+            <label>Target Style</label>
+            <select id="alTp"><option value="scale_be" selected>65% @ 0.75R + BE</option><option value="rr_1">1:1 RR</option><option value="rr_3">1:3 RR</option></select>
+          </div>
+          <div>
+            <label>Auto-Check Every</label>
+            <select id="alEvery" onchange="setupAlertTimer()">
+              <option value="0">Off (Manual)</option>
+              <option value="60">1 minute</option>
+              <option value="300" selected>5 minutes</option>
+              <option value="900">15 minutes</option>
+              <option value="3600">1 hour</option>
+            </select>
+          </div>
+          <div><label>Capital (₹)</label><input id="alCap" type="number" value="100000" /></div>
+        </div>
+        <div class="check-row">
+          <label><input type="checkbox" id="alSound" checked /> Play Sound Chime</label>
+          <label><input type="checkbox" id="alShort" checked /> Include SELL Signals</label>
+          <label><input type="checkbox" id="alLive" /> Fetch Fresh Yahoo Prices on Check</label>
+          <span id="alStatus" class="muted" style="margin-left:auto;"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="btn-row" style="justify-content:space-between; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">Free Phone Alert Settings (ntfy · Telegram · WhatsApp)</h3>
+            <span class="muted">Easiest free option: <b>ntfy.sh</b> (no login, no API key — 30 seconds!). All settings stay only on your PC (gitignored).</span>
+          </div>
+          <div class="btn-row">
+            <span id="waBadge" class="pill HOLD">OFF</span>
+            <button class="btn" onclick="testWhatsApp()">Send Test Phone Alert</button>
+            <button class="btn green" onclick="saveWhatsApp()">Save Settings</button>
+          </div>
+        </div>
+        <div class="controls">
+          <div>
+            <label>Provider</label>
+            <select id="waProvider" onchange="toggleWaFields()">
+              <option value="ntfy">ntfy.sh (Easiest Free — No Signup)</option>
+              <option value="telegram">Telegram Bot (Free Forever)</option>
+              <option value="callmebot">WhatsApp — CallMeBot (Free)</option>
+              <option value="meta_cloud">WhatsApp — Meta Cloud API</option>
+              <option value="twilio">WhatsApp — Twilio</option>
+            </select>
+          </div>
+          <div id="waFieldNtfy">
+            <label>Private Topic Name</label>
+            <input id="waNtfyTopic" placeholder="e.g. my-fib-alerts-8472" />
+          </div>
+          <div id="waFieldTgTok" style="display:none;">
+            <label>Telegram Bot Token</label>
+            <input id="waTgTok" type="password" placeholder="From @BotFather" />
+          </div>
+          <div id="waFieldTgChat" style="display:none;">
+            <label>Telegram Chat ID</label>
+            <input id="waTgChat" placeholder="e.g. 123456789" />
+          </div>
+          <div id="waFieldPhone" style="display:none;">
+            <label>Your WhatsApp Number</label>
+            <input id="waPhone" placeholder="919876543210 (with country code)" />
+          </div>
+          <div id="waFieldCmb" style="display:none;">
+            <label>CallMeBot API Key</label>
+            <input id="waCmbKey" type="password" placeholder="Paste API key" />
+          </div>
+          <div id="waFieldMetaId" style="display:none;">
+            <label>Meta Phone Number ID</label>
+            <input id="waMetaId" placeholder="Phone Number ID" />
+          </div>
+          <div id="waFieldMetaTok" style="display:none;">
+            <label>Meta Access Token</label>
+            <input id="waMetaTok" type="password" placeholder="Permanent token" />
+          </div>
+          <div id="waFieldTwSid" style="display:none;">
+            <label>Twilio Account SID</label>
+            <input id="waTwSid" type="password" placeholder="AC..." />
+          </div>
+          <div id="waFieldTwTok" style="display:none;">
+            <label>Twilio Auth Token</label>
+            <input id="waTwTok" type="password" placeholder="Auth Token" />
+          </div>
+        </div>
+        <div class="check-row">
+          <label><input type="checkbox" id="waEnabled" /> Auto-send phone alert on every NEW signal</label>
+          <span class="muted" id="waHint" style="margin-left:auto;"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="btn-row" style="justify-content:space-between; margin-bottom:10px;">
+          <h3 style="margin:0;">Triggered Alerts</h3>
+          <div class="btn-row">
+            <button class="btn sm" onclick="markAllRead()">Mark All Read</button>
+            <button class="btn sm red" onclick="clearAlerts()">Clear All</button>
+          </div>
+        </div>
+        <div id="alertList"><div class="muted">No alerts yet.</div></div>
+      </div>
+    </div>
+
+    <!-- TAB 6: BROKER & LIVE FEED -->
+    <div id="tab-broker" class="panel">
+      <div class="card">
+        <div class="btn-row" style="justify-content:space-between;">
+          <div>
+            <h3 style="margin:0;">Live Price Feed &amp; Broker Connection</h3>
+            <span class="muted">Credentials stay <b>only on your PC</b> inside <code>data/broker_config.json</code> (gitignored). Yahoo &amp; Binance work free with zero login!</span>
+          </div>
+          <div class="btn-row">
+            <select id="livePollSel" style="width:145px;" onchange="setupTickerTimer()">
+              <option value="15" selected>Live Poll: 15s</option>
+              <option value="30">Live Poll: 30s</option>
+              <option value="60">Live Poll: 60s</option>
+              <option value="0">Manual Only</option>
+            </select>
+            <button class="btn primary" onclick="testBrokerFeed()">Test Connection</button>
+          </div>
+        </div>
+        <div id="brokerTestOut" class="muted" style="margin-top:8px;"></div>
+      </div>
+
+      <div id="brokerGrid" class="grid3"></div>
+    </div>
+  </div>
+
+  <footer style="border-top:1px solid var(--border);background:#090e14;padding:16px 20px;margin-top:20px;font-size:12.5px;color:var(--muted);">
+    <div style="max-width:1260px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div><strong style="color:var(--text);">ArthaQuant</strong> · Engineered by <strong style="color:var(--text);">Abhay Thakur</strong></div>
+      <div>Multi-Timeframe Fibonacci 0.382 / 0.618 Platform · <a href="/" style="color:var(--blue);text-decoration:none;">Simple View</a> · <a href="/docs" target="_blank" style="color:var(--blue);text-decoration:none;">API Docs</a></div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const fmt = (n, d=2) => (n === null || n === undefined || Number.isNaN(Number(n))) ? "-" : Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    let UNIVERSES = { groups: [], items: {} };
+    let scanRows = [];
+    let lastPlan = null;
+    let tickerTimer = null;
+    let alertTimer = null;
+
+    function toast(msg, isErr=false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast" + (isErr ? " err" : "");
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 3500);
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.add("active");
+      btn.classList.add("active");
+      if (name === "mtf") { loadMtf(); loadMtfScan(); }
+      if (name === "scanner") loadScanner();
+      if (name === "paper") {
+        loadPaper();
+        if (paperTimer) clearInterval(paperTimer);
+        paperTimer = setInterval(() => {
+          if (document.getElementById("tab-paper").classList.contains("active")) loadPaper();
+        }, 15000);
+      } else if (paperTimer) {
+        clearInterval(paperTimer);
+        paperTimer = null;
+      }
+      if (name === "alerts") { loadAlerts(); loadWhatsApp(); }
+      if (name === "broker") loadBrokerConfig();
+      if (name === "backtest" && !document.getElementById("btStats").innerHTML) runBacktestLab();
+    }
+
+    async function initUniverses() {
+      const res = await fetch("/api/universes");
+      UNIVERSES = await res.json();
+      const opts = UNIVERSES.groups.map(g => `<option value="${g.id}">${g.label}</option>`).join("");
+      ["sigGroup", "scanGroup", "btGroup", "alGroup", "mtfGroup"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = opts;
+      });
+      document.getElementById("mtfGroup").value = "core10";
+      document.getElementById("sigGroup").value = "indices";
+      document.getElementById("scanGroup").value = "core10";
+      document.getElementById("btGroup").value = "banknifty";
+      document.getElementById("alGroup").value = "core10";
+      populateSigStocks();
+    }
+
+    function populateSigStocks() {
+      const gid = document.getElementById("sigGroup").value;
+      const list = UNIVERSES.items[gid] || [];
+      const sel = document.getElementById("sigStock");
+      sel.innerHTML = list.map(it => `<option value="${it.symbol}">${it.name} (${it.symbol})</option>`).join("");
+      if (list.length) document.getElementById("sigSymbol").value = list[0].symbol;
+    }
+
+    async function loadTickerStrip() {
+      try {
+        const res = await fetch("/api/ticker-strip");
+        const d = await res.json();
+        document.getElementById("feedLabel").textContent = `LIVE · ${d.active_provider.toUpperCase()}`;
+        document.getElementById("tickerItems").innerHTML = d.quotes.map(q => {
+          const pct = q.change_pct;
+          const col = pct === null || pct === undefined ? "muted" : (pct >= 0 ? "g" : "r");
+          const sign = pct >= 0 ? "+" : "";
+          return `<span class="t-item"><span class="t-name">${q.name}</span><span class="t-price">${q.price !== null ? fmt(q.price) : "—"}</span>${pct !== null && pct !== undefined ? `<span class="${col}">${sign}${pct.toFixed(2)}%</span>` : ""}</span>`;
+        }).join("");
+        document.getElementById("tickerClock").textContent = new Date().toLocaleTimeString("en-IN");
+      } catch (e) {}
+    }
+
+    function setupTickerTimer() {
+      if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
+      const sec = Number(document.getElementById("livePollSel").value) || 0;
+      if (sec > 0) tickerTimer = setInterval(loadTickerStrip, sec * 1000);
+    }
+
+    async function refreshLiveQuoteForSymbol(symbol) {
+      try {
+        const res = await fetch(`/api/quote?symbol=${encodeURIComponent(symbol)}`);
+        if (!res.ok) return;
+        const q = await res.json();
+        const col = (q.change_pct || 0) >= 0 ? "g" : "r";
+        const sign = (q.change_pct || 0) >= 0 ? "+" : "";
+        document.getElementById("sigLiveBox").innerHTML =
+          `<span class="live-dot"></span><b>${fmt(q.price)}</b>` +
+          (q.change_pct !== null && q.change_pct !== undefined ? `<span class="${col}">${sign}${q.change_pct}%</span>` : "") +
+          `<span class="muted">${q.source.toUpperCase()}</span>`;
+      } catch (e) {}
+    }
+
+    function drawCandles(svgId, candles, levels, ema200) {
+      const svg = document.getElementById(svgId);
+      if (!candles || candles.length < 2) { svg.innerHTML = ""; return; }
+      const W = 800, H = 240, P = 18;
+      const vals = [];
+      candles.forEach(c => vals.push(c.h, c.l));
+      [levels.fib_382, levels.fib_618, levels.fib_1, levels.fib_0, ema200].forEach(v => { if (Number.isFinite(v)) vals.push(v); });
+      const minV = Math.min(...vals), maxV = Math.max(...vals), span = Math.max(maxV - minV, 1e-6);
+      const y = v => H - P - ((v - minV) / span) * (H - 2 * P);
+      const x = i => P + (i / (candles.length - 1)) * (W - 2 * P - 92);
+      let s = "";
+      const hl = (v, col, lbl, dash="") => {
+        if (!Number.isFinite(v)) return "";
+        const yy = y(v);
+        return `<line x1="${P}" y1="${yy}" x2="${W-88}" y2="${yy}" stroke="${col}" stroke-width="1.3" ${dash?`stroke-dasharray="${dash}"`:""}/>`
+             + `<text x="${W-84}" y="${yy+3.5}" fill="${col}" font-size="10" font-family="sans-serif">${lbl} ${v.toFixed(0)}</text>`;
+      };
+      s += hl(levels.fib_0, "#4b5563", "0", "3 3");
+      s += hl(levels.fib_382, "#16c784", "0.382");
+      s += hl(levels.fib_500, "#64748b", "0.5", "2 3");
+      s += hl(levels.fib_618, "#ea3943", "0.618");
+      s += hl(levels.fib_1, "#991b1b", "1.0 SL", "4 2");
+      s += hl(ema200, "#38bdf8", "EMA200", "5 3");
+      const cw = Math.max(3, ((W - 2 * P - 92) / candles.length) * 0.62);
+      candles.forEach((c, i) => {
+        const xx = x(i), col = c.c >= c.o ? "#16c784" : "#ea3943";
+        const top = Math.min(y(c.o), y(c.c)), bh = Math.max(1.5, Math.abs(y(c.c) - y(c.o)));
+        s += `<line x1="${xx}" y1="${y(c.h)}" x2="${xx}" y2="${y(c.l)}" stroke="${col}" stroke-width="1.2"/>`;
+        s += `<rect x="${xx-cw/2}" y="${top}" width="${cw}" height="${bh}" fill="${col}"/>`;
+      });
+      svg.innerHTML = s;
+    }
+
+    function drawEquity(svgId, curve, startCap) {
+      const svg = document.getElementById(svgId);
+      if (!curve || curve.length < 2) { svg.innerHTML = ""; return; }
+      const W = 800, H = 240, P = 24;
+      const vals = curve.map(p => p.e); vals.push(startCap);
+      const minV = Math.min(...vals), maxV = Math.max(...vals), span = Math.max(maxV - minV, 1);
+      const y = v => H - P - ((v - minV) / span) * (H - 2 * P);
+      const x = i => P + (i / (curve.length - 1)) * (W - 2 * P - 76);
+      const pts = curve.map((p, i) => `${x(i).toFixed(1)},${y(p.e).toFixed(1)}`).join(" ");
+      const endVal = curve[curve.length - 1].e;
+      const col = endVal >= startCap ? "#16c784" : "#ea3943";
+      svg.innerHTML = `
+        <line x1="${P}" y1="${y(startCap)}" x2="${W-72}" y2="${y(startCap)}" stroke="#475569" stroke-dasharray="4 3"/>
+        <text x="${W-68}" y="${y(startCap)+4}" fill="#8a9bb0" font-size="10">₹${Math.round(startCap).toLocaleString("en-IN")}</text>
+        <polyline fill="none" stroke="${col}" stroke-width="2.2" points="${pts}"/>
+        <text x="${P}" y="15" fill="#8a9bb0" font-size="10">${curve[0].d}</text>
+        <text x="${W-155}" y="15" fill="#8a9bb0" font-size="10">${curve[curve.length-1].d}</text>
+        <text x="${W-68}" y="${y(endVal)+4}" fill="${col}" font-size="10" font-weight="bold">₹${Math.round(endVal).toLocaleString("en-IN")}</text>`;
+    }
+
+    let chartMode = "fib";
+    let tvLastKey = "";
+
+    function toTradingViewSymbol(sym) {
+      const s = (sym || "^NSEI").toUpperCase().trim();
+      const map = {
+        "^NSEI": "NSE:NIFTY",
+        "^NSEBANK": "NSE:BANKNIFTY",
+        "^CNXIT": "NSE:CNXIT",
+        "^CNXAUTO": "NSE:CNXAUTO",
+        "^CNXPHARMA": "NSE:CNXPHARMA",
+        "^CNXFMCG": "NSE:CNXFMCG",
+        "^CNXMETAL": "NSE:CNXMETAL",
+        "^CNXFIN": "NSE:CNXFINANCE",
+        "^BSESN": "BSE:SENSEX",
+        "^GSPC": "SP:SPX",
+        "^IXIC": "NASDAQ:IXIC",
+        "^DJI": "DJ:DJI",
+        "SPY": "AMEX:SPY",
+        "QQQ": "NASDAQ:QQQ",
+        "BTC-USD": "BINANCE:BTCUSDT",
+        "ETH-USD": "BINANCE:ETHUSDT",
+        "SOL-USD": "BINANCE:SOLUSDT",
+        "GC=F": "OANDA:XAUUSD",
+        "SI=F": "OANDA:XAGUSD",
+        "CL=F": "TVC:USOIL",
+        "EURUSD=X": "FX:EURUSD",
+        "USDINR=X": "FX_IDC:USDINR",
+      };
+      if (map[s]) return map[s];
+      if (s.endsWith(".NS")) return "NSE:" + s.replace(".NS", "");
+      if (s.endsWith(".BO")) return "BSE:" + s.replace(".BO", "");
+      if (s.endsWith("-USD")) return "BINANCE:" + s.replace("-USD", "USDT");
+      return s;
+    }
+
+    function toTvInterval(iv) {
+      if (iv === "1wk") return "W";
+      if (iv === "4h") return "240";
+      if (iv === "1h") return "60";
+      if (iv === "15m") return "15";
+      if (iv === "5m") return "5";
+      return "D";
+    }
+
+    function renderTradingView(symbol, interval, force=false) {
+      const tvSym = toTradingViewSymbol(symbol);
+      const tvIv = toTvInterval(interval);
+      document.getElementById("tvExtLink").href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}`;
+      const key = `${tvSym}|${tvIv}`;
+      if (!force && chartMode !== "tv") return;
+      if (!force && key === tvLastKey) return;
+      tvLastKey = key;
+      const wrap = document.getElementById("tvContainer");
+      const src = `https://s.tradingview.com/widgetembed/?symbol=${encodeURIComponent(tvSym)}&interval=${encodeURIComponent(tvIv)}&theme=dark&style=1&timezone=Asia%2FKolkata&locale=en&toolbarbg=0f161f&enable_publishing=0&hide_side_toolbar=0&allow_symbol_change=1&save_image=1&studies=MASimple%40tv-basicstudies%1FRSI%40tv-basicstudies`;
+      wrap.innerHTML = `<iframe src="${src}" style="width:100%;height:100%;border:0;" allowfullscreen loading="lazy"></iframe>`;
+    }
+
+    function setChartMode(mode) {
+      chartMode = mode;
+      const isTv = mode === "tv";
+      document.getElementById("tvContainer").style.display = isTv ? "block" : "none";
+      document.getElementById("fibMapWrap").style.display = isTv ? "none" : "block";
+      document.getElementById("btnModeTv").className = isTv ? "btn sm primary" : "btn sm";
+      document.getElementById("btnModeFib").className = !isTv ? "btn sm primary" : "btn sm";
+      if (isTv) {
+        renderTradingView(
+          document.getElementById("sigSymbol").value.trim().toUpperCase(),
+          document.getElementById("sigInterval").value,
+          true
+        );
+      }
+    }
+
+    async function loadThesis() {
+      const symbol = document.getElementById("sigSymbol").value.trim().toUpperCase();
+      const interval = document.getElementById("sigInterval").value;
+      const tp_mode = document.getElementById("sigTp").value;
+      const capital = Number(document.getElementById("sigCap").value) || 100000;
+      const risk_pct = Number(document.getElementById("sigRisk").value) || 1;
+      refreshLiveQuoteForSymbol(symbol);
+      renderTradingView(symbol, interval);
+      try {
+        const res = await fetch(`/api/thesis?${new URLSearchParams({ symbol, interval, tp_mode, capital, risk_pct })}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Failed");
+        lastPlan = d;
+        document.getElementById("sigBanner").className = `banner ${d.action}`;
+        const b = document.getElementById("sigBadge");
+        b.className = `badge ${d.action}`;
+        b.textContent = d.action === "LONG" ? "▲ BUY NOW" : (d.action === "SHORT" ? "▼ SELL NOW" : "• WAIT");
+        document.getElementById("sigTypeBadge").textContent = `${d.trade_type} · ${d.short_hold}`;
+        document.getElementById("sigTitle").textContent = d.headline;
+        document.getElementById("sigDesc").textContent = d.summary;
+        document.getElementById("sigReasonBox").innerHTML = `<b>Reason:</b> ${d.reason} · <b>Holding Time:</b> ${d.holding_time}`;
+        const renderMini = (pl, isBuy) => `
+          <div class="stat"><div class="k">${isBuy?'BUY Entry':'SELL Entry'}</div><div class="v ${isBuy?'g':'r'}">${fmt(pl.entry)}</div></div>
+          <div class="stat"><div class="k">Stop Loss</div><div class="v">${fmt(pl.stop_loss)}</div></div>
+          <div class="stat"><div class="k">TP1 (65%)</div><div class="v ${isBuy?'g':'r'}">${fmt(pl.tp1)}</div></div>
+          <div class="stat"><div class="k">TP2 (35%)</div><div class="v ${isBuy?'g':'r'}">${fmt(pl.tp2)}</div></div>
+          <div class="stat"><div class="k">Exp. Loss (SL)</div><div class="v r">₹${fmt(pl.expected_loss,0)} <span class="muted">${pl.expected_loss_pct||0}%</span></div></div>
+          <div class="stat"><div class="k">Total Exp. Return</div><div class="v g">+₹${fmt(pl.expected_profit_total,0)}<br><span class="muted">+${pl.expected_return_pct||0}% trade · +${pl.account_return_pct||0}% cap</span></div></div>`;
+        if (d.buy_plan) document.getElementById("buyPlanGrid").innerHTML = renderMini(d.buy_plan, true);
+        if (d.sell_plan) document.getElementById("sellPlanGrid").innerHTML = renderMini(d.sell_plan, false);
+        document.getElementById("sigChecklist").innerHTML = d.checklist.map(it =>
+          `<li><span><b>${it.label}</b><br><span class="muted">${it.detail}</span></span><span class="pill ${it.status}">${it.status}</span></li>`
+        ).join("");
+        const p = d.plan;
+        document.getElementById("sigPlan").innerHTML = `
+          <div class="stat"><div class="k">Trade Type / Hold</div><div class="v b">${d.trade_type} <span class="muted">${d.short_hold}</span></div></div>
+          <div class="stat"><div class="k">Last Close</div><div class="v">${fmt(d.close)}</div></div>
+          <div class="stat"><div class="k">0.382 BUY / Entry</div><div class="v g">${fmt(p.entry)}</div></div>
+          <div class="stat"><div class="k">Stop Loss (1.0)</div><div class="v r">${fmt(p.stop_loss)}</div></div>
+          <div class="stat"><div class="k">Exp. Loss (If SL)</div><div class="v r">₹${fmt(p.expected_loss,0)}</div></div>
+          <div class="stat"><div class="k">Total Exp. Return</div><div class="v g">+₹${fmt(p.expected_profit_total,0)}<br><span class="muted">+${p.expected_return_pct||0}% trade · +${p.account_return_pct||0}% cap</span></div></div>
+          <div class="stat"><div class="k">Avg Exp./Trade (Hist)</div><div class="v ${d.backtest.expected_return_per_trade_rs>=0?'g':'r'}">${d.backtest.expected_return_per_trade_rs>=0?'+':''}₹${fmt(d.backtest.expected_return_per_trade_rs,0)}<br><span class="muted">${d.backtest.expected_return_per_trade_pct>=0?'+':''}${d.backtest.expected_return_per_trade_pct}% / trade</span></div></div>
+          <div class="stat"><div class="k">TP1 (65%) / TP2 (35%)</div><div class="v g">${fmt(p.tp1)} <span class="muted">/ ${fmt(p.tp2)}</span></div></div>
+          <div class="stat"><div class="k">R:R · Qty</div><div class="v">1:${p.rr_ratio} <span class="muted">· ${fmt(p.qty,2)}</span></div></div>
+          <div class="stat"><div class="k">Cash Needed</div><div class="v">₹${fmt(p.capital_needed,0)}</div></div>
+          <div class="stat"><div class="k">Idle Cash</div><div class="v">₹${fmt(Math.max(0, capital - p.capital_needed),0)}</div></div>`;
+        document.getElementById("sigNote").textContent = `Candle: ${d.as_of} · Hist Hold: ${d.backtest.hist_avg_hold} · Backtest (${d.backtest.years}y): WR ${d.backtest.win_rate_pct}% · PF ${d.backtest.profit_factor} · Regime: ${d.regime}`;
+        drawCandles("sigChart", d.candles, d.levels, d.ema200);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function refreshOne() {
+      const symbol = document.getElementById("sigSymbol").value.trim().toUpperCase();
+      const interval = document.getElementById("sigInterval").value;
+      toast(`Downloading latest candles for ${symbol}...`);
+      const res = await fetch("/api/refresh", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ symbol, interval }) });
+      const d = await res.json();
+      if (d.updated?.length) { toast(`Updated ${symbol} to ${d.updated[0].last_date}`); loadThesis(); }
+      else toast("Refresh failed: " + (d.failed[0]?.error || "check internet"), true);
+    }
+
+    async function paperSidePlan(side) {
+      if (!lastPlan) return toast("Load a valid trade plan first.", true);
+      const pl = side === "SELL" ? (lastPlan.sell_plan || lastPlan.plan) : (lastPlan.buy_plan || lastPlan.plan);
+      if (!pl || pl.qty <= 0) return toast("Invalid quantity for this plan.", true);
+      const res = await fetch("/api/paper/order", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          symbol: lastPlan.symbol,
+          side: side,
+          quantity: pl.qty,
+          lot_size: pl.lot_size || 1,
+          price: pl.entry,
+          stop_loss: pl.stop_loss,
+          take_profit: pl.tp2,
+          trade_type: lastPlan.trade_type || "POSITIONAL",
+          holding_time: lastPlan.short_hold || "2–8 wks",
+          reason: lastPlan.reason || `${side} Fib setup`,
+          tag: "live_signal"
+        })
+      });
+      if (res.ok) { toast(`Paper ${side === 'BUY' ? '▲ BUY' : '▼ SELL'} logged for ${lastPlan.symbol}!`); }
+      else toast("Paper order failed.", true);
+    }
+    const paperBuyCurrent = () => paperSidePlan("BUY");
+
+    async function loadScanner() {
+      const group = document.getElementById("scanGroup").value;
+      const interval = document.getElementById("scanInterval").value;
+      document.getElementById("scanBody").innerHTML = `<tr><td colspan="10" class="muted">Loading &amp; scanning ${group}... (first time fetching 50 stocks may take 20-40s)</td></tr>`;
+      const res = await fetch(`/api/scan?group=${encodeURIComponent(group)}&interval=${encodeURIComponent(interval)}`);
+      scanRows = await res.json();
+      renderScanner();
+    }
+
+    function renderScanner() {
+      const q = document.getElementById("scanSearch").value.trim().toLowerCase();
+      const f = document.getElementById("scanFilter").value;
+      const rows = scanRows.filter(r => {
+        if (q && !(r.name.toLowerCase().includes(q) || r.symbol.toLowerCase().includes(q))) return false;
+        if (f === "BUY" && r.action !== "LONG") return false;
+        if (f === "SELL" && r.action !== "SHORT") return false;
+        if (f === "UP" && r.trend !== "UP") return false;
+        if (f === "DOWN" && r.trend !== "DOWN") return false;
+        if (f === "NEAR") {
+          const nearB = r.fib_382 && Math.abs(r.close - r.fib_382) / r.fib_382 <= 0.02;
+          const nearS = r.fib_618 && Math.abs(r.close - r.fib_618) / r.fib_618 <= 0.02;
+          if (!nearB && !nearS) return false;
+        }
+        return true;
+      });
+      const buyCount = scanRows.filter(r => r.action === "LONG").length;
+      const sellCount = scanRows.filter(r => r.action === "SHORT").length;
+      const upCount = scanRows.filter(r => r.trend === "UP").length;
+      document.getElementById("scanSummary").textContent = `Showing ${rows.length} of ${scanRows.length} · ▲ ${buyCount} BUY · ▼ ${sellCount} SELL · ${upCount} Uptrend`;
+      document.getElementById("scanBody").innerHTML = rows.length
+        ? rows.map(r => `
+          <tr class="click" onclick="openFromScan('${r.symbol}', '${document.getElementById('scanInterval').value}')">
+            <td><b>${r.name}</b> <span class="muted">${r.symbol}</span></td>
+            <td><span class="pill HOLD">${r.trade_type || ''}</span></td>
+            <td class="muted">${r.short_hold || ''}</td>
+            <td><b>${fmt(r.close)}</b></td>
+            <td class="${(r.chg_pct||0)>=0?'g':'r'}">${(r.chg_pct||0)>=0?'+':''}${r.chg_pct}%</td>
+            <td class="g">${fmt(r.fib_382)}</td>
+            <td class="muted">${fmt(r.fib_1)}</td>
+            <td class="r">₹${fmt(r.expected_loss,0)}</td>
+            <td class="g">+₹${fmt(r.expected_profit_total,0)} <span class="muted">(+${r.expected_return_pct||0}%)</span></td>
+            <td>1:${r.rr_ratio}</td>
+            <td class="${r.trend==='UP'?'g':'r'}"><b>${r.trend}</b></td>
+            <td>${r.rsi}</td>
+            <td><span class="pill ${r.action}">${r.action==='LONG'?'▲ BUY':(r.action==='SHORT'?'▼ SELL':'• WAIT')}</span></td>
+            <td class="muted" style="max-width:260px; white-space:normal;">${r.reason || ''}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="14" class="muted">No stocks match this filter.</td></tr>`;
+    }
+
+    function openFromScan(sym, interval) {
+      document.getElementById("sigSymbol").value = sym;
+      document.getElementById("sigInterval").value = interval;
+      showTab("signal", document.querySelectorAll(".tab")[1]);
+      loadThesis();
+    }
+
+    async function refreshGroup() {
+      const group = document.getElementById("scanGroup").value;
+      const interval = document.getElementById("scanInterval").value;
+      toast(`Downloading fresh Yahoo data for ${group}...`);
+      const res = await fetch("/api/refresh", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ group, interval }) });
+      const d = await res.json();
+      toast(`Updated ${d.updated.length} symbols${d.failed.length ? `, ${d.failed.length} skipped` : ""}.`);
+      loadScanner();
+    }
+
+    async function runBacktestLab() {
+      const interval = document.getElementById("btInterval").value;
+      const periodMap = { "1d": "10y", "1wk": "20y", "4h": "730d", "1h": "730d", "15m": "60d" };
+      const payload = {
+        symbol: document.getElementById("btSymbol").value.trim().toUpperCase(),
+        interval, period: periodMap[interval] || "10y",
+        anchor_method: document.getElementById("btAnchor").value,
+        entry_mode: document.getElementById("btEntry").value,
+        sl_mode: document.getElementById("btSl").value,
+        tp_mode: document.getElementById("btTp").value,
+        initial_capital: Number(document.getElementById("btCap").value) || 100000,
+        risk_per_trade_pct: 1,
+        use_trend_filter: document.getElementById("btTrend").checked,
+        use_rsi_filter: document.getElementById("btRsi").checked,
+        use_adx_filter: document.getElementById("btAdx").checked,
+        allow_short: document.getElementById("btShort").checked,
+      };
+      document.getElementById("btTitle").textContent = `Running backtest on ${payload.symbol}...`;
+      const res = await fetch("/api/full-backtest", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      const d = await res.json();
+      if (!res.ok) return toast(d.detail || "Backtest failed", true);
+      const m = d.metrics;
+      const finalCap = payload.initial_capital * (1 + m.net_return_pct / 100);
+      document.getElementById("btTitle").textContent = `${d.symbol} (${d.interval}) — ${d.years} Years (${d.bars} bars)`;
+      document.getElementById("btStats").innerHTML = `
+        <div class="stat"><div class="k">Trades</div><div class="v">${m.trades}</div></div>
+        <div class="stat"><div class="k">Win Rate</div><div class="v ${m.win_rate_pct>=55?'g':''}">${m.win_rate_pct}%</div></div>
+        <div class="stat"><div class="k">Profit Factor</div><div class="v ${m.profit_factor>=1.1?'g':'r'}">${m.profit_factor}</div></div>
+        <div class="stat"><div class="k">Total Net P&amp;L</div><div class="v ${m.total_net_pnl_rs>=0?'g':'r'}">${m.total_net_pnl_rs>=0?'+':''}₹${fmt(m.total_net_pnl_rs,0)}</div></div>
+        <div class="stat"><div class="k">Exp. Return / Trade</div><div class="v ${m.expected_return_per_trade_rs>=0?'g':'r'}">${m.expected_return_per_trade_rs>=0?'+':''}₹${fmt(m.expected_return_per_trade_rs,0)}<br><span class="muted">${m.expected_return_per_trade_pct>=0?'+':''}${m.expected_return_per_trade_pct}% / trade</span></div></div>
+        <div class="stat"><div class="k">Avg Win / Avg Loss</div><div class="v"><span class="g">+₹${fmt(m.avg_win_rs,0)}</span> <span class="muted">/</span> <span class="r">₹${fmt(m.avg_loss_rs,0)}</span></div></div>
+        <div class="stat"><div class="k">Final Capital</div><div class="v ${finalCap>=payload.initial_capital?'g':'r'}">₹${fmt(finalCap,0)}</div></div>
+        <div class="stat"><div class="k">Max DD / BH</div><div class="v"><span class="r">-${m.max_dd_pct}%</span> <span class="muted">/ ${m.bh_return_pct}%</span></div></div>`;
+      drawEquity("btChart", d.equity_curve, payload.initial_capital);
+      document.getElementById("btTrades").innerHTML = d.trades.length
+        ? d.trades.map(t => `<tr><td>${t.id}</td><td><span class="pill ${t.dir}">${t.dir}</span></td><td>${t.entry_date}</td><td>${t.exit_date}</td><td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td><td>${fmt(t.sl)}</td><td class="g">+₹${fmt(t.expected_return_rs,0)} <span class="muted">(+${t.expected_return_pct||0}%)</span></td><td class="${t.pnl>=0?'g':'r'}"><b>${t.pnl>=0?'+':''}₹${fmt(t.pnl,0)}</b></td><td class="${t.ret_pct>=0?'g':'r'}">${t.ret_pct>=0?'+':''}${t.ret_pct}%</td><td>${t.r}R</td><td class="muted">${t.reason}</td></tr>`).join("")
+        : `<tr><td colspan="12" class="muted">No trades matched these rules.</td></tr>`;
+    }
+
+    async function runBatchBacktest() {
+      const box = document.getElementById("batchBox");
+      box.style.display = "block";
+      const payload = {
+        group: document.getElementById("btGroup").value,
+        interval: document.getElementById("btInterval").value,
+        anchor_method: document.getElementById("btAnchor").value,
+        entry_mode: document.getElementById("btEntry").value,
+        sl_mode: document.getElementById("btSl").value,
+        tp_mode: document.getElementById("btTp").value,
+        use_trend_filter: document.getElementById("btTrend").checked,
+        use_rsi_filter: document.getElementById("btRsi").checked,
+        use_adx_filter: document.getElementById("btAdx").checked,
+        allow_short: document.getElementById("btShort").checked,
+        initial_capital: Number(document.getElementById("btCap").value) || 100000,
+      };
+      document.getElementById("batchTitle").textContent = `Testing entire group (${payload.group})... please wait`;
+      document.getElementById("batchBody").innerHTML = "";
+      const res = await fetch("/api/batch-backtest", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      const d = await res.json();
+      document.getElementById("batchTitle").textContent = `Index Leaderboard — ${d.group.toUpperCase()} (${d.tested} tested, ${d.skipped} skipped)`;
+      document.getElementById("batchStats").innerHTML = `
+        <div class="stat"><div class="k">Profitable Stocks</div><div class="v g">${d.profitable} / ${d.tested}</div></div>
+        <div class="stat"><div class="k">Avg Win Rate</div><div class="v">${d.avg_win_rate_pct}%</div></div>
+        <div class="stat"><div class="k">Avg Profit Factor</div><div class="v ${d.avg_profit_factor>=1.05?'g':'r'}">${d.avg_profit_factor}</div></div>`;
+      document.getElementById("batchBody").innerHTML = d.results.map((r, i) => `
+        <tr class="click" onclick="document.getElementById('btSymbol').value='${r.symbol}'; runBacktestLab();">
+          <td>${i+1}</td>
+          <td><b>${r.name}</b> <span class="muted">${r.symbol}</span></td>
+          <td>${r.trades}</td>
+          <td class="${r.win_rate_pct>=55?'g':''}">${r.win_rate_pct}%</td>
+          <td class="${r.profit_factor>=1.1?'g':'r'}"><b>${r.profit_factor}</b></td>
+          <td class="${r.net_return_pct>=0?'g':'r'}">${r.net_return_pct>=0?'+':''}${r.net_return_pct}%</td>
+          <td class="r">-${r.max_dd_pct}%</td>
+          <td class="muted">${r.bh_return_pct}%</td>
+        </tr>`).join("");
+    }
+
+    const LOT_MAP = { "^NSEI": 75, "^NSEBANK": 30, "^CNXFIN": 65, "^BSESN": 20, "GC=F": 100, "SI=F": 5000, "CL=F": 1000 };
+    let paperTimer = null;
+
+    function autoFillLotSize() {
+      const sym = document.getElementById("pSym").value.trim().toUpperCase();
+      document.getElementById("pLot").value = LOT_MAP[sym] || 1;
+    }
+
+    async function loadPaper() {
+      const res = await fetch("/api/paper/summary?include_live=true");
+      const d = await res.json();
+      document.getElementById("paperUpdated").textContent = `Updated ${new Date().toLocaleTimeString("en-IN")}`;
+      document.getElementById("paperStats").innerHTML = `
+        <div class="stat"><div class="k">Live Equity</div><div class="v b">₹${fmt(d.live_equity,0)}</div></div>
+        <div class="stat"><div class="k">Unrealized P&amp;L</div><div class="v ${d.unrealized_pnl>=0?'g':'r'}">${d.unrealized_pnl>=0?'+':''}₹${fmt(d.unrealized_pnl,0)}</div></div>
+        <div class="stat"><div class="k">Realized P&amp;L</div><div class="v ${d.realized_pnl>=0?'g':'r'}">${d.realized_pnl>=0?'+':''}₹${fmt(d.realized_pnl,0)}</div></div>
+        <div class="stat"><div class="k">Capital Used</div><div class="v">₹${fmt(d.total_capital_used,0)}</div></div>
+        <div class="stat"><div class="k">Max Risk (At SL)</div><div class="v r">₹${fmt(d.total_expected_loss,0)}</div></div>
+        <div class="stat"><div class="k">Exp. Profit (At TP)</div><div class="v g">+₹${fmt(d.total_expected_profit,0)}</div></div>
+        <div class="stat"><div class="k">Open / Closed</div><div class="v">${d.open_positions.length} / ${d.closed_count}</div></div>
+        <div class="stat"><div class="k">Win Rate</div><div class="v">${d.win_rate_pct}%</div></div>`;
+      document.getElementById("paperOpen").innerHTML = d.open_positions.length
+        ? d.open_positions.map(p => {
+            const lotsTxt = p.lot_size > 1
+              ? `<b>${fmt(p.quantity,2)}</b> <span class="muted">(${fmt(p.lots,2)} lot × ${p.lot_size})</span>`
+              : `<b>${fmt(p.quantity,2)}</b> <span class="muted">shares</span>`;
+            const pnlCls = p.live_pnl >= 0 ? "g" : "r";
+            const pnlSign = p.live_pnl >= 0 ? "+" : "";
+            return `<tr>
+              <td><b>${p.symbol}</b></td>
+              <td><span class="pill HOLD">${p.trade_type || 'POSITIONAL'}</span><br><span class="muted">${p.holding_time || ''}</span></td>
+              <td><span class="pill ${p.side}">${p.side}</span></td>
+              <td>${lotsTxt}</td>
+              <td>${fmt(p.fill_price)}</td>
+              <td><b>${fmt(p.live_price)}</b> <span class="muted">${(p.live_source||'').toUpperCase()}</span></td>
+              <td class="${pnlCls}"><b>${pnlSign}₹${fmt(p.live_pnl,0)}</b><br><span class="muted">${pnlSign}${p.live_pnl_pct}%</span></td>
+              <td>${fmt(p.stop_loss)}<br><span class="r"><b>₹${fmt(p.expected_loss,0)}</b></span></td>
+              <td>${fmt(p.take_profit)}<br><span class="g"><b>+₹${fmt(p.expected_profit,0)}</b></span></td>
+              <td><b>1 : ${p.rr_ratio}</b></td>
+              <td class="muted" style="max-width:210px; white-space:normal;">${p.reason || '—'}</td>
+              <td class="btn-row">
+                <button class="btn primary sm" onclick="closePaper('${p.order_id}', ${p.live_price}, 'LTP')">@ LTP</button>
+                <button class="btn green sm" onclick="closePaper('${p.order_id}', ${p.take_profit||p.live_price}, 'TP')">Hit TP</button>
+                <button class="btn red sm" onclick="closePaper('${p.order_id}', ${p.stop_loss||p.live_price}, 'SL')">Hit SL</button>
+                <button class="btn sm" onclick="closePaperCustom('${p.order_id}', ${p.live_price})">Custom</button>
+              </td>
+            </tr>`;
+          }).join("")
+        : `<tr><td colspan="12" class="muted">No open paper trades yet. Click "Paper Buy Plan" on Live Signal or add one above!</td></tr>`;
+      document.getElementById("paperClosed").innerHTML = d.closed_trades.length
+        ? d.closed_trades.map(t => `<tr><td><b>${t.symbol}</b></td><td><span class="pill ${t.side}">${t.side}</span></td><td>${fmt(t.quantity,2)}</td><td>${fmt(t.fill_price)}</td><td>${fmt(t.exit_price)}</td><td class="${t.pnl>=0?'g':'r'}"><b>${t.pnl>=0?'+':''}₹${fmt(t.pnl,0)}</b></td><td class="muted">${t.exit_reason}</td></tr>`).join("")
+        : `<tr><td colspan="7" class="muted">No closed trades yet.</td></tr>`;
+    }
+
+    async function manualPaperOrder() {
+      const payload = {
+        symbol: document.getElementById("pSym").value.trim().toUpperCase(),
+        side: document.getElementById("pSide").value,
+        lot_size: Number(document.getElementById("pLot").value) || 1,
+        quantity: Number(document.getElementById("pQty").value),
+        price: Number(document.getElementById("pEntry").value),
+        stop_loss: Number(document.getElementById("pSl").value),
+        take_profit: Number(document.getElementById("pTp").value),
+        tag: "manual_web",
+      };
+      const res = await fetch("/api/paper/order", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      if (res.ok) { toast("Paper trade added!"); loadPaper(); } else toast("Invalid order.", true);
+    }
+
+    async function closePaper(order_id, exit_price, reason) {
+      const res = await fetch("/api/paper/close", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ order_id, exit_price, reason }) });
+      if (res.ok) { toast(`Closed trade (${reason})!`); loadPaper(); }
+    }
+
+    function closePaperCustom(order_id, defP) {
+      const v = prompt("Exit price:", String(defP));
+      if (v && Number(v) > 0) closePaper(order_id, Number(v), "MANUAL");
+    }
+
+    async function resetPaper() {
+      if (!confirm("Reset paper account to ₹1,00,000?")) return;
+      await fetch("/api/paper/reset", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ initial_equity: 100000 }) });
+      toast("Paper account reset."); loadPaper();
+    }
+
+    // ---- Notifications ----
+    function playChime() {
+      if (!document.getElementById("alSound").checked) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [880, 1175].forEach((f, i) => {
+          const osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = "sine"; osc.frequency.value = f;
+          g.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.14);
+          g.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + i * 0.14 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14); osc.stop(ctx.currentTime + i * 0.14 + 0.36);
+        });
+      } catch (e) {}
+    }
+    function showDesktopNotif(title, body) {
+      if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body });
+    }
+    async function enableBrowserNotif() {
+      if (!("Notification" in window)) return toast("Browser pop-ups unavailable.", true);
+      const p = await Notification.requestPermission();
+      const b = document.getElementById("btnBrowserNotif");
+      if (p === "granted") { b.textContent = "Pop-ups Enabled"; b.classList.add("green"); toast("Pop-ups enabled!"); }
+    }
+    function updateAlertBadge(n) {
+      const b = document.getElementById("alertBadge");
+      b.textContent = n > 99 ? "99+" : String(n);
+      b.style.display = n > 0 ? "inline-block" : "none";
+    }
+    async function loadAlerts() {
+      const d = await (await fetch("/api/alerts")).json();
+      updateAlertBadge(d.unread);
+      const box = document.getElementById("alertList");
+      if (!d.alerts.length) { box.innerHTML = `<div class="muted">No alerts yet.</div>`; return; }
+      box.innerHTML = d.alerts.map(a => {
+        const isBuy = a.direction === "LONG", lbl = isBuy ? "BUY" : "SELL";
+        return `<div class="alert-card ${a.direction} ${a.read?'read':''}">
+          <div>
+            <div><span class="pill ${a.direction}">${lbl}</span> <span class="pill HOLD">${a.trade_type || 'POSITIONAL'}</span> ${a.is_test?'<span class="pill HOLD">TEST</span>':''} <b>${a.name}</b> <span class="muted">(${a.symbol}) · ${a.interval}</span></div>
+            <div class="muted">Hold: <b>${a.holding_time || '2–8 wks'}</b> · Entry: <b>${fmt(a.entry)}</b> · SL: <b class="r">${fmt(a.stop_loss)}</b> · TP1: <b class="g">${fmt(a.tp1)}</b> · TP2: <b class="g">${fmt(a.tp2)}</b> · Qty: <b>${fmt(a.qty,2)}</b></div>
+            <div class="muted">Exp. Loss: <b class="r">₹${fmt(a.expected_loss,0)}</b> · Exp. Profit: <b class="g">+₹${fmt(a.expected_profit_total,0)}</b> · R:R: <b>1:${a.rr_ratio || '—'}</b> · Bar: ${a.bar_date}</div>
+            <div class="muted"><b>Reason:</b> ${a.reason || a.message}</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn sm" onclick="openFromScan('${a.symbol}','${a.interval}')">Chart</button>
+            <button class="btn sm green" onclick="paperFromAlert('${a.symbol}','${lbl}',${a.qty},${a.entry},${a.stop_loss},${a.tp2||a.entry})">Paper ${lbl}</button>
+            ${a.read?'':`<button class="btn sm" onclick="markOneRead('${a.id}')">Mark Read</button>`}
+          </div></div>`;
+      }).join("");
+    }
+    async function checkAlertsNow(silent=false) {
+      const payload = {
+        group: document.getElementById("alGroup").value || "core10",
+        interval: document.getElementById("alInterval").value,
+        tp_mode: document.getElementById("alTp").value,
+        capital: Number(document.getElementById("alCap").value) || 100000,
+        risk_pct: 1.0,
+        include_short: document.getElementById("alShort").checked,
+        refresh_live: document.getElementById("alLive").checked,
+      };
+      const d = await (await fetch("/api/alerts/check", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) })).json();
+      updateAlertBadge(d.unread);
+      document.getElementById("alStatus").textContent = `Checked: ${new Date().toLocaleTimeString("en-IN")}`;
+      if (d.new_count > 0) {
+        playChime();
+        const f = d.new_alerts[0];
+        showDesktopNotif(`${f.direction==='LONG'?'BUY':'SELL'} ${f.symbol}`, f.message);
+        toast(`${d.new_count} new alert(s): ${f.symbol}`);
+      } else if (!silent) toast("No new signals.");
+      loadAlerts();
+    }
+    async function sendTestAlert() {
+      const d = await (await fetch("/api/alerts/test", { method: "POST", headers: {"Content-Type":"application/json"}, body: "{}" })).json();
+      updateAlertBadge(d.unread); playChime(); showDesktopNotif("TEST BUY: ^NSEI", d.alert.message); toast("Test alert sent!"); loadAlerts();
+    }
+    async function paperFromAlert(symbol, side, quantity, price, stop_loss, take_profit) {
+      const r = await fetch("/api/paper/order", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ symbol, side, quantity, price, stop_loss, take_profit, tag: "alert" }) });
+      if (r.ok) toast(`Paper ${side} logged for ${symbol}!`);
+    }
+    async function markOneRead(id) { await fetch(`/api/alerts/${id}/read`, { method: "POST" }); loadAlerts(); }
+    async function markAllRead() { await fetch("/api/alerts/read-all", { method: "POST" }); loadAlerts(); }
+    async function clearAlerts() { if (confirm("Clear all alerts?")) { await fetch("/api/alerts/clear", { method: "POST" }); loadAlerts(); } }
+    function toggleWaFields() {
+      const p = document.getElementById("waProvider").value;
+      const isWa = p === "callmebot" || p === "meta_cloud" || p === "twilio";
+      document.getElementById("waFieldNtfy").style.display = p === "ntfy" ? "block" : "none";
+      document.getElementById("waFieldTgTok").style.display = p === "telegram" ? "block" : "none";
+      document.getElementById("waFieldTgChat").style.display = p === "telegram" ? "block" : "none";
+      document.getElementById("waFieldPhone").style.display = isWa ? "block" : "none";
+      document.getElementById("waFieldCmb").style.display = p === "callmebot" ? "block" : "none";
+      document.getElementById("waFieldMetaId").style.display = p === "meta_cloud" ? "block" : "none";
+      document.getElementById("waFieldMetaTok").style.display = p === "meta_cloud" ? "block" : "none";
+      document.getElementById("waFieldTwSid").style.display = p === "twilio" ? "block" : "none";
+      document.getElementById("waFieldTwTok").style.display = p === "twilio" ? "block" : "none";
+      const hints = {
+        ntfy: "Install free 'ntfy' app on phone -> tap + -> enter the same private topic name!",
+        telegram: "Message @BotFather -> /newbot -> paste token; get Chat ID from @userinfobot.",
+        callmebot: "Save CallMeBot number -> send 'I allow callmebot to send me messages' on WhatsApp.",
+        meta_cloud: "Use your Meta Business WhatsApp Cloud API phone_number_id & access_token.",
+        twilio: "Use your Twilio Account SID & Auth Token.",
+      };
+      document.getElementById("waHint").textContent = hints[p] || "";
+    }
+    async function loadWhatsApp() {
+      try {
+        const d = await (await fetch("/api/whatsapp/config")).json();
+        document.getElementById("waEnabled").checked = !!d.enabled;
+        document.getElementById("waProvider").value = d.provider || "ntfy";
+        document.getElementById("waNtfyTopic").value = d.ntfy_topic || "";
+        document.getElementById("waTgTok").placeholder = d.telegram_bot_token_masked || "From @BotFather";
+        document.getElementById("waTgChat").value = d.telegram_chat_id || "";
+        document.getElementById("waPhone").value = d.phone || "";
+        document.getElementById("waCmbKey").placeholder = d.callmebot_apikey_masked || "Paste API key";
+        document.getElementById("waMetaId").value = d.meta_phone_number_id || "";
+        document.getElementById("waMetaTok").placeholder = d.meta_access_token_masked || "Permanent token";
+        document.getElementById("waTwSid").placeholder = d.twilio_sid_masked || "AC...";
+        document.getElementById("waTwTok").placeholder = d.twilio_token_masked || "Auth Token";
+        const b = document.getElementById("waBadge");
+        b.textContent = d.enabled && d.configured ? "ACTIVE" : (d.configured ? "READY (OFF)" : "NOT SET");
+        b.className = "pill " + (d.enabled && d.configured ? "LONG" : "HOLD");
+        toggleWaFields();
+      } catch (e) {}
+    }
+    async function saveWhatsApp() {
+      const payload = {
+        enabled: document.getElementById("waEnabled").checked,
+        provider: document.getElementById("waProvider").value,
+        ntfy_topic: document.getElementById("waNtfyTopic").value.trim() || null,
+        telegram_bot_token: document.getElementById("waTgTok").value.trim() || null,
+        telegram_chat_id: document.getElementById("waTgChat").value.trim() || null,
+        phone: document.getElementById("waPhone").value.trim(),
+        callmebot_apikey: document.getElementById("waCmbKey").value.trim() || null,
+        meta_phone_number_id: document.getElementById("waMetaId").value.trim() || null,
+        meta_access_token: document.getElementById("waMetaTok").value.trim() || null,
+        twilio_sid: document.getElementById("waTwSid").value.trim() || null,
+        twilio_token: document.getElementById("waTwTok").value.trim() || null,
+      };
+      const res = await fetch("/api/whatsapp/config", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      if (res.ok) { toast("Phone alert settings saved!"); loadWhatsApp(); }
+      else toast("Failed to save settings.", true);
+    }
+    async function testWhatsApp() {
+      const res = await fetch("/api/whatsapp/test", { method: "POST" });
+      const d = await res.json();
+      if (d.ok) toast(`Test alert sent via ${d.provider.toUpperCase()}!`);
+      else toast("Alert error: " + (d.error || "check config"), true);
+    }
+
+    function setupAlertTimer() {
+      if (alertTimer) { clearInterval(alertTimer); alertTimer = null; }
+      const s = Number(document.getElementById("alEvery").value) || 0;
+      if (s > 0) alertTimer = setInterval(() => checkAlertsNow(true), s * 1000);
+    }
+
+    // ---- Broker & Live Feed ----
+    async function loadBrokerConfig() {
+      const d = await (await fetch("/api/broker/config")).json();
+      document.getElementById("brokerGrid").innerHTML = d.providers.map(p => {
+        const isAct = d.active_provider === p.id;
+        const m = d.masked_credentials[p.id] || {};
+        const fieldsHtml = p.fields.map(f => `<div style="margin-top:7px;"><label>${f.replace('_',' ')}</label><input id="brk_${p.id}_${f}" type="password" placeholder="${m[f] || 'Paste ' + f}" /></div>`).join("");
+        return `<div class="broker-card ${isAct?'active-broker':''}">
+          <div class="btn-row" style="justify-content:space-between;">
+            <b>${p.name}</b>
+            <span class="pill ${isAct?'LONG':'HOLD'}">${isAct?'ACTIVE':'INACTIVE'}</span>
+          </div>
+          <div class="muted" style="margin:5px 0;">${p.markets}</div>
+          <div class="muted" style="font-size:11.5px; margin-bottom:8px;">${p.setup}</div>
+          ${fieldsHtml}
+          <div class="btn-row" style="margin-top:10px;">
+            <button class="btn ${isAct?'green':'primary'} sm" onclick="activateBroker('${p.id}', ${JSON.stringify(p.fields).replace(/"/g, '&quot;')})">${isAct?'Save Settings':'Use This Feed'}</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+    async function activateBroker(pid, fields) {
+      const vals = {};
+      fields.forEach(f => {
+        const el = document.getElementById(`brk_${pid}_${f}`);
+        if (el && el.value.trim()) vals[f] = el.value.trim();
+      });
+      await fetch("/api/broker/config", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ active_provider: pid, credentials: { [pid]: vals } }) });
+      toast(`Active live feed set to ${pid.toUpperCase()}!`);
+      loadBrokerConfig();
+      loadTickerStrip();
+    }
+    async function testBrokerFeed() {
+      document.getElementById("brokerTestOut").textContent = "Testing live quote...";
+      const d = await (await fetch("/api/broker/test?symbol=%5ENSEI", { method: "POST" })).json();
+      if (d.ok) {
+        const q = d.quote;
+        document.getElementById("brokerTestOut").innerHTML = `<span class="g"><b>OK</b></span> · NIFTY 50 = <b>${fmt(q.price)}</b> (source: <b>${q.source.toUpperCase()}</b>)${q.fallback_reason ? ` · Fallback reason: ${q.fallback_reason}` : ""}`;
+      } else {
+        document.getElementById("brokerTestOut").innerHTML = `<span class="r">Error: ${d.error}</span>`;
+      }
+    }
+
+    let lastMtf = null;
+
+    async function loadMtf() {
+      const symbol = document.getElementById("mtfSymbol").value.trim().toUpperCase();
+      const pair = document.getElementById("mtfPair").value;
+      const capital = Number(document.getElementById("mtfCap").value) || 100000;
+      const risk_pct = Number(document.getElementById("mtfRisk").value) || 0.75;
+      try {
+        const d = await (await fetch(`/api/mtf-conviction?${new URLSearchParams({ symbol, pair, capital, risk_pct, allow_short: true })}`)).json();
+        lastMtf = d;
+        document.getElementById("mtfBanner").className = `banner ${d.verdict}`;
+        const bd = document.getElementById("mtfBadge");
+        bd.className = `badge ${d.verdict}`;
+        bd.textContent = d.verdict === "LONG" ? "▲ HIGH CONVICTION BUY" : (d.verdict === "SHORT" ? "▼ HIGH CONVICTION SELL" : "• WAIT — LOW CONVICTION");
+        const sp = document.getElementById("mtfScorePill");
+        sp.textContent = `${d.score} / 5 GATES (${d.bias})`;
+        sp.className = `pill ${d.score === 5 ? (d.verdict === 'LONG' ? 'LONG' : 'SHORT') : 'HOLD'}`;
+        document.getElementById("mtfHeadline").textContent = `${d.symbol} — ${d.htf_label} → ${d.ltf_interval.toUpperCase()} (${d.trade_type})`;
+        document.getElementById("mtfSub").textContent = `Hold: ${d.holding_time} · Effective Risk: ${d.effective_risk_pct}%${d.is_high_vol ? ' (halved for high volatility!)' : ''} · As of: ${d.as_of}`;
+        document.getElementById("mtfGates").innerHTML = d.gates.map(g =>
+          `<li><span><b>${g.label}</b><br><span class="muted">${g.detail}</span></span><span class="pill ${g.status}">${g.status}</span></li>`
+        ).join("");
+        const p = d.plan;
+        document.getElementById("mtfPlan").innerHTML = `
+          <div class="stat"><div class="k">${p.side} Entry</div><div class="v ${p.side==='LONG'?'g':'r'}">${fmt(p.entry)}</div></div>
+          <div class="stat"><div class="k">Stop Loss</div><div class="v r">${fmt(p.stop_loss)}</div></div>
+          <div class="stat"><div class="k">TP1 / TP2</div><div class="v g">${fmt(p.tp1)} <span class="muted">/ ${fmt(p.tp2)}</span></div></div>
+          <div class="stat"><div class="k">Exp. Loss (SL)</div><div class="v r">₹${fmt(p.expected_loss,0)}</div></div>
+          <div class="stat"><div class="k">Total Exp. Ret</div><div class="v g">+₹${fmt(p.expected_profit_total,0)} <span class="muted">(+${p.expected_return_pct}%)</span></div></div>
+          <div class="stat"><div class="k">Qty / Lots</div><div class="v b">${fmt(p.qty,2)} <span class="muted">(${fmt(p.lots,2)}L)</span></div></div>`;
+        const f = d.full_proof, o = d.oos_proof;
+        document.getElementById("mtfProof").innerHTML = `
+          <div class="stat"><div class="k">Full Win Rate</div><div class="v g">${f.wr}%</div></div>
+          <div class="stat"><div class="k">Full PF / OOS PF</div><div class="v ${o.pf>=1?'g':'w'}">${f.pf} <span class="muted">/ ${o.pf}</span></div></div>
+          <div class="stat"><div class="k">Max Drawdown</div><div class="v r">-${f.max_dd}%</div></div>
+          <div class="stat"><div class="k">Max Loss Streak</div><div class="v">${f.max_loss_streak} trades</div></div>
+          <div class="stat"><div class="k">Profitable Years</div><div class="v">${f.prof_years_pct}%</div></div>
+          <div class="stat"><div class="k">OOS Max DD</div><div class="v">-${o.max_dd}%</div></div>`;
+      } catch (e) { toast("MTF error: " + e.message, true); }
+    }
+
+    async function loadMtfScan() {
+      const group = document.getElementById("mtfGroup").value || "core10";
+      const pair = document.getElementById("mtfPair").value;
+      const body = document.getElementById("mtfScanBody");
+      body.innerHTML = `<tr><td colspan="9" class="muted">Scoring ${group}...</td></tr>`;
+      const rows = await (await fetch(`/api/mtf-scan?group=${encodeURIComponent(group)}&pair=${encodeURIComponent(pair)}`)).json();
+      body.innerHTML = rows.map(r => `
+        <tr class="click" onclick="document.getElementById('mtfSymbol').value='${r.symbol}'; loadMtf();">
+          <td><b>${r.name}</b> <span class="muted">${r.symbol}</span></td>
+          <td>${fmt(r.close)}</td>
+          <td class="${r.htf_trend==='UP'?'g':(r.htf_trend==='DOWN'?'r':'muted')}"><b>${r.htf_trend}</b></td>
+          <td class="${r.ltf_trend==='UP'?'g':'r'}"><b>${r.ltf_trend}</b></td>
+          <td>${r.rsi}</td>
+          <td class="${r.bias==='BUY'?'g':'r'}">${r.bias}</td>
+          <td>${fmt(r.fib_trigger)}</td>
+          <td><b>${r.score} / 5</b></td>
+          <td><span class="pill ${r.action}">${r.action==='LONG'?'▲ BUY':(r.action==='SHORT'?'▼ SELL':'• WAIT')}</span></td>
+        </tr>`).join("");
+    }
+
+    async function paperFromMtf() {
+      if (!lastMtf) return toast("Load MTF conviction first.", true);
+      const p = lastMtf.plan;
+      const side = p.side === "SHORT" ? "SELL" : "BUY";
+      const res = await fetch("/api/paper/order", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          symbol: lastMtf.symbol, side, quantity: p.qty, lot_size: p.lot_size,
+          price: p.entry, stop_loss: p.stop_loss, take_profit: p.tp2,
+          trade_type: `${lastMtf.trade_type} MTF`, holding_time: lastMtf.holding_time,
+          reason: `MTF ${lastMtf.pair} (${lastMtf.score}/5 gates passed)`, tag: "mtf_conviction",
+        })
+      });
+      if (res.ok) toast(`Paper ${side} logged for ${lastMtf.symbol}!`);
+    }
+
+    function openMtfInSignal() {
+      document.getElementById("sigSymbol").value = document.getElementById("mtfSymbol").value.trim().toUpperCase();
+      document.getElementById("sigInterval").value = document.getElementById("mtfPair").value === "D_to_4h" ? "4h" : "1d";
+      showTab("signal", document.querySelectorAll(".tab")[1]);
+      loadThesis();
+    }
+
+    (async function boot() {
+      await initUniverses();
+      loadMtf();
+      loadMtfScan();
+      loadThesis();
+      loadTickerStrip();
+      setupTickerTimer();
+      loadAlerts();
+      setupAlertTimer();
+      if ("Notification" in window && Notification.permission === "granted") {
+        const b = document.getElementById("btnBrowserNotif");
+        b.textContent = "Pop-ups Enabled"; b.classList.add("green");
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+# Fibonacci 0.382 / 0.618 Algorithmic Trading & Research Configuration
+
+account:
+  initial_capital: 100000.0
+  risk_per_trade_pct: 1.0      # Risk 1% of equity per trade
+  max_daily_loss_pct: 3.0      # Daily kill-switch
+  max_position_leverage: 1.0   # 1.0 = no leverage (cash/spot)
+  allow_short: true            # Set false for spot/delivery-only equity accounts
+
+costs:
+  # Default round-trip assumptions (commission + slippage per side, in basis points: 1 bps = 0.01%)
+  india_intraday:
+    commission_bps: 3.0
+    slippage_bps: 2.0
+  india_equity:
+    commission_bps: 10.0
+    slippage_bps: 3.0
+  us_equity:
+    commission_bps: 1.0
+    slippage_bps: 2.0
+  crypto:
+    commission_bps: 10.0
+    slippage_bps: 5.0
+  fx_commodity:
+    commission_bps: 1.5
+    slippage_bps: 2.0
+
+markets:
+  - symbol: "^NSEI"
+    name: "NIFTY 50"
+    group: "india"
+    cost_profile: "india_intraday"
+  - symbol: "^NSEBANK"
+    name: "BANK NIFTY"
+    group: "india"
+    cost_profile: "india_intraday"
+  - symbol: "RELIANCE.NS"
+    name: "Reliance"
+    group: "india"
+    cost_profile: "india_equity"
+  - symbol: "TCS.NS"
+    name: "TCS"
+    group: "india"
+    cost_profile: "india_equity"
+  - symbol: "SPY"
+    name: "S&P 500 ETF"
+    group: "us"
+    cost_profile: "us_equity"
+  - symbol: "QQQ"
+    name: "Nasdaq 100 ETF"
+    group: "us"
+    cost_profile: "us_equity"
+  - symbol: "BTC-USD"
+    name: "Bitcoin"
+    group: "crypto"
+    cost_profile: "crypto"
+  - symbol: "ETH-USD"
+    name: "Ethereum"
+    group: "crypto"
+    cost_profile: "crypto"
+  - symbol: "GC=F"
+    name: "Gold Futures"
+    group: "commodity"
+    cost_profile: "fx_commodity"
+  - symbol: "EURUSD=X"
+    name: "EUR/USD"
+    group: "fx"
+    cost_profile: "fx_commodity"
+
+styles:
+  intraday_5m:
+    interval: "5m"
+    period: "60d"
+    annual_bars: 18900
+  intraday_15m:
+    interval: "15m"
+    period: "60d"
+    annual_bars: 6300
+  swing_1h:
+    interval: "1h"
+    period: "730d"
+    annual_bars: 1638
+  swing_4h:
+    interval: "4h"
+    base_interval: "1h"
+    period: "730d"
+    annual_bars: 504
+  positional_1d:
+    interval: "1d"
+    period: "10y"
+    annual_bars: 252
+  longterm_1wk:
+    interval: "1wk"
+    period: "20y"
+    annual_bars: 52
+
+fib_levels:
+  ext_up_2: -0.618
+  ext_up_1: -0.272
+  zero: 0.0
+  buy_trigger: 0.382
+  mid: 0.5
+  sell_trigger: 0.618
+  one: 1.0
+  ext_dn_1: 1.272
+  ext_dn_2: 1.618

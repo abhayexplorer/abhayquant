@@ -1,0 +1,2069 @@
+"""FastAPI Trading Signal, Backtest & Webhook API for the 0.382 / 0.618 Fibonacci Strategy.
+
+Start locally with:
+    uvicorn api.server:app --reload --port 8000
+
+Then open interactive API docs at:
+    http://127.0.0.1:8000/docs
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import List, Optional
+from datetime import datetime, timezone
+import csv
+import io
+import json
+import uuid
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from src.backtester import (
+    StrategyConfig,
+    evaluate_signal_at_bar,
+    prepare_dataframe,
+    run_backtest,
+)
+from src.brokers.base import OrderRequest
+from src.brokers.paper import PaperBroker
+from src.data_loader import fetch_ohlcv
+from src.fib_engine import AnchorConfig, DEFAULT_LEVELS
+from src.metrics import compute_metrics, regime_breakdown
+from src.risk import RiskConfig, calculate_position_size
+from src.universes import (
+    TICKER_STRIP,
+    UNIVERSES,
+    get_symbol_name,
+    get_universe_items,
+    list_universe_meta,
+)
+from src.live_feed import (
+    fetch_bulk_quotes,
+    fetch_live_quote,
+    load_broker_config,
+    masked_broker_config,
+    save_broker_config,
+)
+from src.notifier import (
+    format_alert_message,
+    load_whatsapp_config,
+    masked_whatsapp_config,
+    save_whatsapp_config,
+    send_whatsapp_message,
+)
+from src.trade_plan import (
+    build_reason_text,
+    build_trade_economics,
+    format_avg_bars_hold,
+    get_style_meta,
+)
+from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
+from src.outlook import compute_index_xray, compute_market_outlook
+from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
+from src.fundamentals import get_stock_fundamentals
+from src.stock_intel import detect_peer_group, get_stock_intel
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import time as _time
+
+app = FastAPI(
+    title="Fibonacci 0.382 / 0.618 Algo API",
+    version="1.0.0",
+    description="Live Fib level calculator, signal engine, backtester, and paper-trading webhook API.",
+)
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+broker = PaperBroker(initial_equity=100_000.0)
+DASHBOARD_PATH = Path(__file__).resolve().parent / "dashboard.html"
+SIMPLE_PATH = Path(__file__).resolve().parent / "simple.html"
+OUTLOOK_PATH = Path(__file__).resolve().parent / "outlook.html"
+VALUATION_PATH = Path(__file__).resolve().parent / "valuation.html"
+SHELL_PATH = Path(__file__).resolve().parent / "shell.html"
+ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
+WATCHLIST = [
+    ("^NSEI", "NIFTY 50"),
+    ("^NSEBANK", "BANK NIFTY"),
+    ("RELIANCE.NS", "Reliance"),
+    ("TCS.NS", "TCS"),
+    ("SPY", "S&P 500"),
+    ("QQQ", "Nasdaq 100"),
+    ("BTC-USD", "Bitcoin"),
+    ("ETH-USD", "Ethereum"),
+    ("GC=F", "Gold"),
+    ("EURUSD=X", "EUR/USD"),
+]
+PERIOD_MAP = {"5m": "60d", "15m": "60d", "1h": "730d", "4h": "730d", "1d": "10y", "1wk": "20y"}
+ANNUAL_MAP = {"5m": 18900, "15m": 6300, "1h": 1638, "4h": 504, "1d": 252, "1wk": 52}
+
+
+class Candle(BaseModel):
+    timestamp: str
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float = 0.0
+
+
+class SignalRequest(BaseModel):
+    symbol: str = "RELIANCE.NS"
+    candles: List[Candle] = Field(..., min_length=30)
+    anchor_method: str = "swing_pivot"
+    pivot_left: int = 5
+    pivot_right: int = 5
+    entry_mode: str = "retest_limit"     # close_cross | wick_break | retest_limit
+    retest_wait_bars: int = 6
+    allow_short: bool = True
+    sl_mode: str = "fib_outer"
+    tp_mode: str = "scale_be"            # next_level | rr_1 | rr_2 | rr_3 | partial_trail | scale_be
+    use_trend_filter: bool = True
+    use_adx_filter: bool = False
+    use_rsi_filter: bool = True
+    adx_min: float = 20.0
+    equity: float = 100_000.0
+    risk_per_trade_pct: float = 1.0
+
+
+class BacktestRequest(BaseModel):
+    symbol: str = "^NSEI"
+    interval: str = "1d"
+    period: str = "10y"
+    anchor_method: str = "swing_pivot"
+    pivot_left: int = 5
+    pivot_right: int = 5
+    period_freq: str = "W"
+    entry_mode: str = "retest_limit"
+    retest_wait_bars: int = 6
+    allow_short: bool = True
+    sl_mode: str = "fib_outer"
+    tp_mode: str = "scale_be"
+    use_trend_filter: bool = True
+    use_adx_filter: bool = False
+    use_rsi_filter: bool = True
+    adx_min: float = 20.0
+    use_volume_filter: bool = False
+    min_body_ratio: float = 0.0
+    min_box_atr_mult: float = 0.0
+    max_trades_per_box: int = 0
+    commission_bps: float = 3.0
+    slippage_bps: float = 2.0
+    initial_capital: float = 100_000.0
+    risk_per_trade_pct: float = 1.0
+
+
+class WebhookAlert(BaseModel):
+    symbol: str
+    action: str  # BUY | SELL | LONG | SHORT
+    price: float
+    stop_loss: float
+    take_profit: Optional[float] = None
+    tag: str = "tradingview_webhook"
+
+
+def _candles_to_df(candles: List[Candle]) -> pd.DataFrame:
+    df = pd.DataFrame(
+        [
+            {
+                "Datetime": c.timestamp,
+                "Open": c.open,
+                "High": c.high,
+                "Low": c.low,
+                "Close": c.close,
+                "Volume": c.volume,
+            }
+            for c in candles
+        ]
+    )
+    df["Datetime"] = pd.to_datetime(df["Datetime"])
+    df = df.set_index("Datetime").sort_index()
+    return df
+
+
+@app.get("/", response_class=HTMLResponse)
+def unified_shell() -> str:
+    """Unified Groww / Zerodha style top-tab portal (Stock Hub, Simple Desk, Market Outlook, Pro Studio)."""
+    return SHELL_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/simple-view", response_class=HTMLResponse)
+def simple_home() -> str:
+    """Ultra-simple beginner-friendly desk."""
+    return SIMPLE_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/pro", response_class=HTMLResponse)
+def dashboard() -> str:
+    """Full 7-tab Pro Studio (Charts, Scanner, Backtest Lab, Paper Journal, Alerts, Broker)."""
+    return DASHBOARD_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/outlook", response_class=HTMLResponse)
+def outlook_page() -> str:
+    """Daily / Weekly / Monthly Market Outlook & Deep Index Constituent X-Ray."""
+    return OUTLOOK_PATH.read_text(encoding="utf-8")
+
+
+_HUB_TECH_CACHE: dict = {}
+_HUB_TECH_TTL = 60.0  # 60s in-memory cache for technical chart & MTF signal
+
+
+@app.get("/valuation", response_class=HTMLResponse)
+def valuation_page() -> str:
+    """Unified All-in-One Stock Command Center (Fundamentals + Valuation + Live Technical Fib)."""
+    return VALUATION_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/stock/{symbol}", response_class=HTMLResponse)
+def stock_command_page(symbol: str) -> str:
+    """Direct single-stock Command Center URL (e.g. /stock/RELIANCE.NS or /stock/RIL)."""
+    return VALUATION_PATH.read_text(encoding="utf-8")
+
+
+def _compute_hub_technical(sig_sym: str, pair: str, capital: float, risk_pct: float, refresh: bool) -> dict:
+    ckey = (sig_sym, pair, round(capital, 2), round(risk_pct, 3))
+    if not refresh:
+        hit = _HUB_TECH_CACHE.get(ckey)
+        if hit and (_time.time() - hit[0]) < _HUB_TECH_TTL:
+            return hit[1]
+
+    if pair == "D_to_4h":
+        ltf_iv, period, htf_rule = "4h", "730d", "D"
+    elif pair == "1h_to_15m":
+        ltf_iv, period, htf_rule = "15m", "60d", "1h"
+    elif pair in ("3m_W", "6m_W"):
+        ltf_iv, period, htf_rule = "1wk", "20y", "ME"
+    elif pair == "12m_W":
+        ltf_iv, period, htf_rule = "1wk", "20y", "QE"
+    else:
+        pair = "W_to_D"
+        ltf_iv, period, htf_rule = "1d", "10y", "W"
+
+    mtf = api_mtf_conviction(symbol=sig_sym, pair=pair, capital=capital, risk_pct=risk_pct, allow_short=True)
+    raw = fetch_ohlcv(symbol=sig_sym, interval=ltf_iv, period=period, use_cache=not refresh)
+    prep = build_mtf_dataframe(raw, htf_rule=htf_rule)
+    tail = prep.tail(220)
+    last = tail.iloc[-1]
+
+    candles = []
+    seen_t = set()
+    for ts, row in tail.iterrows():
+        ema_val = row["ema_slow"] if pd.notna(row["ema_slow"]) else row["ema_fast"]
+        t_key = str(ts.date()) if ltf_iv in ("1d", "1wk") else int(pd.Timestamp(ts).timestamp())
+        if t_key in seen_t:
+            continue
+        seen_t.add(t_key)
+        candles.append(
+            {
+                "t": str(ts.date()) if ltf_iv in ("1d", "1wk") else str(ts)[:16],
+                "tv_t": t_key,
+                "o": round(float(row["Open"]), 2),
+                "h": round(float(row["High"]), 2),
+                "l": round(float(row["Low"]), 2),
+                "c": round(float(row["Close"]), 2),
+                "v": float(row["Volume"]) if "Volume" in row and pd.notna(row["Volume"]) else 0.0,
+                "ema": round(float(ema_val), 2) if pd.notna(ema_val) else None,
+            }
+        )
+
+    f0 = float(last["fib_0"]) if pd.notna(last["fib_0"]) else float(last["Close"])
+    f1 = float(last["fib_1"]) if pd.notna(last["fib_1"]) else float(last["Close"])
+    rng = f0 - f1
+    fib_levels = [
+        {"ratio": "-0.618", "label": "Ext Target", "price": round(f0 + 0.618 * rng, 2), "kind": "ext"},
+        {"ratio": "-0.272", "label": "Target 2", "price": round(f0 + 0.272 * rng, 2), "kind": "ext"},
+        {"ratio": "0.000", "label": "Swing High / TP1", "price": round(f0, 2), "kind": "bound"},
+        {"ratio": "0.382", "label": "BUY Trigger", "price": round(f0 - 0.382 * rng, 2), "kind": "buy"},
+        {"ratio": "0.500", "label": "Midline", "price": round(f0 - 0.500 * rng, 2), "kind": "mid"},
+        {"ratio": "0.618", "label": "SELL Trigger", "price": round(f0 - 0.618 * rng, 2), "kind": "sell"},
+        {"ratio": "1.000", "label": "Swing Low / SL", "price": round(f1, 2), "kind": "bound"},
+        {"ratio": "1.272", "label": "Down Ext 1", "price": round(f0 - 1.272 * rng, 2), "kind": "ext"},
+        {"ratio": "1.618", "label": "Down Ext 2", "price": round(f0 - 1.618 * rng, 2), "kind": "ext"},
+    ]
+    out = {"mtf": mtf, "candles": candles, "fib_levels": fib_levels, "pair": pair, "ltf_interval": ltf_iv}
+    _HUB_TECH_CACHE[ckey] = (_time.time(), out)
+    return out
+
+
+@app.get("/api/stock-hub")
+def api_stock_hub(
+    symbol: str = Query("RELIANCE.NS"),
+    pair: str = Query("W_to_D"),
+    capital: float = Query(100_000.0, gt=0),
+    risk_pct: float = Query(0.75, gt=0, le=5),
+    refresh: bool = Query(False),
+) -> dict:
+    """Single ultra-fast endpoint returning Fundamentals + Valuation + Decision Summary + Technical Fib Chart."""
+    t0 = _time.perf_counter()
+    sym = resolve_symbol_alias(symbol)
+    if not (sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^") or "-" in sym or "=" in sym):
+        sym = f"{sym}.NS"
+
+    # Run fundamentals (4 sources in parallel) + technical chart (if non-numeric NSE/global) IN PARALLEL!
+    fund_res = None
+    fund_err = None
+    tech_res = None
+    tech_err = None
+
+    def _get_f() -> dict:
+        return get_stock_fundamentals(symbol=sym, use_screener=True, force_refresh=refresh)
+
+    def _get_t(target_sym: str) -> dict:
+        return _compute_hub_technical(target_sym, pair, capital, risk_pct, refresh)
+
+    is_numeric_bse = sym.endswith(".BO") and sym.replace(".BO", "").isdigit()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        ff = pool.submit(_get_f)
+        tf = None if is_numeric_bse else pool.submit(_get_t, sym)
+        try:
+            fund_res = ff.result()
+        except Exception as exc:
+            fund_err = str(exc)
+        if tf is not None:
+            try:
+                tech_res = tf.result()
+            except Exception as exc:
+                tech_err = str(exc)
+
+    # If user searched numeric BSE code (e.g. 500325.BO), fetch technicals for bridged NSE symbol
+    if is_numeric_bse and fund_res and fund_res.get("signal_symbol"):
+        try:
+            tech_res = _get_t(fund_res["signal_symbol"])
+        except Exception as exc:
+            tech_err = str(exc)
+
+    if not fund_res and not tech_res:
+        raise HTTPException(status_code=400, detail=fund_err or tech_err or f"No data for {sym}")
+
+    ms = round((_time.perf_counter() - t0) * 1000)
+    return {
+        "symbol": sym,
+        "load_ms": ms,
+        "fundamentals": fund_res,
+        "fundamentals_error": fund_err,
+        "technical": tech_res,
+        "technical_error": tech_err,
+    }
+
+
+@app.get("/api/stocks/stats")
+def api_stocks_stats() -> dict:
+    return get_master_stats()
+
+
+@app.get("/api/stocks/search")
+def api_stocks_search(
+    q: str = Query(""),
+    limit: int = Query(25, ge=1, le=100),
+    exchange: str = Query("ALL"),
+) -> list:
+    return search_stocks(query=q, limit=limit, exchange=exchange)
+
+
+@app.post("/api/stocks/sync")
+def api_stocks_sync() -> dict:
+    try:
+        return sync_nse_master()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to sync NSE master list: {exc}") from exc
+
+
+@app.get("/api/fundamentals")
+def api_fundamentals(
+    symbol: str = Query("RELIANCE.NS"),
+    use_screener: bool = Query(True),
+    refresh: bool = Query(False),
+) -> dict:
+    try:
+        return get_stock_fundamentals(
+            symbol=symbol.strip(),
+            use_screener=use_screener,
+            force_refresh=refresh,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/valuation/group")
+def api_valuation_group(group: str = Query("banknifty")) -> dict:
+    """Batch valuation comparison using cached + Yahoo Finance data (avoids Screener rate limits)."""
+    items = get_universe_items(group.strip())
+    if not items:
+        raise HTTPException(status_code=404, detail=f"Unknown group: {group}")
+
+    def _fetch_one(sym: str, fallback_name: str) -> Optional[dict]:
+        try:
+            d = get_stock_fundamentals(sym, use_screener=False, force_refresh=False)
+            f = d.get("fundamentals", {})
+            v = d.get("valuation", {})
+            return {
+                "symbol": d["symbol"],
+                "name": d.get("name") or fallback_name,
+                "currency": d.get("currency", "INR"),
+                "price": f.get("price"),
+                "pe": f.get("pe"),
+                "pb": f.get("pb"),
+                "roe_pct": f.get("roe_pct"),
+                "composite_fair_value": v.get("composite_fair_value"),
+                "upside_downside_pct": v.get("upside_downside_pct"),
+                "quality_score": v.get("quality_score"),
+                "verdict": v.get("verdict", "INSUFFICIENT DATA"),
+            }
+        except Exception:
+            return None
+
+    rows: list = []
+    skipped: list = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = {pool.submit(_fetch_one, sym, name): sym for sym, name in items}
+        for fut in as_completed(futs):
+            sym = futs[fut]
+            res = fut.result()
+            if res is not None:
+                rows.append(res)
+            else:
+                skipped.append(sym)
+
+    rows.sort(
+        key=lambda x: x["upside_downside_pct"] if x["upside_downside_pct"] is not None else -9999.0,
+        reverse=True,
+    )
+    return {"group": group, "count": len(rows), "skipped": skipped, "rows": rows}
+
+
+@app.get("/api/stock-intel")
+def api_stock_intel(
+    symbol: str = Query("RELIANCE.NS"),
+    name: str = Query(""),
+    sector: str = Query(""),
+    industry: str = Query(""),
+    refresh: bool = Query(False),
+) -> dict:
+    """Corporate Actions, Analyst Consensus, Upcoming Events, Stock News & Sector Govt Policy News."""
+    sym = resolve_symbol_alias(symbol)
+    if not (sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^") or "-" in sym or "=" in sym):
+        sym = f"{sym}.NS"
+    return get_stock_intel(symbol=sym, name=name, sector=sector, industry=industry, force_refresh=refresh)
+
+
+@app.get("/api/stock-peers")
+def api_stock_peers(
+    symbol: str = Query("RELIANCE.NS"),
+    sector: str = Query(""),
+    industry: str = Query(""),
+) -> dict:
+    """Automatically detect & compare direct peers of the currently watched stock."""
+    sym = resolve_symbol_alias(symbol)
+    if not (sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^") or "-" in sym or "=" in sym):
+        sym = f"{sym}.NS"
+    pg = detect_peer_group(sym, sector=sector, industry=industry)
+
+    def _one(s: str, fallback_name: str) -> Optional[dict]:
+        try:
+            is_cur = s.upper() == sym.upper()
+            d = get_stock_fundamentals(s, use_screener=is_cur, force_refresh=False)
+            f = d.get("fundamentals", {})
+            v = d.get("valuation", {})
+            if f.get("price") is None and not is_cur:
+                return None
+            return {
+                "symbol": d["symbol"],
+                "name": d.get("name") or fallback_name,
+                "is_current": is_cur,
+                "currency": d.get("currency", "INR"),
+                "price": f.get("price"),
+                "market_cap_cr": f.get("market_cap_cr"),
+                "pe": f.get("pe"),
+                "pb": f.get("pb"),
+                "roe_pct": f.get("roe_pct"),
+                "ev_ebitda": f.get("ev_ebitda"),
+                "debt_to_equity": f.get("debt_to_equity"),
+                "composite_fair_value": v.get("median_fair_value") or v.get("composite_fair_value"),
+                "upside_downside_pct": v.get("upside_downside_pct"),
+                "quality_score": v.get("quality_score"),
+                "verdict": v.get("verdict", "INSUFFICIENT DATA"),
+            }
+        except Exception:
+            return None
+
+    rows: list = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = [pool.submit(_one, s, n) for s, n in pg["items"]]
+        for fut in as_completed(futs):
+            res = fut.result()
+            if res is not None:
+                rows.append(res)
+
+    rows.sort(
+        key=lambda x: (0 if x["is_current"] else 1, -(x["upside_downside_pct"] if x["upside_downside_pct"] is not None else -9999.0))
+    )
+    return {
+        "symbol": sym,
+        "group_id": pg["group_id"],
+        "group_label": pg["label"],
+        "count": len(rows),
+        "rows": rows,
+    }
+
+
+@app.get("/api/market-outlook")
+def api_market_outlook(symbol: str = Query("^NSEI")) -> dict:
+    try:
+        return compute_market_outlook(symbol.upper().strip())
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/index-xray")
+def api_index_xray(group: str = Query("nifty50"), refresh: bool = Query(False)) -> dict:
+    try:
+        return compute_index_xray(group.strip(), force_refresh=refresh)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/thesis")
+def api_thesis(
+    symbol: str = Query("^NSEI"),
+    interval: str = Query("1d"),
+    tp_mode: str = Query("scale_be"),
+    capital: float = Query(100_000.0, gt=0),
+    risk_pct: float = Query(1.0, gt=0, le=10),
+    allow_short: bool = Query(True),
+) -> dict:
+    smeta = get_style_meta(interval)
+    period = PERIOD_MAP.get(interval, "10y")
+    try:
+        raw = fetch_ohlcv(symbol=symbol, interval=interval, period=period, use_cache=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(method="swing_pivot", pivot_left=5, pivot_right=5),
+        entry_mode="close_cross",
+        allow_short=allow_short,
+        sl_mode="fib_outer",
+        tp_mode=tp_mode,
+        use_trend_filter=True,
+        use_rsi_filter=True,
+        eod_squareoff=(interval in ("5m", "15m")),
+        risk=RiskConfig(initial_capital=capital, risk_per_trade_pct=risk_pct),
+    )
+    prep = prepare_dataframe(raw, cfg)
+    last = prep.iloc[-1]
+    prev = prep.iloc[-2]
+    sig = evaluate_signal_at_bar(prep, len(prep) - 1, cfg)
+
+    c = float(last["Close"])
+    o = float(last["Open"])
+    pc = float(prev["Close"])
+    f0 = float(last["fib_0"])
+    f382 = float(last["fib_382"])
+    f500 = float(last["fib_500"])
+    f618 = float(last["fib_618"])
+    f1 = float(last["fib_1"])
+    ema200 = float(last["ema_slow"]) if pd.notna(last["ema_slow"]) else float(last["ema_fast"])
+    rsi14 = float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+
+    uptrend = c > ema200
+    rsi_ok = rsi14 <= 68.0
+    crossed_up = pc <= f382 and c > f382
+    bull_candle = c > o
+
+    action = sig.direction or "HOLD"
+    checklist = [
+        {
+            "label": "1. Trend Check (Above EMA 200)",
+            "detail": f"Close {c:,.2f} vs EMA 200 {ema200:,.2f}",
+            "status": "PASS" if uptrend else "FAIL",
+        },
+        {
+            "label": "2. Not Overheated (RSI <= 68)",
+            "detail": f"Current RSI (14) = {rsi14:.1f}",
+            "status": "PASS" if rsi_ok else "FAIL",
+        },
+        {
+            "label": "3. Crossed Above 0.382 BUY Line",
+            "detail": f"Prev close {pc:,.2f} -> Close {c:,.2f} (Line: {f382:,.2f})",
+            "status": "PASS" if crossed_up else "WAIT",
+        },
+        {
+            "label": "4. Green (Bullish) Candle Confirmation",
+            "detail": f"Open {o:,.2f} -> Close {c:,.2f}",
+            "status": "PASS" if bull_candle else "WAIT",
+        },
+    ]
+
+    # Build BOTH clean BUY (above 0.382) and SELL (below 0.618) plans so user sees both signs at a glance
+    lot_size = default_lot_size(symbol)
+    mult1 = 1.0 if tp_mode == "rr_1" else (3.0 if tp_mode == "rr_3" else 0.75)
+    mult2 = 1.0 if tp_mode == "rr_1" else (3.0 if tp_mode == "rr_3" else 1.50)
+
+    b_entry = c if action == "LONG" else f382
+    b_sl = f1
+    b_risk = max(b_entry - b_sl, 0.0)
+    b_tp1, b_tp2 = b_entry + mult1 * b_risk, b_entry + mult2 * b_risk
+    b_qty = calculate_position_size(capital, b_entry, b_sl, cfg.risk) if b_risk > 0 else 0.0
+    b_econ = build_trade_economics("LONG", b_entry, b_sl, b_tp1, b_tp2, b_qty, tp_mode, capital)
+    buy_plan = {
+        "entry": round(b_entry, 2), "stop_loss": round(b_sl, 2),
+        "tp1": round(b_tp1, 2), "tp2": round(b_tp2, 2),
+        "qty": round(b_qty, 4), "lot_size": lot_size, "lots": round(b_qty / lot_size, 2),
+        **b_econ,
+    }
+
+    s_entry = c if action == "SHORT" else f618
+    s_sl = f0
+    s_risk = max(s_sl - s_entry, 0.0)
+    s_tp1, s_tp2 = s_entry - mult1 * s_risk, s_entry - mult2 * s_risk
+    s_qty = calculate_position_size(capital, s_entry, s_sl, cfg.risk) if s_risk > 0 else 0.0
+    s_econ = build_trade_economics("SHORT", s_entry, s_sl, s_tp1, s_tp2, s_qty, tp_mode, capital)
+    sell_plan = {
+        "entry": round(s_entry, 2), "stop_loss": round(s_sl, 2),
+        "tp1": round(s_tp1, 2), "tp2": round(s_tp2, 2),
+        "qty": round(s_qty, 4), "lot_size": lot_size, "lots": round(s_qty / lot_size, 2),
+        **s_econ,
+    }
+
+    active_p = sell_plan if action == "SHORT" else buy_plan
+    plan_entry, plan_sl, tp1, tp2, qty, econ = (
+        active_p["entry"], active_p["stop_loss"], active_p["tp1"],
+        active_p["tp2"], active_p["qty"], active_p,
+    )
+    lots = active_p["lots"]
+    reason_text = build_reason_text(
+        action, c, pc, o, f382, f618, ema200, rsi14, str(last["regime"]), interval, allow_short
+    )
+
+    # Historical backtest summary on user's exact capital
+    trades, eq, _ = run_backtest(prep, cfg, prepared=True)
+    stats = compute_metrics(trades, eq, raw, capital, ANNUAL_MAP.get(interval, 252))
+    years = round((raw.index[-1] - raw.index[0]).days / 365.25, 1)
+    hist_avg_hold = format_avg_bars_hold(interval, stats.get("avg_bars_held", 0.0))
+    hold_combined = (
+        f"{smeta['holding_time']} (Hist avg: {hist_avg_hold})"
+        if stats["trades"] > 0
+        else smeta["holding_time"]
+    )
+    total_pnl_rs = float(eq["equity"].iloc[-1]) - capital if len(eq) else 0.0
+    exp_per_trade_rs = (total_pnl_rs / stats["trades"]) if stats["trades"] > 0 else 0.0
+    exp_per_trade_pct = (exp_per_trade_rs / capital * 100.0) if capital > 0 else 0.0
+
+    if action == "LONG":
+        headline = f"BUY {symbol} — {smeta['trade_type']} Signal Ready"
+        summary = (
+            f"Hold: {smeta['holding_time']}. Enter near {plan_entry:,.2f}, SL {plan_sl:,.2f} "
+            f"(Exp. Loss ₹{econ['expected_loss']:,.0f}), Exp. Profit +₹{econ['expected_profit_total']:,.0f} "
+            f"(1:{econ['rr_ratio']})."
+        )
+    elif action == "SHORT":
+        headline = f"SELL {symbol} — {smeta['trade_type']} Signal Ready"
+        summary = (
+            f"Hold: {smeta['holding_time']}. Short near {plan_entry:,.2f}, SL {plan_sl:,.2f} "
+            f"(Exp. Loss ₹{econ['expected_loss']:,.0f}), Exp. Profit +₹{econ['expected_profit_total']:,.0f} "
+            f"(1:{econ['rr_ratio']})."
+        )
+    else:
+        headline = f"WAIT on {symbol} ({smeta['trade_type']}) — {reason_text.replace('WAIT: ', '')}"
+        summary = (
+            f"Planned {smeta['trade_type']} setup if {f382:,.2f} breaks: "
+            f"Hold {smeta['holding_time']}, SL {plan_sl:,.2f} (Exp. Loss ₹{econ['expected_loss']:,.0f}), "
+            f"Exp. Profit +₹{econ['expected_profit_total']:,.0f} (1:{econ['rr_ratio']})."
+        )
+
+    tail = prep.iloc[-50:]
+    candles = [
+        {"o": float(r["Open"]), "h": float(r["High"]), "l": float(r["Low"]), "c": float(r["Close"])}
+        for _, r in tail.iterrows()
+    ]
+
+    return {
+        "symbol": symbol,
+        "interval": interval,
+        "trade_type": smeta["trade_type"],
+        "holding_time": hold_combined,
+        "short_hold": smeta["short_hold"],
+        "reason": reason_text,
+        "as_of": str(prep.index[-1].date()) if interval in ("1d", "1wk") else str(prep.index[-1]),
+        "close": round(c, 2),
+        "ema200": round(ema200, 2),
+        "rsi": round(rsi14, 1),
+        "regime": str(last["regime"]),
+        "action": action,
+        "headline": headline,
+        "summary": summary,
+        "checklist": checklist,
+        "levels": {
+            "fib_0": round(f0, 2),
+            "fib_382": round(f382, 2),
+            "fib_500": round(f500, 2),
+            "fib_618": round(f618, 2),
+            "fib_1": round(f1, 2),
+        },
+        "plan": {
+            "entry": round(plan_entry, 2),
+            "stop_loss": round(plan_sl, 2),
+            "tp1": round(tp1, 2),
+            "tp2": round(tp2, 2),
+            "qty": round(qty, 4),
+            "lot_size": lot_size,
+            "lots": lots,
+            "max_risk_amt": round(abs(econ["expected_loss"]), 2),
+            "capital_needed": econ["capital_used"],
+            "expected_loss": econ["expected_loss"],
+            "expected_loss_pct": econ["expected_loss_pct"],
+            "expected_profit_tp1": econ["expected_profit_tp1"],
+            "expected_profit_tp2": econ["expected_profit_tp2"],
+            "expected_profit_total": econ["expected_profit_total"],
+            "expected_return_pct": econ["expected_return_pct"],
+            "account_return_pct": econ["account_return_pct"],
+            "rr_ratio": econ["rr_ratio"],
+        },
+        "buy_plan": buy_plan,
+        "sell_plan": sell_plan,
+        "backtest": {
+            "years": years,
+            "trades": stats["trades"],
+            "win_rate_pct": stats["win_rate_pct"],
+            "profit_factor": stats["profit_factor"],
+            "net_return_pct": stats["net_return_pct"],
+            "total_net_pnl_rs": round(total_pnl_rs, 2),
+            "expected_return_per_trade_rs": round(exp_per_trade_rs, 2),
+            "expected_return_per_trade_pct": round(exp_per_trade_pct, 2),
+            "max_dd_pct": stats["max_dd_pct"],
+            "avg_bars_held": stats.get("avg_bars_held", 0.0),
+            "hist_avg_hold": hist_avg_hold,
+        },
+        "candles": candles,
+    }
+
+
+HORIZON_MAP = {
+    "1h_to_15m": ("15m", "60d", "1h", "Hourly", "INTRADAY", "Same day (2–6 hrs)", 0.75, 1.50),
+    "D_to_4h": ("4h", "730d", "D", "Daily", "SWING", "4–12 trading days", 0.75, 1.50),
+    "W_to_D": ("1d", "10y", "W", "Weekly", "POSITIONAL", "2–8 weeks", 0.75, 1.50),
+    "3m_W": ("1wk", "20y", "ME", "Monthly", "3-MONTH", "~3 months (10–14 wks)", 1.00, 2.00),
+    "6m_W": ("1wk", "20y", "ME", "Monthly", "6-MONTH", "~6 months (20–26 wks)", 1.25, 2.50),
+    "12m_W": ("1wk", "20y", "QE", "Quarterly", "12-MONTH", "~12 months (40–52 wks)", 1.50, 3.00),
+}
+
+
+@app.get("/api/mtf-conviction")
+def api_mtf_conviction(
+    symbol: str = Query("^NSEI"),
+    pair: str = Query("W_to_D"),         # 1h_to_15m | D_to_4h | W_to_D | 3m_W | 6m_W | 12m_W
+    capital: float = Query(100_000.0, gt=0),
+    risk_pct: float = Query(0.75, gt=0, le=5),
+    allow_short: bool = Query(True),
+) -> dict:
+    """Strictly causal Multi-Timeframe (MTF) low-loss conviction signal & backtest proof."""
+    if pair not in HORIZON_MAP:
+        pair = "W_to_D"
+    ltf_iv, period, htf_rule, htf_lbl, t_type, hold_lbl, tp1_r, tp2_r = HORIZON_MAP[pair]
+
+    smeta = {"trade_type": t_type, "holding_time": hold_lbl}
+    try:
+        raw = fetch_ohlcv(symbol=symbol, interval=ltf_iv, period=period, use_cache=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    prep = build_mtf_dataframe(raw, htf_rule=htf_rule)
+    last = prep.iloc[-1]
+    prev = prep.iloc[-2]
+
+    c = float(last["Close"])
+    o = float(last["Open"])
+    pc = float(prev["Close"])
+    hc = float(last["htf_close"]) if pd.notna(last["htf_close"]) else None
+    he50 = float(last["htf_ema50"]) if pd.notna(last["htf_ema50"]) else (float(last["htf_ema20"]) if pd.notna(last["htf_ema20"]) else None)
+    ltf_e200 = float(last["ema_slow"]) if pd.notna(last["ema_slow"]) else float(last["ema_fast"])
+    rsi14 = float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+    gap_pct = float(last["gap_pct"]) if pd.notna(last["gap_pct"]) else 0.0
+    is_hv = bool(last["is_high_vol"]) if pd.notna(last["is_high_vol"]) else False
+    f0 = float(last["fib_0"]) if pd.notna(last["fib_0"]) else c
+    f382 = float(last["fib_382"]) if pd.notna(last["fib_382"]) else c
+    f618 = float(last["fib_618"]) if pd.notna(last["fib_618"]) else c
+    f1 = float(last["fib_1"]) if pd.notna(last["fib_1"]) else c
+
+    htf_bull = hc is not None and he50 is not None and hc > he50
+    htf_bear = hc is not None and he50 is not None and hc < he50
+    ltf_bull = c > ltf_e200
+    ltf_bear = c < ltf_e200
+    rsi_buy_ok = rsi14 <= 68.0
+    rsi_sell_ok = rsi14 >= 32.0
+    buy_cross = pc <= f382 and c > f382 and c > o
+    sell_cross = pc >= f618 and c < f618 and c < o
+    gap_ok = gap_pct <= 2.5
+
+    # Score both directions out of 5 gates
+    buy_score = sum([htf_bull, ltf_bull, rsi_buy_ok, buy_cross, gap_ok])
+    sell_score = sum([htf_bear, ltf_bear, rsi_sell_ok, sell_cross, gap_ok])
+
+    if buy_score == 5:
+        verdict = "LONG"
+    elif allow_short and sell_score == 5:
+        verdict = "SHORT"
+    else:
+        verdict = "HOLD"
+
+    bias = "BUY" if (htf_bull or buy_score > sell_score) else "SELL"
+    best_score = buy_score if bias == "BUY" else sell_score
+
+    gates = [
+        {
+            "label": f"1. {htf_lbl} Trend (Completed Close vs {htf_lbl} EMA 50)",
+            "detail": f"{htf_lbl} Close {hc:,.2f} vs EMA50 {he50:,.2f}" if (hc and he50) else "Warming up",
+            "status": "PASS" if (htf_bull if bias == "BUY" else htf_bear) else "FAIL",
+        },
+        {
+            "label": f"2. {ltf_iv.upper()} Trend (Close vs EMA 200)",
+            "detail": f"Close {c:,.2f} vs EMA200 {ltf_e200:,.2f}",
+            "status": "PASS" if (ltf_bull if bias == "BUY" else ltf_bear) else "FAIL",
+        },
+        {
+            "label": "3. RSI Anti-Exhaustion Check",
+            "detail": f"RSI(14) = {rsi14:.1f} ({'need <= 68' if bias == 'BUY' else 'need >= 32'})",
+            "status": "PASS" if (rsi_buy_ok if bias == "BUY" else rsi_sell_ok) else "FAIL",
+        },
+        {
+            "label": f"4. Fib Crossover ({'0.382 GREEN' if bias == 'BUY' else '0.618 RED'})",
+            "detail": f"Prev {pc:,.2f} → Close {c:,.2f} (Line: {f382 if bias == 'BUY' else f618:,.2f})",
+            "status": "PASS" if (buy_cross if bias == "BUY" else sell_cross) else "WAIT",
+        },
+        {
+            "label": "5. Low-Risk Gap & Volatility Guard",
+            "detail": f"Gap {gap_pct:.2f}% (<=2.5%) · Vol: {'HIGH (use 0.5× risk!)' if is_hv else 'Normal'}",
+            "status": "PASS" if gap_ok else "FAIL",
+        },
+    ]
+
+    # Effective low-loss risk: half risk in high-volatility regime
+    eff_risk_pct = round(risk_pct * (0.5 if is_hv else 1.0), 3)
+    lot_size = default_lot_size(symbol)
+    entry_p = c if verdict == "LONG" else (c if verdict == "SHORT" else (f382 if bias == "BUY" else f618))
+    sl_p = f1 if (verdict == "LONG" or (verdict == "HOLD" and bias == "BUY")) else f0
+    risk_u = abs(entry_p - sl_p)
+    if bias == "BUY" or verdict == "LONG":
+        tp1_p, tp2_p = entry_p + tp1_r * risk_u, entry_p + tp2_r * risk_u
+        econ_dir = "LONG"
+    else:
+        tp1_p, tp2_p = entry_p - tp1_r * risk_u, entry_p - tp2_r * risk_u
+        econ_dir = "SHORT"
+    qty = min((capital * eff_risk_pct / 100.0) / risk_u, capital / entry_p) if (risk_u > 0 and entry_p > 0) else 0.0
+    econ = build_trade_economics(econ_dir, entry_p, sl_p, tp1_p, tp2_p, qty, "scale_be", capital)
+
+    # Run leak-free MTF backtest proof on this exact symbol
+    mcfg = MTFConfig(
+        htf_rule=htf_rule, htf_mode="ema50", tp_mode="scale_be",
+        tp1_r=tp1_r, tp2_r=tp2_r,
+        allow_short=allow_short, initial_capital=capital,
+        risk_per_trade_pct=risk_pct, high_vol_risk_mult=0.5, max_gap_pct=2.5,
+    )
+    _, _, bt_st = run_mtf_backtest(prep, mcfg)
+    split = int(len(raw) * 0.7)
+    _, _, oos_st = run_mtf_backtest(build_mtf_dataframe(raw.iloc[split:], htf_rule=htf_rule), mcfg)
+
+    return {
+        "symbol": symbol,
+        "pair": pair,
+        "htf_label": htf_lbl,
+        "ltf_interval": ltf_iv,
+        "trade_type": smeta["trade_type"],
+        "holding_time": smeta["holding_time"],
+        "as_of": str(prep.index[-1].date()) if ltf_iv in ("1d", "1wk") else str(prep.index[-1]),
+        "verdict": verdict,
+        "bias": bias,
+        "score": best_score,
+        "buy_score": buy_score,
+        "sell_score": sell_score,
+        "effective_risk_pct": eff_risk_pct,
+        "is_high_vol": is_hv,
+        "gates": gates,
+        "plan": {
+            "side": econ_dir,
+            "entry": round(entry_p, 2),
+            "stop_loss": round(sl_p, 2),
+            "tp1": round(tp1_p, 2),
+            "tp2": round(tp2_p, 2),
+            "qty": round(qty, 4),
+            "lot_size": lot_size,
+            "lots": round(qty / lot_size, 2),
+            **econ,
+        },
+        "full_proof": bt_st,
+        "oos_proof": oos_st,
+    }
+
+
+@app.get("/api/mtf-scan")
+def api_mtf_scan(
+    group: str = Query("core10"),
+    pair: str = Query("W_to_D"),
+    allow_short: bool = Query(True),
+) -> list:
+    """Rank every stock in an index/group by its 5-gate Multi-Timeframe Conviction Score."""
+    if pair == "D_to_4h":
+        ltf_iv, period, htf_rule = "4h", "730d", "D"
+    else:
+        ltf_iv, period, htf_rule = "1d", "10y", "W"
+
+    rows = []
+    for sym, name in get_universe_items(group):
+        try:
+            raw = fetch_ohlcv(symbol=sym, interval=ltf_iv, period=period, use_cache=True)
+            if len(raw) < 60:
+                continue
+            prep = build_mtf_dataframe(raw, htf_rule=htf_rule)
+            last = prep.iloc[-1]
+            prev = prep.iloc[-2]
+            c, o, pc = float(last["Close"]), float(last["Open"]), float(prev["Close"])
+            hc = float(last["htf_close"]) if pd.notna(last["htf_close"]) else None
+            he50 = float(last["htf_ema50"]) if pd.notna(last["htf_ema50"]) else (float(last["htf_ema20"]) if pd.notna(last["htf_ema20"]) else None)
+            e200 = float(last["ema_slow"]) if pd.notna(last["ema_slow"]) else float(last["ema_fast"])
+            rsi14 = float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+            gap_pct = float(last["gap_pct"]) if pd.notna(last["gap_pct"]) else 0.0
+            f382, f618 = float(last["fib_382"]), float(last["fib_618"])
+            hb = hc is not None and he50 is not None and hc > he50
+            hs = hc is not None and he50 is not None and hc < he50
+            lb, ls = c > e200, c < e200
+            rb, rs = rsi14 <= 68.0, rsi14 >= 32.0
+            bc = pc <= f382 and c > f382 and c > o
+            sc = pc >= f618 and c < f618 and c < o
+            gk = gap_pct <= 2.5
+            b_sc = sum([hb, lb, rb, bc, gk])
+            s_sc = sum([hs, ls, rs, sc, gk]) if allow_short else 0
+            action = "LONG" if b_sc == 5 else ("SHORT" if allow_short and s_sc == 5 else "HOLD")
+            best = max(b_sc, s_sc)
+            side_bias = "BUY" if b_sc >= s_sc else "SELL"
+            rows.append(
+                {
+                    "symbol": sym,
+                    "name": name,
+                    "close": round(c, 2),
+                    "htf_trend": "UP" if hb else ("DOWN" if hs else "—"),
+                    "ltf_trend": "UP" if lb else "DOWN",
+                    "rsi": round(rsi14, 1),
+                    "score": best,
+                    "bias": side_bias,
+                    "fib_trigger": round(f382 if side_bias == "BUY" else f618, 2),
+                    "action": action,
+                }
+            )
+        except Exception:
+            continue
+    rows.sort(key=lambda r: (r["action"] != "HOLD", r["score"]), reverse=True)
+    return rows
+
+
+@app.get("/api/universes")
+def api_universes() -> dict:
+    """Return all index/sector stock groups and their tickers."""
+    return {
+        "groups": list_universe_meta(),
+        "items": {k: [{"symbol": s, "name": n} for s, n in v["items"]] for k, v in UNIVERSES.items()},
+    }
+
+
+@app.get("/api/ticker-strip")
+def api_ticker_strip() -> dict:
+    quotes = fetch_bulk_quotes([s for s, _ in TICKER_STRIP])
+    for q, (_, name) in zip(quotes, TICKER_STRIP):
+        q["name"] = name
+    cfg = load_broker_config()
+    return {"active_provider": cfg.get("active_provider", "yahoo"), "quotes": quotes}
+
+
+@app.get("/api/quote")
+def api_quote(symbol: str = Query(...)) -> dict:
+    try:
+        return fetch_live_quote(symbol.upper().strip())
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/broker/config")
+def api_get_broker_config() -> dict:
+    return masked_broker_config()
+
+
+class BrokerConfigRequest(BaseModel):
+    active_provider: str = "yahoo"
+    credentials: Optional[dict] = None
+
+
+@app.post("/api/broker/config")
+def api_save_broker_config(req: BrokerConfigRequest) -> dict:
+    cur = load_broker_config()
+    cur["active_provider"] = req.active_provider
+    if req.credentials:
+        creds = cur.setdefault("credentials", {})
+        for prov, vals in req.credentials.items():
+            if not isinstance(vals, dict):
+                continue
+            p_dst = creds.setdefault(prov, {})
+            for k, v in vals.items():
+                if isinstance(v, str) and v.strip() and not v.startswith("••••"):
+                    p_dst[k] = v.strip()
+    save_broker_config(cur)
+    return masked_broker_config()
+
+
+@app.post("/api/broker/test")
+def api_test_broker(symbol: str = Query("^NSEI")) -> dict:
+    try:
+        q = fetch_live_quote(symbol)
+        return {"ok": True, "quote": q}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/scan")
+def api_scan(
+    interval: str = Query("1d"),
+    group: str = Query("core10"),
+    capital: float = Query(100_000.0, gt=0),
+    risk_pct: float = Query(1.0, gt=0, le=10),
+    tp_mode: str = Query("scale_be"),
+) -> list:
+    smeta = get_style_meta(interval)
+    period = PERIOD_MAP.get(interval, "10y")
+    items = get_universe_items(group)
+    rows = []
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(method="swing_pivot", pivot_left=5, pivot_right=5),
+        entry_mode="close_cross",
+        allow_short=True,
+        sl_mode="fib_outer",
+        tp_mode=tp_mode,
+        use_trend_filter=True,
+        use_rsi_filter=True,
+        eod_squareoff=(interval in ("5m", "15m")),
+        risk=RiskConfig(initial_capital=capital, risk_per_trade_pct=risk_pct),
+    )
+    for sym, name in items:
+        try:
+            raw = fetch_ohlcv(symbol=sym, interval=interval, period=period, use_cache=True)
+            if len(raw) < 40:
+                continue
+            prep = prepare_dataframe(raw, cfg)
+            last = prep.iloc[-1]
+            prev = prep.iloc[-2]
+            sig = evaluate_signal_at_bar(prep, len(prep) - 1, cfg)
+            ema200 = float(last["ema_slow"]) if pd.notna(last["ema_slow"]) else float(last["ema_fast"])
+            c = float(last["Close"])
+            o = float(last["Open"])
+            pc = float(prev["Close"])
+            rsi14 = float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+            f0 = float(last["fib_0"]) if pd.notna(last["fib_0"]) else c
+            f382 = float(last["fib_382"]) if pd.notna(last["fib_382"]) else c
+            f618 = float(last["fib_618"]) if pd.notna(last["fib_618"]) else c
+            f1 = float(last["fib_1"]) if pd.notna(last["fib_1"]) else c
+            chg_pct = ((c - pc) / pc * 100.0) if pc > 0 else 0.0
+
+            action = sig.direction or "HOLD"
+            m1 = 1.0 if tp_mode == "rr_1" else (3.0 if tp_mode == "rr_3" else 0.75)
+            m2 = 1.0 if tp_mode == "rr_1" else (3.0 if tp_mode == "rr_3" else 1.50)
+            if action == "SHORT":
+                plan_entry, plan_sl = c, f0
+                risk_u = max(plan_sl - plan_entry, 0.0)
+                tp1, tp2 = plan_entry - m1 * risk_u, plan_entry - m2 * risk_u
+                econ_dir = "SHORT"
+            elif c < ema200 and action == "HOLD":
+                plan_entry, plan_sl = f618, f0
+                risk_u = max(plan_sl - plan_entry, 0.0)
+                tp1, tp2 = plan_entry - m1 * risk_u, plan_entry - m2 * risk_u
+                econ_dir = "SHORT"
+            else:
+                plan_entry = c if action == "LONG" else f382
+                plan_sl = f1
+                risk_u = max(plan_entry - plan_sl, 0.0)
+                tp1, tp2 = plan_entry + m1 * risk_u, plan_entry + m2 * risk_u
+                econ_dir = "LONG"
+            qty = calculate_position_size(capital, plan_entry, plan_sl, cfg.risk) if risk_u > 0 else 0.0
+            econ = build_trade_economics(econ_dir, plan_entry, plan_sl, tp1, tp2, qty, tp_mode, capital)
+            reason = build_reason_text(
+                action, c, pc, o, f382, f618, ema200, rsi14, str(last["regime"]), interval, True
+            )
+
+            rows.append(
+                {
+                    "symbol": sym,
+                    "name": name,
+                    "trade_type": smeta["trade_type"],
+                    "short_hold": smeta["short_hold"],
+                    "holding_time": smeta["holding_time"],
+                    "as_of": str(prep.index[-1].date()) if interval in ("1d", "1wk") else str(prep.index[-1]),
+                    "close": round(c, 2),
+                    "chg_pct": round(chg_pct, 2),
+                    "fib_382": round(f382, 2),
+                    "fib_618": round(f618, 2),
+                    "fib_1": round(f1, 2),
+                    "expected_loss": econ["expected_loss"],
+                    "expected_profit_total": econ["expected_profit_total"],
+                    "expected_return_pct": econ["expected_return_pct"],
+                    "account_return_pct": econ["account_return_pct"],
+                    "rr_ratio": econ["rr_ratio"],
+                    "trend": "UP" if c > ema200 else "DOWN",
+                    "rsi": round(rsi14, 1),
+                    "action": action,
+                    "reason": reason,
+                }
+            )
+        except Exception:
+            continue
+    return rows
+
+
+class BatchBacktestRequest(BaseModel):
+    group: str = "nifty50"
+    interval: str = "1d"
+    anchor_method: str = "swing_pivot"
+    entry_mode: str = "close_cross"
+    sl_mode: str = "fib_outer"
+    tp_mode: str = "scale_be"
+    use_trend_filter: bool = True
+    use_rsi_filter: bool = True
+    use_adx_filter: bool = False
+    allow_short: bool = False
+    initial_capital: float = 100_000.0
+    risk_per_trade_pct: float = 1.0
+
+
+@app.post("/api/batch-backtest")
+def api_batch_backtest(req: BatchBacktestRequest) -> dict:
+    """Backtest every stock inside an index/group and return a ranked leaderboard."""
+    period = PERIOD_MAP.get(req.interval, "10y")
+    items = get_universe_items(req.group)
+    results = []
+    skipped = []
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(method=req.anchor_method, pivot_left=5, pivot_right=5),
+        entry_mode=req.entry_mode,
+        allow_short=req.allow_short,
+        sl_mode=req.sl_mode,
+        tp_mode=req.tp_mode,
+        use_trend_filter=req.use_trend_filter,
+        use_adx_filter=req.use_adx_filter,
+        use_rsi_filter=req.use_rsi_filter,
+        risk=RiskConfig(initial_capital=req.initial_capital, risk_per_trade_pct=req.risk_per_trade_pct),
+    )
+    for sym, name in items:
+        try:
+            raw = fetch_ohlcv(symbol=sym, interval=req.interval, period=period, use_cache=True)
+            if len(raw) < 80:
+                skipped.append(sym)
+                continue
+            trades, eq, _ = run_backtest(raw, cfg)
+            st = compute_metrics(trades, eq, raw, req.initial_capital, ANNUAL_MAP.get(req.interval, 252))
+            results.append(
+                {
+                    "symbol": sym,
+                    "name": name,
+                    "trades": st["trades"],
+                    "win_rate_pct": st["win_rate_pct"],
+                    "profit_factor": st["profit_factor"],
+                    "net_return_pct": st["net_return_pct"],
+                    "max_dd_pct": st["max_dd_pct"],
+                    "bh_return_pct": st["bh_return_pct"],
+                }
+            )
+        except Exception:
+            skipped.append(sym)
+
+    results.sort(key=lambda r: (r["profit_factor"], r["win_rate_pct"]), reverse=True)
+    profitable = sum(1 for r in results if r["net_return_pct"] > 0)
+    avg_wr = round(sum(r["win_rate_pct"] for r in results) / len(results), 1) if results else 0.0
+    avg_pf = round(sum(r["profit_factor"] for r in results) / len(results), 2) if results else 0.0
+    return {
+        "group": req.group,
+        "tested": len(results),
+        "skipped": len(skipped),
+        "profitable": profitable,
+        "avg_win_rate_pct": avg_wr,
+        "avg_profit_factor": avg_pf,
+        "results": results,
+    }
+
+
+class RefreshRequest(BaseModel):
+    symbol: Optional[str] = None
+    group: Optional[str] = None
+    interval: str = "1d"
+
+
+DEFAULT_LOT_SIZES = {
+    "^NSEI": 75.0,
+    "^NSEBANK": 30.0,
+    "^CNXFIN": 65.0,
+    "^BSESN": 20.0,
+    "GC=F": 100.0,
+    "SI=F": 5000.0,
+    "CL=F": 1000.0,
+}
+
+
+def default_lot_size(symbol: str) -> float:
+    return float(DEFAULT_LOT_SIZES.get(symbol.upper().strip(), 1.0))
+
+
+class PaperOrderRequest(BaseModel):
+    symbol: str
+    side: str = "BUY"
+    quantity: float
+    price: float
+    stop_loss: float
+    take_profit: float
+    lot_size: Optional[float] = None
+    trade_type: str = "POSITIONAL"
+    holding_time: str = "2 – 8 weeks"
+    reason: str = ""
+    tag: str = "web_dashboard"
+
+
+class PaperCloseRequest(BaseModel):
+    order_id: str
+    exit_price: float
+    reason: str = "MANUAL"
+
+
+class PaperResetRequest(BaseModel):
+    initial_equity: float = 100_000.0
+
+
+@app.post("/api/refresh")
+def api_refresh(req: RefreshRequest) -> dict:
+    """Download fresh OHLCV data from Yahoo Finance into the local cache."""
+    period = PERIOD_MAP.get(req.interval, "10y")
+    if req.symbol:
+        targets = [req.symbol]
+    elif req.group:
+        targets = [s for s, _ in get_universe_items(req.group)]
+    else:
+        targets = [s for s, _ in WATCHLIST]
+    updated = []
+    failed = []
+    for sym in targets:
+        try:
+            df = fetch_ohlcv(symbol=sym, interval=req.interval, period=period, use_cache=True, force_refresh=True)
+            updated.append({"symbol": sym, "last_date": str(df.index[-1].date()), "bars": len(df)})
+        except Exception as exc:
+            failed.append({"symbol": sym, "error": str(exc)})
+    return {"updated": updated, "failed": failed}
+
+
+@app.post("/api/full-backtest")
+def api_full_backtest(req: BacktestRequest) -> dict:
+    """Run a backtest and return metrics, equity curve points, regime stats, and trade log."""
+    try:
+        raw = fetch_ohlcv(symbol=req.symbol, interval=req.interval, period=req.period, use_cache=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(
+            method=req.anchor_method,
+            pivot_left=req.pivot_left,
+            pivot_right=req.pivot_right,
+            period_freq=req.period_freq,
+        ),
+        entry_mode=req.entry_mode,
+        retest_wait_bars=req.retest_wait_bars,
+        allow_short=req.allow_short,
+        sl_mode=req.sl_mode,
+        tp_mode=req.tp_mode,
+        use_trend_filter=req.use_trend_filter,
+        use_adx_filter=req.use_adx_filter,
+        use_rsi_filter=req.use_rsi_filter,
+        adx_min=req.adx_min,
+        use_volume_filter=req.use_volume_filter,
+        min_body_ratio=req.min_body_ratio,
+        min_box_atr_mult=req.min_box_atr_mult,
+        max_trades_per_box=req.max_trades_per_box,
+        commission_bps=req.commission_bps,
+        slippage_bps=req.slippage_bps,
+        risk=RiskConfig(
+            initial_capital=req.initial_capital,
+            risk_per_trade_pct=req.risk_per_trade_pct,
+        ),
+    )
+    trades, eq, _ = run_backtest(raw, cfg)
+    stats = compute_metrics(trades, eq, raw, req.initial_capital, ANNUAL_MAP.get(req.interval, 252))
+    reg_df = regime_breakdown(trades)
+    years = round((raw.index[-1] - raw.index[0]).days / 365.25, 1)
+
+    total_pnl_rs = float(eq["equity"].iloc[-1]) - req.initial_capital if len(eq) else 0.0
+    exp_per_trade_rs = (total_pnl_rs / len(trades)) if trades else 0.0
+    exp_per_trade_pct = (exp_per_trade_rs / req.initial_capital * 100.0) if req.initial_capital > 0 else 0.0
+    win_pnls = [t.net_pnl for t in trades if t.net_pnl > 0]
+    loss_pnls = [t.net_pnl for t in trades if t.net_pnl <= 0]
+    stats["total_net_pnl_rs"] = round(total_pnl_rs, 2)
+    stats["expected_return_per_trade_rs"] = round(exp_per_trade_rs, 2)
+    stats["expected_return_per_trade_pct"] = round(exp_per_trade_pct, 2)
+    stats["avg_win_rs"] = round(sum(win_pnls) / len(win_pnls), 2) if win_pnls else 0.0
+    stats["avg_loss_rs"] = round(sum(loss_pnls) / len(loss_pnls), 2) if loss_pnls else 0.0
+
+    # Downsample equity curve to <= 160 points for smooth fast SVG chart
+    step = max(1, len(eq) // 160)
+    curve = [
+        {"d": str(ts.date()) if req.interval in ("1d", "1wk") else str(ts)[:16], "e": round(float(val), 2)}
+        for ts, val in zip(eq.index[::step], eq["equity"].to_numpy()[::step])
+    ]
+    if len(eq) and curve[-1]["e"] != round(float(eq["equity"].iloc[-1]), 2):
+        curve.append({"d": str(eq.index[-1].date()), "e": round(float(eq["equity"].iloc[-1]), 2)})
+
+    trade_rows = []
+    for t in reversed(trades[-80:]):
+        r_u = abs(t.entry_price - t.initial_sl)
+        if req.tp_mode == "scale_be":
+            t1_est = t.entry_price + 0.75 * r_u if t.direction == "LONG" else t.entry_price - 0.75 * r_u
+            t2_est = t.initial_tp
+        elif req.tp_mode == "partial_trail":
+            t1_est = t.entry_price + 1.0 * r_u if t.direction == "LONG" else t.entry_price - 1.0 * r_u
+            t2_est = t.initial_tp
+        else:
+            t1_est, t2_est = t.initial_tp, t.initial_tp
+        te = build_trade_economics(
+            t.direction, t.entry_price, t.initial_sl, t1_est, t2_est, t.qty, req.tp_mode, req.initial_capital
+        )
+        trade_rows.append(
+            {
+                "id": t.trade_id,
+                "dir": t.direction,
+                "entry_date": str(t.entry_time.date()) if req.interval in ("1d", "1wk") else str(t.entry_time)[:16],
+                "exit_date": str(t.exit_time.date()) if req.interval in ("1d", "1wk") else str(t.exit_time)[:16],
+                "entry": round(t.entry_price, 2),
+                "exit": round(t.exit_price, 2),
+                "sl": round(t.initial_sl, 2),
+                "qty": round(t.qty, 3),
+                "pnl": round(t.net_pnl, 2),
+                "ret_pct": round(t.return_pct, 2),
+                "expected_return_rs": te["expected_profit_total"],
+                "expected_return_pct": te["expected_return_pct"],
+                "r": round(t.r_multiple, 2),
+                "reason": t.exit_reason,
+                "regime": t.regime,
+            }
+        )
+
+    return {
+        "symbol": req.symbol,
+        "interval": req.interval,
+        "years": years,
+        "bars": len(raw),
+        "metrics": stats,
+        "equity_curve": curve,
+        "regimes": reg_df.to_dict(orient="records") if not reg_df.empty else [],
+        "trades": trade_rows,
+    }
+
+
+@app.get("/api/paper/summary")
+def api_paper_summary(include_live: bool = Query(True)) -> dict:
+    closed = broker.get_closed_trades()
+    wins = sum(1 for t in closed if float(t.get("pnl", 0)) > 0)
+    realized = round(sum(float(t.get("pnl", 0)) for t in closed), 2)
+    wr = round((wins / len(closed)) * 100.0, 1) if closed else 0.0
+    base_equity = broker.get_account_equity()
+
+    enriched_open = []
+    total_unrealized = 0.0
+    total_exp_loss = 0.0
+    total_exp_profit = 0.0
+    total_capital_used = 0.0
+
+    for p in broker.get_positions():
+        sym = str(p.get("symbol", ""))
+        side = str(p.get("side", "BUY")).upper()
+        qty = float(p.get("quantity") or 0.0)
+        entry = float(p.get("fill_price") or 0.0)
+        sl = float(p["stop_loss"]) if p.get("stop_loss") is not None else None
+        tp = float(p["take_profit"]) if p.get("take_profit") is not None else None
+        lot_size = float(p.get("lot_size") or default_lot_size(sym))
+        if lot_size <= 0:
+            lot_size = 1.0
+        lots = round(qty / lot_size, 2)
+        capital_used = round(entry * qty, 2)
+        total_capital_used += capital_used
+
+        live_price = entry
+        live_source = "entry"
+        if include_live and sym:
+            try:
+                q = fetch_live_quote(sym)
+                if q.get("price"):
+                    live_price = float(q["price"])
+                    live_source = str(q.get("source", "live"))
+            except Exception:
+                live_price = entry
+                live_source = "entry"
+
+        if side == "BUY":
+            live_pnl = (live_price - entry) * qty
+            exp_loss = -abs(entry - sl) * qty if sl is not None else 0.0
+            exp_profit = (tp - entry) * qty if tp is not None else 0.0
+        else:
+            live_pnl = (entry - live_price) * qty
+            exp_loss = -abs(sl - entry) * qty if sl is not None else 0.0
+            exp_profit = (entry - tp) * qty if tp is not None else 0.0
+
+        live_pnl_pct = (live_pnl / capital_used * 100.0) if capital_used > 0 else 0.0
+        rr = round(abs(exp_profit / exp_loss), 2) if exp_loss != 0 else 0.0
+
+        total_unrealized += live_pnl
+        total_exp_loss += exp_loss
+        total_exp_profit += exp_profit
+
+        enriched_open.append(
+            {
+                **p,
+                "lot_size": lot_size,
+                "lots": lots,
+                "capital_used": capital_used,
+                "live_price": round(live_price, 4 if live_price < 10 else 2),
+                "live_source": live_source,
+                "live_pnl": round(live_pnl, 2),
+                "live_pnl_pct": round(live_pnl_pct, 2),
+                "expected_loss": round(exp_loss, 2),
+                "expected_profit": round(exp_profit, 2),
+                "rr_ratio": rr,
+            }
+        )
+
+    return {
+        "equity": round(base_equity, 2),
+        "live_equity": round(base_equity + total_unrealized, 2),
+        "unrealized_pnl": round(total_unrealized, 2),
+        "total_expected_loss": round(total_exp_loss, 2),
+        "total_expected_profit": round(total_exp_profit, 2),
+        "total_capital_used": round(total_capital_used, 2),
+        "realized_pnl": realized,
+        "closed_count": len(closed),
+        "win_rate_pct": wr,
+        "open_positions": enriched_open,
+        "closed_trades": list(reversed(closed[-100:])),
+    }
+
+
+@app.post("/api/paper/order")
+def api_paper_order(req: PaperOrderRequest) -> dict:
+    sym = req.symbol.upper().strip()
+    lot_size = float(req.lot_size) if (req.lot_size and req.lot_size > 0) else default_lot_size(sym)
+    res = broker.place_order(
+        OrderRequest(
+            symbol=sym,
+            side=req.side.upper(),
+            quantity=req.quantity,
+            price=req.price,
+            stop_loss=req.stop_loss,
+            take_profit=req.take_profit,
+            lot_size=lot_size,
+            trade_type=req.trade_type,
+            holding_time=req.holding_time,
+            reason=req.reason,
+            tag=req.tag,
+        )
+    )
+    if res.status != "FILLED":
+        raise HTTPException(status_code=400, detail=res.message)
+    return {"order": res.__dict__, "equity": broker.get_account_equity()}
+
+
+@app.post("/api/paper/close")
+def api_paper_close(req: PaperCloseRequest) -> dict:
+    try:
+        closed = broker.close_position(req.order_id, req.exit_price, req.reason)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"closed": closed, "equity": broker.get_account_equity()}
+
+
+@app.post("/api/paper/reset")
+def api_paper_reset(req: PaperResetRequest) -> dict:
+    broker.reset(req.initial_equity)
+    return {"status": "reset", "equity": broker.get_account_equity()}
+
+
+@app.get("/api/paper/csv")
+def api_paper_csv() -> StreamingResponse:
+    closed = broker.get_closed_trades()
+    buf = io.StringIO()
+    cols = ["order_id", "timestamp", "symbol", "trade_type", "holding_time", "side", "lot_size", "quantity", "fill_price", "stop_loss", "take_profit", "exit_timestamp", "exit_price", "pnl", "exit_reason", "reason", "tag"]
+    writer = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
+    writer.writeheader()
+    for row in closed:
+        writer.writerow(row)
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=paper_trades.csv"},
+    )
+
+
+def _load_alerts() -> dict:
+    ALERTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if ALERTS_PATH.exists():
+        try:
+            return json.loads(ALERTS_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"alerts": [], "seen_keys": []}
+
+
+def _save_alerts(state: dict) -> None:
+    ALERTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ALERTS_PATH.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+class AlertCheckRequest(BaseModel):
+    group: str = "core10"
+    interval: str = "1d"
+    tp_mode: str = "scale_be"
+    capital: float = 100_000.0
+    risk_pct: float = 1.0
+    include_short: bool = True
+    refresh_live: bool = False
+
+
+class TestAlertRequest(BaseModel):
+    symbol: str = "^NSEI"
+    entry: float = 25880.0
+    stop_loss: float = 25457.0
+    tp1: float = 26197.0
+    tp2: float = 26515.0
+    qty: float = 2.36
+
+
+@app.get("/api/alerts")
+def api_get_alerts() -> dict:
+    st = _load_alerts()
+    alerts = st.get("alerts", [])
+    unread = sum(1 for a in alerts if not a.get("read", False))
+    return {"unread": unread, "total": len(alerts), "alerts": list(reversed(alerts[-100:]))}
+
+
+@app.post("/api/alerts/check")
+def api_check_alerts(req: AlertCheckRequest) -> dict:
+    """Scan the watchlist for new BUY (and optional SELL) signals and log unread alerts."""
+    period = PERIOD_MAP.get(req.interval, "10y")
+    st = _load_alerts()
+    seen = set(st.get("seen_keys", []))
+    new_alerts = []
+
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(method="swing_pivot", pivot_left=5, pivot_right=5),
+        entry_mode="close_cross",
+        allow_short=req.include_short,
+        sl_mode="fib_outer",
+        tp_mode=req.tp_mode,
+        use_trend_filter=True,
+        use_rsi_filter=True,
+        risk=RiskConfig(initial_capital=req.capital, risk_per_trade_pct=req.risk_pct),
+    )
+
+    for sym, name in get_universe_items(req.group):
+        try:
+            raw = fetch_ohlcv(
+                symbol=sym,
+                interval=req.interval,
+                period=period,
+                use_cache=True,
+                force_refresh=req.refresh_live,
+            )
+            prep = prepare_dataframe(raw, cfg)
+            sig = evaluate_signal_at_bar(prep, len(prep) - 1, cfg)
+            if sig.direction is None or sig.ref_entry is None or sig.sl is None:
+                continue
+
+            bar_ts = str(prep.index[-1].date()) if req.interval in ("1d", "1wk") else str(prep.index[-1])
+            dedup_key = f"{sym}|{req.interval}|{bar_ts}|{sig.direction}"
+            if dedup_key in seen:
+                continue
+
+            qty = calculate_position_size(req.capital, sig.ref_entry, sig.sl, cfg.risk)
+            lot_size = default_lot_size(sym)
+            lots = round(qty / lot_size, 2) if lot_size > 0 else 0.0
+            smeta = get_style_meta(req.interval)
+            econ = build_trade_economics(
+                sig.direction,
+                float(sig.ref_entry),
+                float(sig.sl),
+                float(sig.tp1) if sig.tp1 is not None else None,
+                float(sig.tp) if sig.tp is not None else None,
+                qty,
+                req.tp_mode,
+                req.capital,
+            )
+            last_r = prep.iloc[-1]
+            prev_r = prep.iloc[-2]
+            ema200_v = float(last_r["ema_slow"]) if pd.notna(last_r["ema_slow"]) else float(last_r["ema_fast"])
+            reason_txt = build_reason_text(
+                sig.direction,
+                float(last_r["Close"]),
+                float(prev_r["Close"]),
+                float(last_r["Open"]),
+                float(last_r["fib_382"]),
+                float(last_r["fib_618"]),
+                ema200_v,
+                float(last_r["rsi"]) if pd.notna(last_r["rsi"]) else 50.0,
+                sig.regime,
+                req.interval,
+                req.include_short,
+            )
+            alert = {
+                "id": f"ALT-{uuid.uuid4().hex[:8].upper()}",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "bar_date": bar_ts,
+                "symbol": sym,
+                "name": name,
+                "interval": req.interval,
+                "trade_type": smeta["trade_type"],
+                "holding_time": smeta["holding_time"],
+                "direction": sig.direction,
+                "entry": round(float(sig.ref_entry), 2),
+                "stop_loss": round(float(sig.sl), 2),
+                "tp1": round(float(sig.tp1), 2) if sig.tp1 is not None else None,
+                "tp2": round(float(sig.tp), 2) if sig.tp is not None else None,
+                "qty": round(float(qty), 4),
+                "lot_size": lot_size,
+                "lots": lots,
+                "capital_used": econ["capital_used"],
+                "expected_loss": econ["expected_loss"],
+                "expected_profit_tp1": econ["expected_profit_tp1"],
+                "expected_profit_tp2": econ["expected_profit_tp2"],
+                "expected_profit_total": econ["expected_profit_total"],
+                "expected_return_pct": econ["expected_return_pct"],
+                "account_return_pct": econ["account_return_pct"],
+                "rr_ratio": econ["rr_ratio"],
+                "regime": sig.regime,
+                "reason": reason_txt,
+                "message": (
+                    f"{'BUY' if sig.direction == 'LONG' else 'SELL'} [{smeta['trade_type']}] "
+                    f"{name} ({sym}) @ {sig.ref_entry:,.2f} | SL {sig.sl:,.2f} | "
+                    f"Loss ₹{econ['expected_loss']:,.0f} / Profit +₹{econ['expected_profit_total']:,.0f} | "
+                    f"Hold: {smeta['short_hold']}"
+                ),
+                "read": False,
+                "is_test": False,
+            }
+            st.setdefault("alerts", []).append(alert)
+            st.setdefault("seen_keys", []).append(dedup_key)
+            seen.add(dedup_key)
+            new_alerts.append(alert)
+            wa_cfg = load_whatsapp_config()
+            if wa_cfg.get("enabled"):
+                wa_res = send_whatsapp_message(format_alert_message(alert), wa_cfg)
+                alert["whatsapp_sent"] = bool(wa_res.get("ok"))
+        except Exception:
+            continue
+
+    # Keep seen_keys bounded
+    st["seen_keys"] = st.get("seen_keys", [])[-500:]
+    _save_alerts(st)
+    alerts = st.get("alerts", [])
+    unread = sum(1 for a in alerts if not a.get("read", False))
+    return {"new_count": len(new_alerts), "new_alerts": new_alerts, "unread": unread}
+
+
+@app.post("/api/alerts/test")
+def api_test_alert(req: TestAlertRequest) -> dict:
+    """Create a sample BUY notification (and send to Telegram/phone if active)."""
+    st = _load_alerts()
+    lot_size = default_lot_size(req.symbol)
+    econ = build_trade_economics("LONG", req.entry, req.stop_loss, req.tp1, req.tp2, req.qty, "scale_be")
+    alert = {
+        "id": f"TEST-{uuid.uuid4().hex[:6].upper()}",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "bar_date": datetime.now().strftime("%Y-%m-%d"),
+        "symbol": req.symbol,
+        "name": f"{req.symbol} (Sample)",
+        "interval": "1d",
+        "trade_type": "POSITIONAL",
+        "holding_time": "2 – 8 weeks (Hist avg: ~19 days)",
+        "direction": "LONG",
+        "entry": req.entry,
+        "stop_loss": req.stop_loss,
+        "tp1": req.tp1,
+        "tp2": req.tp2,
+        "qty": req.qty,
+        "lot_size": lot_size,
+        "lots": round(req.qty / lot_size, 2),
+        "capital_used": econ["capital_used"],
+        "expected_loss": econ["expected_loss"],
+        "expected_profit_tp1": econ["expected_profit_tp1"],
+        "expected_profit_tp2": econ["expected_profit_tp2"],
+        "expected_profit_total": econ["expected_profit_total"],
+        "rr_ratio": econ["rr_ratio"],
+        "regime": "TRENDING_UP",
+        "reason": "Positional BUY: Green candle closed above 0.382 (25,880.00), above EMA 200, RSI 54.2 (<=68).",
+        "message": f"TEST BUY [POSITIONAL] {req.symbol} @ {req.entry:,.2f} | SL {req.stop_loss:,.2f} | Loss ₹{econ['expected_loss']:,.0f} / Profit +₹{econ['expected_profit_total']:,.0f}",
+        "read": False,
+        "is_test": True,
+    }
+    st.setdefault("alerts", []).append(alert)
+    _save_alerts(st)
+    wa_cfg = load_whatsapp_config()
+    if wa_cfg.get("enabled"):
+        send_whatsapp_message(format_alert_message(alert), wa_cfg)
+    unread = sum(1 for a in st["alerts"] if not a.get("read", False))
+    return {"alert": alert, "unread": unread}
+
+
+@app.post("/api/alerts/{alert_id}/read")
+def api_mark_alert_read(alert_id: str) -> dict:
+    st = _load_alerts()
+    for a in st.get("alerts", []):
+        if a.get("id") == alert_id:
+            a["read"] = True
+    _save_alerts(st)
+    unread = sum(1 for a in st.get("alerts", []) if not a.get("read", False))
+    return {"unread": unread}
+
+
+@app.post("/api/alerts/read-all")
+def api_mark_all_alerts_read() -> dict:
+    st = _load_alerts()
+    for a in st.get("alerts", []):
+        a["read"] = True
+    _save_alerts(st)
+    return {"unread": 0}
+
+
+@app.post("/api/alerts/clear")
+def api_clear_alerts() -> dict:
+    _save_alerts({"alerts": [], "seen_keys": []})
+    return {"unread": 0, "total": 0}
+
+
+class WhatsAppConfigRequest(BaseModel):
+    enabled: bool = False
+    provider: str = "ntfy"
+    ntfy_topic: Optional[str] = None
+    telegram_bot_token: Optional[str] = None
+    telegram_chat_id: Optional[str] = None
+    phone: str = ""
+    callmebot_apikey: Optional[str] = None
+    meta_phone_number_id: Optional[str] = None
+    meta_access_token: Optional[str] = None
+    twilio_sid: Optional[str] = None
+    twilio_token: Optional[str] = None
+    twilio_from: Optional[str] = None
+
+
+@app.get("/api/whatsapp/config")
+def api_get_whatsapp_config() -> dict:
+    return masked_whatsapp_config()
+
+
+@app.post("/api/whatsapp/config")
+def api_save_whatsapp_config(req: WhatsAppConfigRequest) -> dict:
+    cur = load_whatsapp_config()
+    cur["enabled"] = req.enabled
+    cur["provider"] = req.provider
+    if req.phone.strip():
+        cur["phone"] = req.phone.strip()
+    for field in (
+        "ntfy_topic",
+        "telegram_bot_token",
+        "telegram_chat_id",
+        "callmebot_apikey",
+        "meta_phone_number_id",
+        "meta_access_token",
+        "twilio_sid",
+        "twilio_token",
+        "twilio_from",
+    ):
+        val = getattr(req, field)
+        if isinstance(val, str) and val.strip() and not val.startswith("••••"):
+            cur[field] = val.strip()
+    save_whatsapp_config(cur)
+    return masked_whatsapp_config()
+
+
+@app.post("/api/whatsapp/test")
+def api_test_whatsapp() -> dict:
+    econ = build_trade_economics("LONG", 25880.42, 25457.15, 26197.87, 26515.32, 2.36, "scale_be")
+    sample = {
+        "direction": "LONG",
+        "is_test": True,
+        "name": "NIFTY 50",
+        "symbol": "^NSEI",
+        "interval": "1d",
+        "trade_type": "POSITIONAL",
+        "holding_time": "2 – 8 weeks (Hist avg: ~19 days)",
+        "bar_date": datetime.now().strftime("%Y-%m-%d"),
+        "entry": 25880.42,
+        "stop_loss": 25457.15,
+        "tp1": 26197.87,
+        "tp2": 26515.32,
+        "qty": 2.36,
+        "lot_size": 1,
+        "lots": 2.36,
+        "capital_used": econ["capital_used"],
+        "expected_loss": econ["expected_loss"],
+        "expected_profit_tp1": econ["expected_profit_tp1"],
+        "expected_profit_tp2": econ["expected_profit_tp2"],
+        "expected_profit_total": econ["expected_profit_total"],
+        "rr_ratio": econ["rr_ratio"],
+        "regime": "TRENDING_UP",
+        "reason": "Positional BUY: Green candle closed above 0.382 (25,880.42), above EMA 200 (24,399.43), RSI 54.2 (<=68).",
+    }
+    return send_whatsapp_message(format_alert_message(sample))
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok", "mode": "paper", "equity": broker.get_account_equity()}
+
+
+@app.get("/presets")
+def list_presets() -> dict:
+    """Research-backed high-win-rate presets validated on 10 global markets (Full + OOS)."""
+    return {
+        "high_winrate_weekly": {
+            "interval": "1wk",
+            "anchor_method": "swing_pivot",
+            "entry_mode": "close_cross",
+            "sl_mode": "fib_outer",
+            "tp_mode": "scale_be",
+            "use_trend_filter": True,
+            "allow_short": False,
+            "notes": "67.4% WR, PF 1.84 (OOS 64.6% WR, PF 1.49)",
+        },
+        "high_winrate_weekly_rr1": {
+            "interval": "1wk",
+            "anchor_method": "swing_pivot",
+            "entry_mode": "close_cross",
+            "sl_mode": "fib_outer",
+            "tp_mode": "rr_1",
+            "use_trend_filter": True,
+            "use_rsi_filter": True,
+            "allow_short": False,
+            "notes": "66.4% WR, PF 1.94 (OOS 57.8% WR, PF 1.18)",
+        },
+        "high_winrate_daily_retest": {
+            "interval": "1d",
+            "anchor_method": "swing_pivot",
+            "entry_mode": "retest_limit",
+            "retest_wait_bars": 6,
+            "sl_mode": "fib_outer",
+            "tp_mode": "next_level",
+            "use_trend_filter": True,
+            "allow_short": False,
+            "notes": "66.8% WR, PF 1.23 (OOS 65.2% WR, PF 1.22)",
+        },
+        "high_winrate_daily_rr1": {
+            "interval": "1d",
+            "anchor_method": "swing_pivot",
+            "entry_mode": "close_cross",
+            "sl_mode": "fib_outer",
+            "tp_mode": "rr_1",
+            "use_trend_filter": True,
+            "use_rsi_filter": True,
+            "allow_short": False,
+            "notes": "65.5% WR, PF 1.67, 80% markets prof (OOS PF 1.03)",
+        },
+        "high_winrate_swing_4h": {
+            "interval": "4h",
+            "anchor_method": "swing_pivot",
+            "entry_mode": "close_cross",
+            "sl_mode": "fib_outer",
+            "tp_mode": "scale_be",
+            "use_trend_filter": True,
+            "allow_short": True,
+            "notes": "59.1% WR, PF 0.97 (OOS 58.1% WR, PF 1.16)",
+        },
+    }
+
+
+@app.get("/fib-levels")
+def get_fib_levels(
+    symbol: str = Query(..., examples=["^NSEI", "RELIANCE.NS", "BTC-USD", "SPY"]),
+    interval: str = Query("1d", examples=["5m", "15m", "1h", "4h", "1d", "1wk"]),
+    period: str = Query("2y"),
+    anchor: str = Query("swing_pivot", examples=["swing_pivot", "prev_period", "opening_range", "impulse_candle"]),
+    pivot_left: int = Query(5, ge=1, le=50),
+    pivot_right: int = Query(5, ge=1, le=50),
+    period_freq: str = Query("W", examples=["D", "W", "M"]),
+    sl_mode: str = Query("opposite_zone"),
+    tp_mode: str = Query("partial_trail"),
+    use_trend_filter: bool = Query(True),
+    use_adx_filter: bool = Query(True),
+) -> dict:
+    try:
+        raw = fetch_ohlcv(symbol=symbol, interval=interval, period=period)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(
+            method=anchor,
+            pivot_left=pivot_left,
+            pivot_right=pivot_right,
+            period_freq=period_freq,
+        ),
+        sl_mode=sl_mode,
+        tp_mode=tp_mode,
+        use_trend_filter=use_trend_filter,
+        use_adx_filter=use_adx_filter,
+    )
+    prep = prepare_dataframe(raw, cfg)
+    last = prep.iloc[-1]
+    sig = evaluate_signal_at_bar(prep, len(prep) - 1, cfg)
+
+    levels = {
+        k: (round(float(last[k]), 4) if pd.notna(last[k]) else None)
+        for k in DEFAULT_LEVELS
+    }
+    return {
+        "symbol": symbol,
+        "interval": interval,
+        "as_of": str(prep.index[-1]),
+        "last_close": round(float(last["Close"]), 4),
+        "anchor_method": anchor,
+        "anchor_high_0": round(float(last["anchor_high"]), 4) if pd.notna(last["anchor_high"]) else None,
+        "anchor_low_1": round(float(last["anchor_low"]), 4) if pd.notna(last["anchor_low"]) else None,
+        "levels": levels,
+        "regime": str(last["regime"]),
+        "adx": round(float(last["adx"]), 2) if pd.notna(last["adx"]) else None,
+        "signal": {
+            "direction": sig.direction or "HOLD",
+            "reason": sig.reason,
+            "ref_entry": round(sig.ref_entry, 4) if sig.ref_entry else None,
+            "stop_loss": round(sig.sl, 4) if sig.sl else None,
+            "tp1": round(sig.tp1, 4) if sig.tp1 else None,
+            "tp2": round(sig.tp2, 4) if sig.tp2 else None,
+            "target": round(sig.tp, 4) if sig.tp else None,
+        },
+    }
+
+
+@app.post("/signal")
+def compute_signal(req: SignalRequest) -> dict:
+    raw = _candles_to_df(req.candles)
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(
+            method=req.anchor_method,
+            pivot_left=req.pivot_left,
+            pivot_right=req.pivot_right,
+        ),
+        entry_mode=req.entry_mode,
+        retest_wait_bars=req.retest_wait_bars,
+        allow_short=req.allow_short,
+        sl_mode=req.sl_mode,
+        tp_mode=req.tp_mode,
+        use_trend_filter=req.use_trend_filter,
+        use_adx_filter=req.use_adx_filter,
+        use_rsi_filter=req.use_rsi_filter,
+        adx_min=req.adx_min,
+        risk=RiskConfig(initial_capital=req.equity, risk_per_trade_pct=req.risk_per_trade_pct),
+    )
+    prep = prepare_dataframe(raw, cfg)
+    sig = evaluate_signal_at_bar(prep, len(prep) - 1, cfg)
+    qty = 0.0
+    if sig.direction and sig.ref_entry and sig.sl:
+        qty = calculate_position_size(req.equity, sig.ref_entry, sig.sl, cfg.risk)
+
+    return {
+        "symbol": req.symbol,
+        "as_of": str(prep.index[-1]),
+        "direction": sig.direction or "HOLD",
+        "reason": sig.reason,
+        "regime": sig.regime,
+        "ref_entry": sig.ref_entry,
+        "stop_loss": sig.sl,
+        "target": sig.tp,
+        "tp1": sig.tp1,
+        "tp2": sig.tp2,
+        "suggested_qty": round(qty, 4),
+    }
+
+
+@app.post("/backtest")
+def api_backtest(req: BacktestRequest) -> dict:
+    try:
+        raw = fetch_ohlcv(symbol=req.symbol, interval=req.interval, period=req.period)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    annual_map = {"5m": 18900, "15m": 6300, "1h": 1638, "4h": 504, "1d": 252, "1wk": 52}
+    cfg = StrategyConfig(
+        anchor=AnchorConfig(
+            method=req.anchor_method,
+            pivot_left=req.pivot_left,
+            pivot_right=req.pivot_right,
+            period_freq=req.period_freq,
+        ),
+        entry_mode=req.entry_mode,
+        retest_wait_bars=req.retest_wait_bars,
+        allow_short=req.allow_short,
+        sl_mode=req.sl_mode,
+        tp_mode=req.tp_mode,
+        use_trend_filter=req.use_trend_filter,
+        use_adx_filter=req.use_adx_filter,
+        use_rsi_filter=req.use_rsi_filter,
+        adx_min=req.adx_min,
+        use_volume_filter=req.use_volume_filter,
+        min_body_ratio=req.min_body_ratio,
+        min_box_atr_mult=req.min_box_atr_mult,
+        max_trades_per_box=req.max_trades_per_box,
+        commission_bps=req.commission_bps,
+        slippage_bps=req.slippage_bps,
+        risk=RiskConfig(
+            initial_capital=req.initial_capital,
+            risk_per_trade_pct=req.risk_per_trade_pct,
+        ),
+    )
+    trades, eq, _ = run_backtest(raw, cfg)
+    stats = compute_metrics(
+        trades, eq, raw, req.initial_capital, annual_map.get(req.interval, 252)
+    )
+    reg_df = regime_breakdown(trades)
+    return {
+        "symbol": req.symbol,
+        "interval": req.interval,
+        "bars": len(raw),
+        "metrics": stats,
+        "regimes": reg_df.to_dict(orient="records") if not reg_df.empty else [],
+    }
+
+
+@app.post("/webhook/tradingview")
+def tradingview_webhook(alert: WebhookAlert) -> dict:
+    """Receive TradingView alert JSON and execute safely via PaperBroker."""
+    action = alert.action.upper()
+    if action in ("LONG", "BUY"):
+        side = "BUY"
+    elif action in ("SHORT", "SELL"):
+        side = "SELL"
+    else:
+        raise HTTPException(status_code=400, detail=f"Unsupported action: {alert.action}")
+
+    risk_cfg = RiskConfig(initial_capital=broker.get_account_equity(), risk_per_trade_pct=1.0)
+    qty = calculate_position_size(
+        broker.get_account_equity(), alert.price, alert.stop_loss, risk_cfg
+    )
+    res = broker.place_order(
+        OrderRequest(
+            symbol=alert.symbol,
+            side=side,
+            quantity=qty,
+            price=alert.price,
+            stop_loss=alert.stop_loss,
+            take_profit=alert.take_profit,
+            tag=alert.tag,
+        )
+    )
+    return {"order": res.__dict__, "equity": broker.get_account_equity()}
+
+
+@app.get("/paper/state")
+def paper_state() -> dict:
+    return {
+        "equity": broker.get_account_equity(),
+        "open_positions": broker.get_positions(),
+    }

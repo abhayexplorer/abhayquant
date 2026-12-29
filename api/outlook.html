@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArthaQuant — Market Outlook</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #070b11;
+      --bg-grad: radial-gradient(900px 420px at 15% -10%, rgba(56,189,248,0.12), transparent 60%),
+                 radial-gradient(760px 380px at 90% -8%, rgba(99,102,241,0.12), transparent 60%);
+      --card: rgba(15, 22, 33, 0.9);
+      --soft: #141e2c;
+      --border: rgba(148, 163, 184, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --green-bg: rgba(16,185,129,0.14);
+      --red: #f43f5e;
+      --red-bg: rgba(244,63,94,0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245,158,11,0.14);
+      --accent: #38bdf8;
+      --accent2: #6366f1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      background-image: var(--bg-grad);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .navbar {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 11, 17, 0.85);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1280px; margin: 0 auto; padding: 12px 22px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+    .logo-box {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: grid; place-items: center; font-weight: 900; font-size: 13px; color: #fff;
+    }
+    .brand strong { display: block; font-size: 16px; line-height: 1.15; }
+    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
+    .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nlink {
+      text-decoration: none; padding: 7px 13px; border-radius: 9px;
+      font-size: 13px; font-weight: 700; color: var(--muted); border: 1px solid transparent;
+    }
+    .nlink:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+    .nlink.active { color: #04121d; background: linear-gradient(135deg, var(--accent), #7dd3fc); }
+
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 22px 22px 50px; }
+    .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+    .hero h1 { margin: 0; font-size: 27px; letter-spacing: -0.025em; }
+    .hero h1 span { background: linear-gradient(90deg, var(--accent), #a5b4fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+
+    /* Index Chips */
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .chip {
+      padding: 8px 14px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border);
+      color: var(--text); font-size: 12.5px; font-weight: 700; cursor: pointer;
+      transition: all .15s ease;
+    }
+    .chip:hover { border-color: var(--accent); }
+    .chip.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; }
+    .chip small { opacity: .75; font-weight: 600; margin-left: 4px; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 17px; margin-bottom: 16px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 15.5px; font-weight: 700; }
+
+    /* 3-Horizon Outlook Cards */
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+    @media (max-width: 960px) { .grid3 { grid-template-columns: 1fr; } }
+    .h-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 17px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .h-card.BULLISH { border-top: 3px solid var(--green); }
+    .h-card.BEARISH { border-top: 3px solid var(--red); }
+    .h-card.SIDEWAYS { border-top: 3px solid var(--amber); }
+    .h-top { display: flex; justify-content: space-between; align-items: center; }
+    .h-top strong { font-size: 15px; }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .03em; white-space: nowrap; }
+    .pill.BULLISH, .pill.BUY { background: var(--green-bg); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+    .pill.BEARISH, .pill.SELL { background: var(--red-bg); color: var(--red); border: 1px solid rgba(244,63,94,0.3); }
+    .pill.SIDEWAYS, .pill.NEAR_BUY, .pill.NEAR_SELL { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+    .pill.WAIT { background: var(--soft); color: var(--muted); border: 1px solid var(--border); }
+    .kv { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(148,163,184,0.08); font-size: 12.8px; }
+    .kv span { color: var(--muted); }
+    .h-sum { font-size: 12.5px; color: var(--muted); margin-top: 4px; background: #0a1019; border-radius: 10px; padding: 9px 11px; border: 1px solid var(--border); }
+
+    /* Returns & Breadth */
+    .ret-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 9px; }
+    .stat { background: #0a1019; border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; }
+    .stat .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+    .stat .v { font-size: 18px; font-weight: 800; margin-top: 2px; }
+    .g { color: var(--green); }
+    .r { color: var(--red); }
+    .w { color: var(--amber); }
+    .a { color: var(--accent); }
+    .muted { color: var(--muted); font-size: 12px; }
+
+    .bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .bar-box { background: #0a1019; border: 1px solid var(--border); border-radius: 11px; padding: 11px 13px; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+    .track { width: 100%; height: 9px; border-radius: 999px; background: #1e293b; overflow: hidden; display: flex; }
+    .fill-g { background: var(--green); height: 100%; }
+    .fill-r { background: var(--red); height: 100%; }
+    .fill-a { background: linear-gradient(90deg, var(--accent), var(--accent2)); height: 100%; }
+
+    .lead-row { display: flex; justify-content: space-between; padding: 7px 9px; border-radius: 9px; background: #0a1019; margin-bottom: 6px; cursor: pointer; border: 1px solid transparent; font-size: 12.8px; }
+    .lead-row:hover { border-color: var(--accent); }
+
+    /* Filters & Table */
+    .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    input, select {
+      padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border);
+      background: #0a1019; color: var(--text); font-size: 13px;
+    }
+    .btn {
+      padding: 8px 13px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--soft); color: var(--text); font-weight: 700; font-size: 12.5px; cursor: pointer;
+    }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; }
+    .table-wrap { overflow-x: auto; max-height: 580px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th {
+      position: sticky; top: 0; background: #0c121b; color: var(--muted);
+      font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em;
+      padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left;
+    }
+    td { padding: 8px 10px; border-bottom: 1px solid rgba(148,163,184,0.08); white-space: nowrap; }
+    tr.click:hover { background: rgba(56,189,248,0.07); cursor: pointer; }
+
+    footer {
+      border-top: 1px solid var(--border); background: rgba(7,11,17,0.9);
+      padding: 16px 22px; font-size: 12.5px; color: var(--muted);
+    }
+    .footer-inner { max-width: 1280px; margin: 0 auto; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .footer-inner strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/">
+        <div><strong>ArthaQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div>
+      </a>
+      <div class="nav-links">
+        <a class="nlink" href="/valuation">Stock Hub</a>
+        <a class="nlink active" href="/outlook">Market Outlook</a>
+        <a class="nlink" href="/pro">Algo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Market Outlook &amp; <span>Deep Index Analysis</span></h1>
+        <p>Tomorrow, Weekly, and Monthly outlook — click any index to inspect every stock inside it.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn primary" onclick="refreshIndex()">Refresh Live Data for Index</button>
+      </div>
+    </div>
+
+    <!-- INDEX CHIPS -->
+    <div class="chips" id="indexChips"></div>
+
+    <!-- INDEX HEADER + RETURNS STRIP -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 id="idxTitle">Loading index outlook...</h3>
+          <span class="muted" id="idxSub"></span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span id="overallPill" class="pill SIDEWAYS">—</span>
+          <span class="muted tnum" id="overallScore"></span>
+        </div>
+      </div>
+      <div class="ret-strip" id="retStrip"></div>
+    </div>
+
+    <!-- 3 HORIZONS: TOMORROW / WEEKLY / MONTHLY -->
+    <div class="grid3" id="horizonGrid"></div>
+
+    <!-- DEEP INSIDE INDEX X-RAY -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 id="xrayTitle">Inside Index Breadth X-Ray</h3>
+          <span class="muted" id="xraySub"></span>
+        </div>
+        <span id="healthPill" class="pill SIDEWAYS">—</span>
+      </div>
+      <div class="bars" id="breadthBars"></div>
+      <div class="ret-strip" id="xrayStats"></div>
+    </div>
+
+    <!-- TOP GAINERS / LOSERS / 3M LEADERS -->
+    <div class="grid3">
+      <div class="card" style="margin:0;">
+        <div class="card-head"><h3>Top 5 Gainers (Today)</h3><span class="g">▲</span></div>
+        <div id="topGainers"></div>
+      </div>
+      <div class="card" style="margin:0;">
+        <div class="card-head"><h3>Top 5 Losers (Today)</h3><span class="r">▼</span></div>
+        <div id="topLosers"></div>
+      </div>
+      <div class="card" style="margin:0;">
+        <div class="card-head"><h3>Top 5 Leaders (3-Month)</h3><span class="a">★</span></div>
+        <div id="topLeaders"></div>
+      </div>
+    </div>
+
+    <!-- ALL CONSTITUENT STOCKS TABLE -->
+    <div class="card" style="margin-top:16px;">
+      <div class="card-head">
+        <h3 id="tableTitle">All Stocks Inside Index</h3>
+        <span class="muted">Click any stock to open its full 5-gate BUY/SELL plan</span>
+      </div>
+      <div class="tools">
+        <input id="searchBox" placeholder="Search stock name or ticker..." oninput="renderTable()" style="min-width:220px;" />
+        <select id="filterSel" onchange="renderTable()">
+          <option value="all">All Stocks</option>
+          <option value="BUY">▲ BUY Ready</option>
+          <option value="SELL">▼ SELL Ready</option>
+          <option value="NEAR">Near Fib Trigger</option>
+          <option value="ADV">Advancers (Green Today)</option>
+          <option value="DEC">Decliners (Red Today)</option>
+          <option value="E200_UP">Above EMA 200</option>
+          <option value="E200_DN">Below EMA 200</option>
+        </select>
+        <select id="sortSel" onchange="renderTable()">
+          <option value="signal">Sort: Signals First</option>
+          <option value="chg_1d_desc">Sort: Day % High → Low</option>
+          <option value="chg_1d_asc">Sort: Day % Low → High</option>
+          <option value="chg_1m_desc">Sort: 1M % High → Low</option>
+          <option value="chg_3m_desc">Sort: 3M % High → Low</option>
+          <option value="rsi_desc">Sort: RSI High → Low</option>
+          <option value="rsi_asc">Sort: RSI Low → High</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Stock</th><th>Close</th><th>Day %</th><th>1W %</th><th>1M %</th><th>3M %</th><th>EMA 50</th><th>EMA 200</th><th>RSI</th><th>0.382 BUY</th><th>0.618 SELL</th><th>Signal</th>
+            </tr>
+          </thead>
+          <tbody id="stockBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div><strong>ArthaQuant</strong> · Engineered by <strong>Abhay Thakur</strong></div>
+      <div>Daily / Weekly / Monthly Outlook &amp; Full Index Constituent Breadth Analysis</div>
+    </div>
+  </footer>
+
+  <script>
+    const fmt = (n, d=2) => (n === null || n === undefined || Number.isNaN(Number(n))) ? "—" : Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fpct = n => (n === null || n === undefined) ? "—" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+    const pcls = n => (n === null || n === undefined) ? "muted" : (n >= 0 ? "g" : "r");
+
+    const GROUPS = [
+      ["nifty50", "NIFTY 50", 50],
+      ["banknifty", "BANK NIFTY", 12],
+      ["nifty_it", "NIFTY IT", 10],
+      ["nifty_auto", "NIFTY AUTO", 10],
+      ["nifty_pharma", "NIFTY PHARMA", 10],
+      ["nifty_fmcg", "NIFTY FMCG", 10],
+      ["nifty_metal", "NIFTY METAL", 10],
+      ["nifty_fin", "NIFTY FIN", 10],
+      ["global_us", "US Mega-Caps", 10],
+      ["crypto_fx_cmd", "Crypto & Gold", 8],
+    ];
+
+    let activeGroup = new URLSearchParams(window.location.search).get("group") || "nifty50";
+    let allStocks = [];
+
+    function renderChips() {
+      document.getElementById("indexChips").innerHTML = GROUPS.map(([id, lbl, cnt]) =>
+        `<button class="chip ${id === activeGroup ? 'active' : ''}" onclick="selectGroup('${id}')">${lbl}<small>(${cnt})</small></button>`
+      ).join("");
+    }
+
+    function selectGroup(gid) {
+      activeGroup = gid;
+      history.replaceState(null, "", `?group=${gid}`);
+      renderChips();
+      loadAll();
+    }
+
+    async function loadAll(force=false) {
+      document.getElementById("idxTitle").textContent = "Analyzing index outlook...";
+      document.getElementById("xrayTitle").textContent = `Loading all stocks inside ${activeGroup.toUpperCase()}...`;
+      document.getElementById("stockBody").innerHTML = `<tr><td colspan="13" class="muted">Analyzing constituents (first load for 50 stocks may take 20–40 seconds)...</td></tr>`;
+
+      const xrayRes = await fetch(`/api/index-xray?group=${encodeURIComponent(activeGroup)}&refresh=${force}`);
+      const x = await xrayRes.json();
+      allStocks = x.stocks || [];
+
+      const outRes = await fetch(`/api/market-outlook?symbol=${encodeURIComponent(x.index_symbol)}`);
+      if (outRes.ok) renderOutlook(await outRes.json(), x.index_name);
+      renderXray(x);
+      renderTable();
+    }
+
+    function renderOutlook(o, name) {
+      document.getElementById("idxTitle").textContent = `${name} (${o.symbol}) — ${fmt(o.close)}`;
+      document.getElementById("idxSub").textContent = `Updated: ${o.as_of} · 52W Range: ${fmt(o.low_52w)} – ${fmt(o.high_52w)} (${fpct(o.from_52w_high_pct)} from 52W High)`;
+      const op = document.getElementById("overallPill");
+      op.textContent = o.overall_bias;
+      op.className = `pill ${o.overall_bias.includes('BULL') ? 'BULLISH' : (o.overall_bias.includes('BEAR') ? 'BEARISH' : 'SIDEWAYS')}`;
+      document.getElementById("overallScore").textContent = `Score: ${o.overall_score}/100`;
+
+      const r = o.returns;
+      document.getElementById("retStrip").innerHTML = [["1 Day", r["1d"]], ["1 Week", r["1w"]], ["1 Month", r["1m"]], ["3 Months", r["3m"]], ["6 Months", r["6m"]], ["1 Year", r["1y"]]]
+        .map(([k, v]) => `<div class="stat"><div class="k">${k} Return</div><div class="v tnum ${pcls(v)}">${fpct(v)}</div></div>`).join("");
+
+      const hs = [o.horizons.tomorrow, o.horizons.weekly, o.horizons.monthly];
+      document.getElementById("horizonGrid").innerHTML = hs.map(h => {
+        if (!h.available) return `<div class="h-card"><div class="muted">${h.label} unavailable</div></div>`;
+        return `<div class="h-card ${h.bias}">
+          <div class="h-top"><strong>${h.label}</strong><span class="pill ${h.bias}">${h.bias}</span></div>
+          <div class="kv"><span>Expected Range (±ATR)</span><b class="tnum">${fmt(h.expected_low)} – ${fmt(h.expected_high)}</b></div>
+          <div class="kv"><span>Expected Move %</span><b class="a tnum">±${h.expected_move_pct}%</b></div>
+          <div class="kv"><span>Support S1 / Pivot / R1</span><b class="tnum">${fmt(h.support_1,0)} / ${fmt(h.pivot,0)} / ${fmt(h.resistance_1,0)}</b></div>
+          <div class="kv"><span>Fib 0.382 / 0.5 / 0.618</span><b class="tnum">${fmt(h.fib_382,0)} / ${fmt(h.fib_500,0)} / ${fmt(h.fib_618,0)}</b></div>
+          <div class="kv"><span>${h.ema_fast_label} / ${h.ema_slow_label}</span><b class="tnum">${fmt(h.ema_fast,0)} / ${fmt(h.ema_slow,0)}</b></div>
+          <div class="kv"><span>RSI (14)</span><b class="tnum">${h.rsi}</b></div>
+          <div class="h-sum">${h.summary}</div>
+        </div>`;
+      }).join("");
+    }
+
+    function renderXray(x) {
+      const b = x.breadth || {};
+      document.getElementById("xrayTitle").textContent = `${x.index_name} Inside Analysis — ${x.loaded} of ${x.total_in_index} Stocks Loaded`;
+      document.getElementById("xraySub").textContent = x.missing && x.missing.length
+        ? `As of ${x.as_of || '—'} · Unavailable/skipped on Yahoo: ${x.missing.join(', ')}`
+        : `As of ${x.as_of || '—'} · All ${x.total_in_index} constituent stocks analyzed`;
+      const hp = document.getElementById("healthPill");
+      hp.textContent = x.health || "—";
+      hp.className = `pill ${(x.health||'').includes('STRONG') ? 'BULLISH' : ((x.health||'').includes('WEAK') ? 'BEARISH' : 'SIDEWAYS')}`;
+
+      const totalAD = Math.max((b.advancers || 0) + (b.decliners || 0), 1);
+      const advPct = Math.round((b.advancers || 0) / totalAD * 100);
+      document.getElementById("breadthBars").innerHTML = `
+        <div class="bar-box"><div class="bar-lbl"><span>Advancers / Decliners</span><b><span class="g">${b.advancers||0} ▲</span> / <span class="r">${b.decliners||0} ▼</span></b></div><div class="track"><div class="fill-g" style="width:${advPct}%"></div><div class="fill-r" style="width:${100-advPct}%"></div></div></div>
+        <div class="bar-box"><div class="bar-lbl"><span>Above EMA 200 (Long-Term)</span><b>${b.above_ema200||0}/${x.loaded} (${b.pct_above_ema200||0}%)</b></div><div class="track"><div class="fill-a" style="width:${b.pct_above_ema200||0}%"></div></div></div>
+        <div class="bar-box"><div class="bar-lbl"><span>Above EMA 50 (Medium-Term)</span><b>${b.above_ema50||0}/${x.loaded} (${b.pct_above_ema50||0}%)</b></div><div class="track"><div class="fill-a" style="width:${b.pct_above_ema50||0}%"></div></div></div>
+        <div class="bar-box"><div class="bar-lbl"><span>Above EMA 20 (Short-Term)</span><b>${b.above_ema20||0}/${x.loaded} (${b.pct_above_ema20||0}%)</b></div><div class="track"><div class="fill-a" style="width:${b.pct_above_ema20||0}%"></div></div></div>`;
+
+      document.getElementById("xrayStats").innerHTML = `
+        <div class="stat"><div class="k">Total Stocks</div><div class="v tnum">${x.total_in_index}</div></div>
+        <div class="stat"><div class="k">BUY Ready</div><div class="v g tnum">${b.buy_ready||0}</div></div>
+        <div class="stat"><div class="k">SELL Ready</div><div class="v r tnum">${b.sell_ready||0}</div></div>
+        <div class="stat"><div class="k">Near Fib Trigger</div><div class="v w tnum">${b.near_trigger||0}</div></div>
+        <div class="stat"><div class="k">Avg RSI</div><div class="v tnum">${b.avg_rsi ?? '—'}</div></div>
+        <div class="stat"><div class="k">Avg 1M Return</div><div class="v tnum ${pcls(b.avg_1m_pct)}">${fpct(b.avg_1m_pct)}</div></div>
+        <div class="stat"><div class="k">Avg 3M Return</div><div class="v tnum ${pcls(b.avg_3m_pct)}">${fpct(b.avg_3m_pct)}</div></div>
+        <div class="stat"><div class="k">OB / OS Stocks</div><div class="v tnum">${b.overbought||0} / ${b.oversold||0}</div></div>`;
+
+      const rowHtml = (list, key) => list.map(r =>
+        `<div class="lead-row" onclick="openStock('${r.symbol}')"><span><b>${r.name}</b> <span class="muted">${r.symbol}</span></span><b class="tnum ${pcls(r[key])}">${fpct(r[key])}</b></div>`
+      ).join("") || `<div class="muted">No data</div>`;
+      document.getElementById("topGainers").innerHTML = rowHtml(x.top_gainers || [], "chg_1d");
+      document.getElementById("topLosers").innerHTML = rowHtml(x.top_losers || [], "chg_1d");
+      document.getElementById("topLeaders").innerHTML = rowHtml(x.momentum_leaders || [], "chg_3m");
+      document.getElementById("tableTitle").textContent = `${x.index_name} — All ${x.loaded} Constituent Stocks`;
+    }
+
+    function renderTable() {
+      const q = document.getElementById("searchBox").value.trim().toLowerCase();
+      const f = document.getElementById("filterSel").value;
+      const s = document.getElementById("sortSel").value;
+      let rows = allStocks.filter(r => {
+        if (q && !(r.name.toLowerCase().includes(q) || r.symbol.toLowerCase().includes(q))) return false;
+        if (f === "BUY" && r.signal !== "BUY") return false;
+        if (f === "SELL" && r.signal !== "SELL") return false;
+        if (f === "NEAR" && !r.signal.startsWith("NEAR")) return false;
+        if (f === "ADV" && r.chg_1d <= 0) return false;
+        if (f === "DEC" && r.chg_1d >= 0) return false;
+        if (f === "E200_UP" && !r.above_e200) return false;
+        if (f === "E200_DN" && r.above_e200) return false;
+        return true;
+      });
+      if (s === "chg_1d_desc") rows.sort((a, b) => b.chg_1d - a.chg_1d);
+      if (s === "chg_1d_asc") rows.sort((a, b) => a.chg_1d - b.chg_1d);
+      if (s === "chg_1m_desc") rows.sort((a, b) => (b.chg_1m ?? -999) - (a.chg_1m ?? -999));
+      if (s === "chg_3m_desc") rows.sort((a, b) => (b.chg_3m ?? -999) - (a.chg_3m ?? -999));
+      if (s === "rsi_desc") rows.sort((a, b) => b.rsi - a.rsi);
+      if (s === "rsi_asc") rows.sort((a, b) => a.rsi - b.rsi);
+
+      document.getElementById("stockBody").innerHTML = rows.length
+        ? rows.map((r, i) => `
+          <tr class="click" onclick="openStock('${r.symbol}')">
+            <td class="muted">${i+1}</td>
+            <td><b>${r.name}</b> <span class="muted">${r.symbol}</span></td>
+            <td class="tnum"><b>${fmt(r.close)}</b></td>
+            <td class="tnum ${pcls(r.chg_1d)}"><b>${fpct(r.chg_1d)}</b></td>
+            <td class="tnum ${pcls(r.chg_1w)}">${fpct(r.chg_1w)}</td>
+            <td class="tnum ${pcls(r.chg_1m)}">${fpct(r.chg_1m)}</td>
+            <td class="tnum ${pcls(r.chg_3m)}">${fpct(r.chg_3m)}</td>
+            <td class="${r.above_e50?'g':'r'}">${r.above_e50?'ABOVE':'BELOW'}</td>
+            <td class="${r.above_e200?'g':'r'}"><b>${r.above_e200?'ABOVE':'BELOW'}</b></td>
+            <td class="tnum">${r.rsi}</td>
+            <td class="tnum g">${fmt(r.fib_382)}</td>
+            <td class="tnum r">${fmt(r.fib_618)}</td>
+            <td><span class="pill ${r.signal}">${r.signal.replace('_', ' ')}</span></td>
+          </tr>`).join("")
+        : `<tr><td colspan="13" class="muted">No stocks match this filter.</td></tr>`;
+    }
+
+    function openStock(sym) {
+      window.location.href = `/?symbol=${encodeURIComponent(sym)}&group=${encodeURIComponent(activeGroup)}`;
+    }
+
+    function refreshIndex() { loadAll(true); }
+
+    renderChips();
+    loadAll(false);
+  </script>
+</body>
+</html>

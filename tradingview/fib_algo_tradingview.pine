@@ -1,0 +1,143 @@
+//@version=5
+strategy("Fib 0.382 / 0.618 Simple & Clear Algo", overlay=true,
+     initial_capital=100000, default_qty_type=strategy.percent_of_equity, default_qty_value=10,
+     commission_type=strategy.commission.percent, commission_value=0.05,
+     max_labels_count=200)
+
+// ---- Simple Settings ----
+anchorMode  = input.string("Previous Day H/L", "Anchor Mode", options=["Swing High/Low", "Previous Day H/L", "Previous Week H/L"])
+pivotLeft   = input.int(5, "Swing Pivot Left (if Swing mode)", minval=2)
+pivotRight  = input.int(5, "Swing Pivot Right (if Swing mode)", minval=2)
+allowShort  = input.bool(false, "Allow SELL (Short) Trades")
+useTrend    = input.bool(true, "EMA 200 Trend Filter (Above = Only BUY)")
+useRsi      = input.bool(true, "Skip Overbought/Oversold (RSI 14)")
+tpMode      = input.string("scale_be", "Target Mode", options=["scale_be", "rr_1", "rr_3", "next_level"])
+showExtras  = input.bool(false, "Show Extra Fib Lines (0, 0.5, Extensions)")
+
+// ---- Anchor High (0) and Low (1) — ZERO LOOKAHEAD ----
+ph = ta.pivothigh(high, pivotLeft, pivotRight)
+pl = ta.pivotlow(low, pivotLeft, pivotRight)
+var float swH = na
+var float swL = na
+if not na(ph)
+    swH := ph
+if not na(pl)
+    swL := pl
+
+pdH = request.security(syminfo.tickerid, "D", high[1], lookahead=barmerge.lookahead_on)
+pdL = request.security(syminfo.tickerid, "D", low[1],  lookahead=barmerge.lookahead_on)
+pwH = request.security(syminfo.tickerid, "W", high[1], lookahead=barmerge.lookahead_on)
+pwL = request.security(syminfo.tickerid, "W", low[1],  lookahead=barmerge.lookahead_on)
+
+anchorHigh = anchorMode == "Previous Day H/L" ? pdH : (anchorMode == "Previous Week H/L" ? pwH : swH)
+anchorLow  = anchorMode == "Previous Day H/L" ? pdL : (anchorMode == "Previous Week H/L" ? pwL : swL)
+
+validBox = not na(anchorHigh) and not na(anchorLow) and anchorHigh > anchorLow
+span     = validBox ? (anchorHigh - anchorLow) : na
+
+f_m618 = validBox ? anchorHigh + 0.618 * span : na
+f_m272 = validBox ? anchorHigh + 0.272 * span : na
+f_0    = validBox ? anchorHigh : na
+f_382  = validBox ? anchorHigh - 0.382 * span : na
+f_500  = validBox ? anchorHigh - 0.500 * span : na
+f_618  = validBox ? anchorHigh - 0.618 * span : na
+f_1    = validBox ? anchorLow : na
+f_1272 = validBox ? anchorLow - 0.272 * span : na
+f_1618 = validBox ? anchorLow - 0.618 * span : na
+
+// ---- Clean, Color-Coded Lines ----
+plot(f_382, "0.382 BUY Trigger",  color=color.lime,   linewidth=2, style=plot.style_linebr)
+plot(f_618, "0.618 SELL Trigger", color=color.red,    linewidth=2, style=plot.style_linebr)
+plot(f_1,   "1.0 Support / SL",   color=color.new(color.maroon, 20), linewidth=1, style=plot.style_linebr)
+
+plot(showExtras ? f_0    : na, "0 High",   color=color.new(color.green, 50),  style=plot.style_linebr)
+plot(showExtras ? f_500  : na, "0.5 Mid",  color=color.new(color.gray, 40),   style=plot.style_linebr)
+plot(showExtras ? f_m272 : na, "-0.272",   color=color.new(color.yellow, 55), style=plot.style_linebr)
+plot(showExtras ? f_m618 : na, "-0.618",   color=color.new(color.yellow, 40), style=plot.style_linebr)
+plot(showExtras ? f_1272 : na, "1.272",    color=color.new(color.yellow, 55), style=plot.style_linebr)
+plot(showExtras ? f_1618 : na, "1.618",    color=color.new(color.yellow, 40), style=plot.style_linebr)
+
+ema200 = ta.ema(close, 200)
+rsi14  = ta.rsi(close, 14)
+plot(ema200, "EMA 200 Trend", color=color.aqua, linewidth=2)
+
+// ---- Right-Side Text Labels on Latest Bar ----
+var label l382 = na
+var label l618 = na
+var label l1   = na
+if barstate.islast and validBox
+    label.delete(l382)
+    label.delete(l618)
+    label.delete(l1)
+    l382 := label.new(bar_index + 2, f_382, "BUY if candle closes above (0.382): " + str.tostring(f_382, "#.##"), color=color.green, textcolor=color.white, style=label.style_label_left, size=size.small)
+    l618 := label.new(bar_index + 2, f_618, "SELL zone (0.618): " + str.tostring(f_618, "#.##"), color=color.red, textcolor=color.white, style=label.style_label_left, size=size.small)
+    l1   := label.new(bar_index + 2, f_1,   "Stop Loss (1.0): " + str.tostring(f_1, "#.##"), color=color.maroon, textcolor=color.white, style=label.style_label_left, size=size.small)
+
+// ---- Entry Rules ----
+bullCross = validBox and close[1] <= f_382 and close > f_382 and close > open
+bearCross = validBox and close[1] >= f_618 and close < f_618 and close < open
+
+longCond  = bullCross and (not useTrend or close > ema200) and (not useRsi or rsi14 <= 68)
+shortCond = allowShort and bearCross and (not useTrend or close < ema200) and (not useRsi or rsi14 >= 32)
+
+// BIG Clear BUY / SELL Arrows
+plotshape(longCond and strategy.position_size == 0,  title="BUY Signal",  text="BUY",  style=shape.labelup,   location=location.belowbar, color=color.lime, textcolor=color.black, size=size.normal)
+plotshape(shortCond and strategy.position_size == 0, title="SELL Signal", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.red,  textcolor=color.white, size=size.normal)
+
+// ---- Execution ----
+var float entryP = na
+var float slP    = na
+var float tp1P   = na
+var float tp2P   = na
+
+if longCond and strategy.position_size == 0
+    risk = close - f_1
+    if risk > 0
+        entryP := close
+        slP    := f_1
+        tp1P   := tpMode == "scale_be" ? close + 0.75 * risk : (tpMode == "rr_1" ? close + risk : (tpMode == "rr_3" ? close + 3 * risk : f_0))
+        tp2P   := tpMode == "scale_be" ? close + 1.50 * risk : tp1P
+        strategy.entry("LONG", strategy.long)
+        if tpMode == "scale_be"
+            strategy.exit("L_TP1", "LONG", qty_percent=65, stop=slP, limit=tp1P)
+            strategy.exit("L_TP2", "LONG", stop=slP, limit=tp2P)
+        else
+            strategy.exit("L_EXIT", "LONG", stop=slP, limit=tp2P)
+        alert('{"symbol":"' + syminfo.ticker + '","action":"LONG","price":' + str.tostring(close) + ',"stop_loss":' + str.tostring(slP) + ',"take_profit":' + str.tostring(tp2P) + '}', alert.freq_once_per_bar_close)
+
+if shortCond and strategy.position_size == 0
+    risk = f_0 - close
+    if risk > 0
+        entryP := close
+        slP    := f_0
+        tp1P   := tpMode == "scale_be" ? close - 0.75 * risk : (tpMode == "rr_1" ? close - risk : (tpMode == "rr_3" ? close - 3 * risk : f_1))
+        tp2P   := tpMode == "scale_be" ? close - 1.50 * risk : tp1P
+        strategy.entry("SHORT", strategy.short)
+        if tpMode == "scale_be"
+            strategy.exit("S_TP1", "SHORT", qty_percent=65, stop=slP, limit=tp1P)
+            strategy.exit("S_TP2", "SHORT", stop=slP, limit=tp2P)
+        else
+            strategy.exit("S_EXIT", "SHORT", stop=slP, limit=tp2P)
+        alert('{"symbol":"' + syminfo.ticker + '","action":"SHORT","price":' + str.tostring(close) + ',"stop_loss":' + str.tostring(slP) + ',"take_profit":' + str.tostring(tp2P) + '}', alert.freq_once_per_bar_close)
+
+if tpMode == "scale_be" and strategy.position_size > 0 and high >= tp1P
+    strategy.exit("L_BE_TP2", "LONG", stop=entryP, limit=tp2P)
+if tpMode == "scale_be" and strategy.position_size < 0 and low <= tp1P
+    strategy.exit("S_BE_TP2", "SHORT", stop=entryP, limit=tp2P)
+
+// ---- Simple Corner Dashboard ----
+var table dash = table.new(position.top_right, 2, 5, bgcolor=color.new(color.black, 25), border_width=1)
+if barstate.islast
+    trendTxt = close > ema200 ? "UP (Only BUY)" : "DOWN (Wait / Short)"
+    trendCol = close > ema200 ? color.lime : color.orange
+    rsiTxt   = rsi14 <= 68 ? (str.tostring(rsi14, "#.#") + " (OK)") : (str.tostring(rsi14, "#.#") + " (Too High)")
+    table.cell(dash, 0, 0, "Trend (EMA 200)", text_color=color.white, size=size.small)
+    table.cell(dash, 1, 0, trendTxt,          text_color=trendCol,    size=size.small)
+    table.cell(dash, 0, 1, "RSI (14)",        text_color=color.white, size=size.small)
+    table.cell(dash, 1, 1, rsiTxt,            text_color=color.white, size=size.small)
+    table.cell(dash, 0, 2, "BUY Line (0.382)",text_color=color.lime,  size=size.small)
+    table.cell(dash, 1, 2, str.tostring(f_382, "#.##"), text_color=color.lime, size=size.small)
+    table.cell(dash, 0, 3, "SELL Line (0.618)",text_color=color.red,  size=size.small)
+    table.cell(dash, 1, 3, str.tostring(f_618, "#.##"), text_color=color.red,  size=size.small)
+    table.cell(dash, 0, 4, "Stop Loss (1.0)", text_color=color.orange,size=size.small)
+    table.cell(dash, 1, 4, str.tostring(f_1, "#.##"),   text_color=color.orange, size=size.small)
