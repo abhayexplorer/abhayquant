@@ -136,16 +136,81 @@ def summarize_latest_cpr(df_with_cpr: pd.DataFrame, interval: str = "1d") -> Dic
         width_type = "NORMAL"
 
     period_lbl = {"D": "Daily", "W-FRI": "Weekly", "ME": "Monthly"}[cpr_period_for_interval(interval)]
+    r1 = round(float(last["cpr_r1"]), 2) if pd.notna(last.get("cpr_r1")) else None
+    s1 = round(float(last["cpr_s1"]), 2) if pd.notna(last.get("cpr_s1")) else None
+    r2 = round(float(last["cpr_r2"]), 2) if pd.notna(last.get("cpr_r2")) else None
+    s2 = round(float(last["cpr_s2"]), 2) if pd.notna(last.get("cpr_s2")) else None
+    prev_close = float(df_with_cpr["Close"].iloc[-2]) if len(df_with_cpr) >= 2 else close
+    opn = float(last["Open"]) if pd.notna(last.get("Open")) else close
+    e200 = float(last["ema_slow"]) if ("ema_slow" in df_with_cpr.columns and pd.notna(last.get("ema_slow"))) else None
+
+    # Concrete CPR BUY & SELL triggers (strictly causal)
+    buy_entry = round(top, 2)
+    buy_sl = round(bot, 2)
+    buy_ru = max(0.01, buy_entry - buy_sl)
+    buy_tp1 = r1 if (r1 and r1 > buy_entry) else round(buy_entry + buy_ru, 2)
+    buy_tp2 = r2 if (r2 and r2 > buy_tp1) else round(buy_entry + 2.0 * buy_ru, 2)
+
+    sell_entry = round(bot, 2)
+    sell_sl = round(top, 2)
+    sell_ru = max(0.01, sell_sl - sell_entry)
+    sell_tp1 = s1 if (s1 and s1 < sell_entry) else round(sell_entry - sell_ru, 2)
+    sell_tp2 = s2 if (s2 and s2 < sell_tp1) else round(sell_entry - 2.0 * sell_ru, 2)
+
+    trend_up = (e200 is None) or (close > e200)
+    trend_dn = (e200 is None) or (close < e200)
+    buy_cross = prev_close <= top and close > top and close > opn
+    sell_cross = prev_close >= bot and close < bot and close < opn
+    bounce_buy = (
+        float(last["Low"]) <= top
+        and float(last["Low"]) >= bot * 0.995
+        and close > top
+        and close > opn
+        and trend_up
+    )
+    bounce_sell = (
+        float(last["High"]) >= bot
+        and float(last["High"]) <= top * 1.005
+        and close < bot
+        and close < opn
+        and trend_dn
+    )
+
+    if width_type == "WIDE" and position == "INSIDE CPR":
+        signal = "SKIP"
+        signal_reason = "Wide CPR + price inside chop zone — avoid breakouts."
+    elif buy_cross and (width_type == "NARROW" or trend_up):
+        signal = "BUY"
+        signal_reason = f"Bullish close crossed above TC ({buy_entry:,.2f})."
+    elif sell_cross and (width_type == "NARROW" or trend_dn):
+        signal = "SELL"
+        signal_reason = f"Bearish close crossed below BC ({sell_entry:,.2f})."
+    elif bounce_buy:
+        signal = "BUY"
+        signal_reason = f"Bullish bounce off CPR zone ({bot:,.2f}–{top:,.2f}) in uptrend."
+    elif bounce_sell:
+        signal = "SELL"
+        signal_reason = f"Bearish rejection off CPR zone ({bot:,.2f}–{top:,.2f}) in downtrend."
+    elif position == "INSIDE CPR":
+        signal = "WAIT"
+        signal_reason = f"Inside CPR chop — buy only > {buy_entry:,.2f} or sell < {sell_entry:,.2f}."
+    elif width_type == "NARROW":
+        signal = "WATCH"
+        signal_reason = "Narrow CPR primed for a trending move — wait for crossover."
+    else:
+        signal = "WAIT"
+        signal_reason = "No fresh CPR crossover/rejection candle on the latest bar."
+
     return {
         "available": True,
         "period_label": period_lbl,
         "pivot": round(p, 2),
         "tc": round(top, 2),
         "bc": round(bot, 2),
-        "r1": round(float(last["cpr_r1"]), 2) if pd.notna(last.get("cpr_r1")) else None,
-        "s1": round(float(last["cpr_s1"]), 2) if pd.notna(last.get("cpr_s1")) else None,
-        "r2": round(float(last["cpr_r2"]), 2) if pd.notna(last.get("cpr_r2")) else None,
-        "s2": round(float(last["cpr_s2"]), 2) if pd.notna(last.get("cpr_s2")) else None,
+        "r1": r1,
+        "s1": s1,
+        "r2": r2,
+        "s2": s2,
         "width_pct": round(wp, 2) if wp is not None else None,
         "width_ratio": round(wr, 2) if wr is not None else None,
         "width_type": width_type,
@@ -153,4 +218,22 @@ def summarize_latest_cpr(df_with_cpr: pd.DataFrame, interval: str = "1d") -> Dic
         "bias": bias,
         "note": note,
         "is_trending_setup": width_type == "NARROW",
+        "signal": signal,
+        "signal_reason": signal_reason,
+        "trade_plan": {
+            "buy": {
+                "entry": buy_entry,
+                "stop_loss": buy_sl,
+                "tp1": buy_tp1,
+                "tp2": buy_tp2,
+                "rr_tp1": round(abs(buy_tp1 - buy_entry) / buy_ru, 2),
+            },
+            "sell": {
+                "entry": sell_entry,
+                "stop_loss": sell_sl,
+                "tp1": sell_tp1,
+                "tp2": sell_tp2,
+                "rr_tp1": round(abs(sell_entry - sell_tp1) / sell_ru, 2),
+            },
+        },
     }

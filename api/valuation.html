@@ -1071,10 +1071,15 @@
           const tip = (pairNow === "1h_to_15m" || pairNow === "D_to_4h")
             ? "Backtest tip: Narrow CPR flipped Intraday/Swing OOS expectancy positive."
             : (pairNow === "W_to_D" ? "Backtest tip: Skipping entries INSIDE CPR improved Positional OOS expectancy." : "Backtest tip: On weekly/monthly horizons use CPR as support/resistance only.");
+          const cprSig = cpr.signal || "WAIT";
+          const cprSigCls = cprSig === "BUY" ? "BUY" : (cprSig === "SELL" || cprSig === "SKIP" ? "AVOID" : "HOLD");
+          const cprBuy = (cpr.trade_plan && cpr.trade_plan.buy) || {};
+          const cprSell = (cpr.trade_plan && cpr.trade_plan.sell) || {};
           cprCard.innerHTML = `
             <div class="card-head" style="margin-bottom:8px;">
-              <h3>${esc(cpr.period_label)} CPR Levels</h3>
-              <div style="display:flex;gap:5px;">
+              <h3>${esc(cpr.period_label)} CPR Trade Plan</h3>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <span class="pill ${cprSigCls}">CPR: ${esc(cprSig)}</span>
                 <span class="pill ${wCls}">${esc(cpr.width_type)} (${cpr.width_pct}%)</span>
                 <span class="pill ${pCls}">${esc(cpr.position)}</span>
               </div>
@@ -1083,11 +1088,23 @@
               <div class="p-cell"><div class="pl">Top (TC)</div><div class="pv tnum">${fmtPrice(cpr.tc, cur)}</div></div>
               <div class="p-cell"><div class="pl">Pivot (P)</div><div class="pv tnum a">${fmtPrice(cpr.pivot, cur)}</div></div>
               <div class="p-cell"><div class="pl">Bottom (BC)</div><div class="pv tnum">${fmtPrice(cpr.bc, cur)}</div></div>
-              <div class="p-cell"><div class="pl">R1</div><div class="pv tnum g">${fmtPrice(cpr.r1, cur)}</div></div>
-              <div class="p-cell"><div class="pl">S1</div><div class="pv tnum r">${fmtPrice(cpr.s1, cur)}</div></div>
+              <div class="p-cell"><div class="pl">R1 / R2</div><div class="pv tnum g">${fmtNum(cpr.r1, 1)} / ${fmtNum(cpr.r2, 1)}</div></div>
+              <div class="p-cell"><div class="pl">S1 / S2</div><div class="pv tnum r">${fmtNum(cpr.s1, 1)} / ${fmtNum(cpr.s2, 1)}</div></div>
               <div class="p-cell"><div class="pl">Width Ratio</div><div class="pv tnum">${cpr.width_ratio != null ? cpr.width_ratio.toFixed(2) + "×" : "—"}</div></div>
             </div>
-            <div class="muted" style="font-size:11.5px;margin-top:8px;">${esc(cpr.note)}<br/><b>${esc(tip)}</b></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;font-size:11.5px;">
+              <div class="p-cell" style="border-left:3px solid var(--green);">
+                <div class="pl g">▲ CPR BUY (&gt; TC)</div>
+                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(cprBuy.entry, 2)}</b> · SL: <span class="r">${fmtNum(cprBuy.stop_loss, 2)}</span></div>
+                <div class="tnum muted">TP1: ${fmtNum(cprBuy.tp1, 2)} · TP2: ${fmtNum(cprBuy.tp2, 2)} (${cprBuy.rr_tp1 ?? "—"}R)</div>
+              </div>
+              <div class="p-cell" style="border-left:3px solid var(--red);">
+                <div class="pl r">▼ CPR SELL (&lt; BC)</div>
+                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(cprSell.entry, 2)}</b> · SL: <span class="r">${fmtNum(cprSell.stop_loss, 2)}</span></div>
+                <div class="tnum muted">TP1: ${fmtNum(cprSell.tp1, 2)} · TP2: ${fmtNum(cprSell.tp2, 2)} (${cprSell.rr_tp1 ?? "—"}R)</div>
+              </div>
+            </div>
+            <div class="muted" style="font-size:11.5px;margin-top:8px;"><b>Status:</b> ${esc(cpr.signal_reason || cpr.note)}<br/><b>${esc(tip)}</b></div>
           `;
         } else {
           cprCard.innerHTML = `<div class="card-head"><h3>CPR Levels</h3></div><div class="empty">Not enough bars for CPR.</div>`;

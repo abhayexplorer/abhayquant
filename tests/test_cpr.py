@@ -35,3 +35,8 @@ def test_cpr_math_and_zero_lookahead():
     assert snap["position"] == "ABOVE CPR"
     assert snap["bias"] == "BULLISH"
     assert snap["period_label"] == "Weekly"
+    assert snap["signal"] in ("BUY", "SELL", "WAIT", "WATCH", "SKIP")
+    assert snap["trade_plan"]["buy"]["entry"] >= snap["trade_plan"]["buy"]["stop_loss"]
+    assert snap["trade_plan"]["sell"]["stop_loss"] >= snap["trade_plan"]["sell"]["entry"]
+    assert snap["trade_plan"]["buy"]["tp1"] > snap["trade_plan"]["buy"]["entry"]
+    assert snap["trade_plan"]["sell"]["tp1"] < snap["trade_plan"]["sell"]["entry"]
