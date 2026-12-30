@@ -143,7 +143,7 @@
           <div class="slot-lbl"><span><span class="slot-dot" style="background:${COLORS[i]};"></span>Asset ${i + 1}${i >= 2 ? ' (Optional)' : ''}</span>${s.id ? `<button class="btn sm" style="padding:1px 6px;font-size:10px;" onclick="clearSlot(${i})">×</button>` : ''}</div>
           <select class="kind-sel" onchange="SLOTS[${i}].kind=this.value;SLOTS[${i}].id='';SLOTS[${i}].label='';renderSlots();">
             <option value="etf" ${s.kind === 'etf' ? 'selected' : ''}>ETF (NSE)</option>
-            <option value="mf" ${s.kind === 'mf' ? 'selected' : ''}>Mutual Fund (AMFI)</option>
+            <option value="mf" ${s.kind === 'mf' ? 'selected' : ''}>Mutual Fund</option>
             <option value="stock" ${s.kind === 'stock' ? 'selected' : ''}>Stock (NSE/BSE)</option>
           </select>
           <input class="slot-in" id="sin-${i}" type="text" autocomplete="off"

@@ -105,7 +105,7 @@
   </header>
 
   <main class="wrap" id="altRoot">
-    <div class="empty">Loading multi-source live market intelligence…</div>
+    <div class="empty">Loading market intelligence…</div>
   </main>
 
   <script>
@@ -362,7 +362,7 @@
         <td><span class="pill ${String(s.risk).toLowerCase().includes('very') ? 'amber' : (String(s.risk).toLowerCase().includes('low') ? 'src' : 'blue')}">${esc(s.risk)}</span></td>
         <td class="tnum muted" style="white-space:nowrap;">${esc(s.launch_date)}</td>
         <td class="muted" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(s.fund_manager)}">${esc(s.fund_manager)}</td>
-        <td><a class="ext" href="${esc(s.url)}" target="_blank" rel="noopener">Groww ↗</a></td>
+        <td><a class="ext" href="${esc(s.url)}" target="_blank" rel="noopener">View ↗</a></td>
       </tr>`).join("")}
       </tbody></table></div>` : `<div class="empty">No SIF schemes match this filter.</div>`;
     }

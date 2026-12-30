@@ -19,7 +19,7 @@ import uuid
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -90,6 +90,20 @@ app = FastAPI(
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.middleware("http")
+async def _no_store_html(request, call_next):
+    resp = await call_next(request)
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if "text/html" in ctype:
+        resp.headers["Cache-Control"] = "no-store, must-revalidate"
+    return resp
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    return Response(status_code=204)
 broker = PaperBroker(initial_equity=100_000.0)
 DASHBOARD_PATH = Path(__file__).resolve().parent / "dashboard.html"
 SIMPLE_PATH = Path(__file__).resolve().parent / "simple.html"

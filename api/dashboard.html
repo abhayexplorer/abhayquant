@@ -229,7 +229,7 @@
 <body>
   <!-- LIVE TICKER STRIP -->
   <div class="ticker-bar">
-    <span class="live-pill"><span class="live-dot"></span><span id="feedLabel">LIVE · YAHOO</span></span>
+    <span class="live-pill"><span class="live-dot"></span><span id="feedLabel">LIVE FEED</span></span>
     <span id="tickerItems" style="display:inline-flex; gap:18px;"></span>
     <span style="margin-left:auto; color:var(--muted);" id="tickerClock"></span>
   </div>
@@ -688,7 +688,7 @@
         <div class="check-row">
           <label><input type="checkbox" id="alSound" checked /> Play Sound Chime</label>
           <label><input type="checkbox" id="alShort" checked /> Include SELL Signals</label>
-          <label><input type="checkbox" id="alLive" /> Fetch Fresh Yahoo Prices on Check</label>
+          <label><input type="checkbox" id="alLive" /> Fetch Fresh Live Prices on Check</label>
           <span id="alStatus" class="muted" style="margin-left:auto;"></span>
         </div>
       </div>
@@ -1175,7 +1175,7 @@
     async function refreshGroup() {
       const group = document.getElementById("scanGroup").value;
       const interval = document.getElementById("scanInterval").value;
-      toast(`Downloading fresh Yahoo data for ${group}...`);
+      toast(`Downloading fresh market data for ${group}...`);
       const res = await fetch("/api/refresh", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ group, interval }) });
       const d = await res.json();
       toast(`Updated ${d.updated.length} symbols${d.failed.length ? `, ${d.failed.length} skipped` : ""}.`);
