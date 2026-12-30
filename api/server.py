@@ -74,6 +74,7 @@ from src.alt_markets import (
     get_alt_markets_dashboard,
     simulate_aif_waterfall,
 )
+from src.advisor_engine import ask_abhayquant, build_portfolio_plan
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -100,6 +101,7 @@ ETF_PATH = Path(__file__).resolve().parent / "etf.html"
 COMPARE_PATH = Path(__file__).resolve().parent / "compare.html"
 BONDS_PATH = Path(__file__).resolve().parent / "bonds.html"
 ALT_PATH = Path(__file__).resolve().parent / "alt_markets.html"
+ADVISOR_PATH = Path(__file__).resolve().parent / "advisor.html"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
     ("^NSEI", "NIFTY 50"),
@@ -450,6 +452,50 @@ def api_alt_aif_waterfall(
         hurdle_pct=hurdle_pct,
         carry_pct=carry_pct,
     )
+
+
+class PortfolioPlanRequest(BaseModel):
+    capital: float = 1_000_000.0
+    monthly_sip: float = 0.0
+    years: int = 5
+    risk_profile: str = "moderate"
+    goal: str = "wealth"
+    tax_slab_pct: float = 30.0
+    include_alts: bool = True
+
+
+class AskBotRequest(BaseModel):
+    question: str
+
+
+@app.get("/advisor", response_class=HTMLResponse)
+def advisor_page() -> str:
+    """Ask AbhayQuant Bot & Personalized Multi-Asset Portfolio Architect."""
+    return ADVISOR_PATH.read_text(encoding="utf-8")
+
+
+@app.post("/api/advisor/portfolio")
+def api_advisor_portfolio(req: PortfolioPlanRequest) -> dict:
+    try:
+        return build_portfolio_plan(
+            capital=req.capital,
+            monthly_sip=req.monthly_sip,
+            years=req.years,
+            risk_profile=req.risk_profile,
+            goal=req.goal,
+            tax_slab_pct=req.tax_slab_pct,
+            include_alts=req.include_alts,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/advisor/ask")
+def api_advisor_ask(req: AskBotRequest) -> dict:
+    try:
+        return ask_abhayquant(req.question)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/simple-view", response_class=HTMLResponse)

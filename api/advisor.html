@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AbhayQuant — Ask AbhayQuant &amp; Portfolio Architect</title>
+  <script src="/static/lightweight-charts.js"></script>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419; --surface: #161c24; --soft: #1d2530;
+      --border: rgba(148,163,184,0.16); --text: #f1f5f9; --muted: #8b98a8;
+      --green: #00d09c; --green-dim: rgba(0,208,156,0.14);
+      --red: #eb5b3c; --red-dim: rgba(235,91,60,0.14);
+      --amber: #f59e0b; --accent: #387ed1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; -webkit-font-smoothing: antialiased; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .navbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); padding: 11px 20px; }
+    .nav-inner { max-width: 1360px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { text-decoration: none; color: var(--text); }
+    .brand strong { display: block; font-size: 16px; }
+    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
+    .nav-links { display: flex; gap: 6px; }
+    .nlink { text-decoration: none; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .nlink.active { color: #fff; background: #00b386; }
+
+    .wrap { max-width: 1360px; margin: 0 auto; padding: 16px 20px 52px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 17px; margin-bottom: 14px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 11px; }
+    .card-head h3 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
+    .pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+    .pill.src { background: var(--green-dim); color: var(--green); border: 1px solid rgba(0,179,134,0.35); }
+    .pill.blue { background: rgba(56,126,209,0.14); color: var(--accent); border: 1px solid rgba(56,126,209,0.32); }
+    .pill.warn { background: var(--red-dim); color: var(--red); border: 1px solid rgba(235,91,60,0.35); }
+    .ex-tag { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); }
+
+    .layout { display: grid; grid-template-columns: 0.92fr 1.38fr; gap: 14px; align-items: start; }
+    @media (max-width: 1060px) { .layout { grid-template-columns: 1fr; } }
+
+    /* Ask AbhayQuant Bot Panel */
+    .bot-card { position: sticky; top: 14px; display: flex; flex-direction: column; max-height: calc(100vh - 34px); }
+    .chat-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 10px; min-height: 300px; max-height: 540px; }
+    .msg { padding: 11px 13px; border-radius: 12px; font-size: 12.8px; border: 1px solid var(--border); }
+    .msg.user { align-self: flex-end; max-width: 88%; background: #00b386; color: #fff; border-color: #00b386; font-weight: 600; }
+    .msg.bot { align-self: stretch; background: var(--soft); }
+    .msg.bot .b-title { font-weight: 800; font-size: 13.5px; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .msg.bot ul { margin: 7px 0 0; padding-left: 17px; display: flex; flex-direction: column; gap: 3px; font-size: 12.2px; }
+    .bot-input-row { display: flex; gap: 7px; margin-top: 8px; }
+    .bot-input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 13px; font-weight: 600; outline: none; }
+    .bot-input:focus { border-color: var(--green); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chip { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--text); cursor: pointer; }
+    .chip:hover { border-color: var(--green); color: var(--green); }
+
+    /* Portfolio Architect Panel */
+    .btn { padding: 8px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap; text-decoration: none; }
+    .btn.primary { background: #00b386; color: #fff; border-color: #00b386; }
+    .btn.sm { padding: 5px 10px; font-size: 11.3px; }
+    .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+    @media (max-width: 680px) { .form-grid { grid-template-columns: repeat(2, 1fr); } }
+    label.flbl { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
+    input.in, select.sel { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 13px; font-weight: 700; outline: none; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 680px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 11px; padding: 11px 12px; }
+    .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 18px; font-weight: 800; margin-top: 2px; }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .viz-row { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 14px; align-items: center; margin-bottom: 14px; }
+    @media (max-width: 720px) { .viz-row { grid-template-columns: 1fr; } }
+    .donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .chart-box { width: 100%; height: 220px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .trap-banner { padding: 10px 12px; border-radius: 10px; background: var(--red-dim); border: 1px solid rgba(235,91,60,0.35); font-size: 12.2px; margin-bottom: 10px; }
+    .note-box { padding: 10px 12px; border-radius: 10px; background: var(--green-dim); border: 1px solid rgba(0,179,134,0.3); font-size: 12.2px; margin-bottom: 10px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.3px; }
+    th { background: var(--soft); color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; }
+    td { padding: 8px 9px; border-bottom: 1px solid var(--border); }
+    .disc { font-size: 11px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 10px; }
+    @media print { .navbar, .bot-card, .no-print { display: none !important; } .layout { grid-template-columns: 1fr !important; } }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/"><div><strong>AbhayQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div></a>
+      <div class="nav-links">
+        <a class="nlink" href="/">Markets</a>
+        <a class="nlink active" href="/advisor">Advisor &amp; Bot</a>
+        <a class="nlink" href="/compare">Compare</a>
+        <a class="nlink" href="/outlook">Market Outlook</a>
+        <a class="nlink" href="/pro">Algo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="layout">
+      <!-- LEFT: ASK ABHAYQUANT BOT -->
+      <section class="card bot-card">
+        <div class="card-head">
+          <div>
+            <h3>Ask AbhayQuant Bot</h3>
+            <div class="muted" style="font-size:11.5px;">Live data-grounded AI assistant · zero hallucinated prices</div>
+          </div>
+          <span class="pill src">● LIVE ENGINES</span>
+        </div>
+
+        <div class="chat-log" id="chatLog"></div>
+
+        <div class="chips" id="botChips">
+          <button class="chip" onclick="sendBot('Build a portfolio for ₹10 lakh, 5 years, moderate risk')">₹10L 5Y Portfolio</button>
+          <button class="chip" onclick="sendBot('Show live ETF and SGB money traps right now')">Live Money Traps</button>
+          <button class="chip" onclick="sendBot('Should I buy MON100 or NIFTYBEES?')">MON100 vs NIFTYBEES</button>
+          <button class="chip" onclick="sendBot('Analyze RELIANCE stock valuation')">Analyze RELIANCE</button>
+          <button class="chip" onclick="sendBot('Top performing Indian SIFs right now')">Top Live SIFs</button>
+          <button class="chip" onclick="sendBot('Gold ETF vs Sovereign Gold Bond which is better?')">Gold vs SGB</button>
+        </div>
+
+        <div class="bot-input-row">
+          <input id="botInput" class="bot-input" type="text" placeholder="Ask anything: e.g. Build ₹25L growth portfolio for 8 yrs..." onkeydown="if(event.key==='Enter') sendBot();" />
+          <button class="btn primary" onclick="sendBot()">Ask</button>
+        </div>
+      </section>
+
+      <!-- RIGHT: PERSONALIZED PORTFOLIO ARCHITECT -->
+      <section>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Personalized Portfolio Architect</h3>
+              <div class="muted" style="font-size:11.5px;">Auto-unlocks <b>SIF (≥₹10L)</b> &amp; <b>AIF (≥₹1 Cr)</b> · Auto-filters live iNAV/SGB overpay traps</div>
+            </div>
+            <button class="btn sm no-print" onclick="window.print()">🖨 Print / Save PDF</button>
+          </div>
+
+          <div class="chips no-print" style="margin:0 0 12px;">
+            <span class="muted" style="font-size:11px;font-weight:700;align-self:center;">Quick Demo Profiles:</span>
+            <button class="chip" onclick="applyDemo(100000,5000,7,'growth','wealth',10)">₹1L Starter</button>
+            <button class="chip" onclick="applyDemo(1000000,20000,5,'moderate','wealth',30)">₹10L Core (SIF Ready)</button>
+            <button class="chip" onclick="applyDemo(2500000,50000,10,'growth','wealth',30)">₹25L Wealth + SIF</button>
+            <button class="chip" onclick="applyDemo(15000000,100000,10,'growth','wealth',30)">₹1.5 Cr HNI + AIF</button>
+          </div>
+
+          <div class="form-grid no-print">
+            <div><label class="flbl">Lumpsum Capital (₹)</label><input id="pCap" class="in" type="number" value="1000000" step="50000" min="10000" /></div>
+            <div><label class="flbl">Monthly SIP (₹)</label><input id="pSip" class="in" type="number" value="20000" step="2000" min="0" /></div>
+            <div><label class="flbl">Horizon (Years)</label><input id="pYrs" class="in" type="number" value="5" min="1" max="35" /></div>
+            <div><label class="flbl">Risk Profile</label>
+              <select id="pRisk" class="sel">
+                <option value="conservative">Conservative (Low Risk)</option>
+                <option value="moderate" selected>Moderate (Balanced)</option>
+                <option value="growth">Growth (High Equity)</option>
+                <option value="aggressive">Aggressive (Max Wealth)</option>
+              </select>
+            </div>
+            <div><label class="flbl">Primary Goal</label>
+              <select id="pGoal" class="sel">
+                <option value="wealth" selected>Wealth Creation</option>
+                <option value="tax_saving">Tax Saving (ELSS 80C)</option>
+                <option value="income">Regular Income &amp; Safety</option>
+                <option value="emergency">Emergency Buffer</option>
+              </select>
+            </div>
+            <div><label class="flbl">Tax Slab</label>
+              <select id="pSlab" class="sel">
+                <option value="0">0%</option>
+                <option value="10">10%</option>
+                <option value="20">20%</option>
+                <option value="30" selected>30%</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label style="font-size:12.2px;font-weight:600;cursor:pointer;"><input id="pAlts" type="checkbox" checked /> Include SEBI <b>SIF (≥₹10L)</b> &amp; <b>AIF (≥₹1 Cr)</b> sleeves when eligible</label>
+            <button class="btn primary" onclick="generatePlan()">Design My Portfolio</button>
+          </div>
+        </div>
+
+        <div id="planOutput">
+          <div class="card" style="text-align:center;color:var(--muted);">Building your live trap-filtered portfolio blueprint…</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    window.LW_CHART = null;
+    const fmtInr = (v) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : "₹" + Math.round(Number(v)).toLocaleString("en-IN");
+    const fmtNum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toFixed(d);
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    function jumpParent(tab, stockSym = null) {
+      if (window.parent && window.parent !== window) {
+        if (stockSym && window.parent.openMarketAsset) window.parent.openMarketAsset("stocks", `/stock/${encodeURIComponent(stockSym)}`);
+        else if (window.parent.openMarketAsset && ["stocks","mf","etf","bonds","aif","sif","products"].includes(tab)) window.parent.openMarketAsset(tab);
+        else if (window.parent.openTop && ["compare","outlook","algo"].includes(tab)) window.parent.openTop(tab);
+      } else {
+        const map = { stocks: stockSym ? `/stock/${stockSym}` : "/valuation", mf: "/mutual-funds", etf: "/etf", bonds: "/bonds", aif: "/alt?view=aif", sif: "/alt?view=sif" };
+        if (map[tab]) window.location.href = map[tab];
+      }
+    }
+
+    function appendBotMsg(res) {
+      const log = document.getElementById("chatLog");
+      const hl = (res.highlights || []).map(x => `<li>${esc(x)}</li>`).join("");
+      const btn = res.action_tab && res.action_tab !== "advisor"
+        ? `<div style="margin-top:8px;"><button class="btn sm primary" onclick="jumpParent('${esc(res.action_tab)}', ${res.action_stock ? `'${esc(res.action_stock)}'` : 'null'})">${esc(res.action_label || 'Open')} ↗</button></div>`
+        : "";
+      const el = document.createElement("div");
+      el.className = "msg bot";
+      el.innerHTML = `<div class="b-title"><span>${esc(res.title || "AbhayQuant")}</span><span class="ex-tag">${esc(res.intent || "live")}</span></div><div>${esc(res.answer || "")}</div>${hl ? `<ul>${hl}</ul>` : ""}${btn}`;
+      log.appendChild(el);
+      log.scrollTop = log.scrollHeight;
+      if (res.portfolio_plan) renderPlan(res.portfolio_plan);
+    }
+
+    async function sendBot(preset = null) {
+      const inp = document.getElementById("botInput");
+      const q = (preset !== null ? preset : inp.value).trim();
+      if (!q) return;
+      if (preset === null) inp.value = "";
+      const log = document.getElementById("chatLog");
+      const u = document.createElement("div");
+      u.className = "msg user";
+      u.textContent = q;
+      log.appendChild(u);
+      const loading = document.createElement("div");
+      loading.className = "msg bot muted";
+      loading.textContent = "Querying live NSE, Groww, AMFI & Screener engines…";
+      log.appendChild(loading);
+      log.scrollTop = log.scrollHeight;
+      try {
+        const res = await (await fetch("/api/advisor/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q }),
+        })).json();
+        loading.remove();
+        appendBotMsg(res);
+      } catch (e) {
+        loading.textContent = "Could not fetch live data right now. Please try again.";
+      }
+    }
+
+    function applyDemo(cap, sip, yrs, risk, goal, slab) {
+      document.getElementById("pCap").value = cap;
+      document.getElementById("pSip").value = sip;
+      document.getElementById("pYrs").value = yrs;
+      document.getElementById("pRisk").value = risk;
+      document.getElementById("pGoal").value = goal;
+      document.getElementById("pSlab").value = slab;
+      generatePlan();
+    }
+
+    async function generatePlan() {
+      const body = {
+        capital: Number(document.getElementById("pCap").value || 1000000),
+        monthly_sip: Number(document.getElementById("pSip").value || 0),
+        years: Number(document.getElementById("pYrs").value || 5),
+        risk_profile: document.getElementById("pRisk").value,
+        goal: document.getElementById("pGoal").value,
+        tax_slab_pct: Number(document.getElementById("pSlab").value || 30),
+        include_alts: document.getElementById("pAlts").checked,
+      };
+      try {
+        const plan = await (await fetch("/api/advisor/portfolio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })).json();
+        renderPlan(plan);
+      } catch (e) {
+        document.getElementById("planOutput").innerHTML = `<div class="card r">Failed to generate portfolio plan.</div>`;
+      }
+    }
+
+    function buildDonutSvg(allocs) {
+      const r = 64, cx = 85, cy = 85, circ = 2 * Math.PI * r;
+      let off = 0;
+      const segs = allocs.map(a => {
+        const len = (a.weight_pct / 100) * circ;
+        const s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${a.color}" stroke-width="24" stroke-dasharray="${len} ${circ - len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cy})" />`;
+        off += len;
+        return s;
+      }).join("");
+      return `<svg width="170" height="170" viewBox="0 0 170 170" style="background:transparent!important;border:none!important;">${segs}<text x="85" y="81" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700" opacity="0.7">TOTAL</text><text x="85" y="99" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">100%</text></svg>`;
+    }
+
+    function renderPlan(p) {
+      const s = p.summary || {};
+      const allocs = p.allocations || [];
+      const traps = (p.skipped_traps || []).map(t => `<div class="trap-banner">🛡 <b>Live Trap Protected:</b> ${esc(t)}</div>`).join("");
+      const notes = (p.notes || []).map(n => `<div class="note-box">💡 ${esc(n)}</div>`).join("");
+      const badges = [
+        s.sif_unlocked ? `<span class="pill blue">✓ SIF Unlocked (≥₹10L)</span>` : `<span class="ex-tag">SIF unlocks at ₹10L</span>`,
+        s.aif_unlocked ? `<span class="pill src">✓ AIF Unlocked (≥₹1 Cr)</span>` : `<span class="ex-tag">AIF unlocks at ₹1 Cr</span>`,
+      ].join(" ");
+
+      document.getElementById("planOutput").innerHTML = `
+        <div class="card">
+          <div class="card-head">
+            <h3>Your Custom ${esc(p.inputs.risk_profile.toUpperCase())} Blueprint (${p.inputs.years}Y)</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">${badges}</div>
+          </div>
+
+          <div class="kpis">
+            <div class="kpi"><div class="lbl">Total Invested</div><div class="val tnum">${fmtInr(s.total_invested)}</div><div class="sub">Lump + SIP</div></div>
+            <div class="kpi"><div class="lbl">Base Projected (${p.inputs.years}Y)</div><div class="val tnum g">${fmtInr(s.projected_base)}</div><div class="sub">${fmtNum(s.blended_cagr_pct)}% est. CAGR</div></div>
+            <div class="kpi"><div class="lbl">Est. Crash Drawdown</div><div class="val tnum r">${s.est_worst_drawdown_pct}%</div><div class="sub">~${fmtInr(Math.abs(s.est_worst_drawdown_inr))} stress dip</div></div>
+            <div class="kpi"><div class="lbl">Blended Fee</div><div class="val tnum g">${fmtNum(s.blended_er_pct)}%</div><div class="sub">Saves ~${fmtInr(s.annual_savings_vs_regular_inr)}/yr vs Regular</div></div>
+          </div>
+
+          ${traps}
+          ${notes}
+
+          <div class="viz-row">
+            <div class="donut-wrap">
+              ${buildDonutSvg(allocs)}
+              <div class="muted tnum" style="font-size:11px;text-align:center;">Range: <b>${fmtInr(s.projected_conservative)}</b> (Cons.) → <b>${fmtInr(s.projected_optimistic)}</b> (Opt.)</div>
+            </div>
+            <div>
+              <div class="muted" style="font-size:11px;font-weight:700;margin-bottom:4px;">PROJECTED WEALTH GROWTH (₹)</div>
+              <div id="wealthChart" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Asset Sleeve</th><th>Weight</th><th>Lumpsum</th><th>Monthly SIP</th><th>Recommended Instrument</th><th>Live Price</th><th>Fee %</th></tr></thead>
+              <tbody>
+                ${allocs.map(a => `<tr>
+                  <td><span class="dot" style="background:${a.color};"></span><b>${esc(a.bucket)}</b><div class="muted" style="font-size:10.5px;">${esc(a.kind)} · ${esc(a.tax_note)}</div></td>
+                  <td class="tnum"><b>${a.weight_pct.toFixed(1)}%</b></td>
+                  <td class="tnum">${fmtInr(a.lumpsum_inr)}</td>
+                  <td class="tnum">${a.monthly_sip_inr > 0 ? fmtInr(a.monthly_sip_inr) : '—'}</td>
+                  <td style="max-width:230px;font-size:12px;">${esc(a.instrument)}</td>
+                  <td class="tnum">${a.live_price ? `₹${fmtNum(a.live_price)}` : '—'}</td>
+                  <td class="tnum">${fmtNum(a.er_pct)}%</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+
+          <div style="margin-top:12px;">
+            <div class="muted" style="font-size:11px;font-weight:800;margin-bottom:6px;">EXECUTION CHECKLIST</div>
+            <ul style="margin:0;padding-left:18px;font-size:12.3px;display:flex;flex-direction:column;gap:4px;">
+              ${(p.execution_steps || []).map(x => `<li>${esc(x)}</li>`).join("")}
+            </ul>
+          </div>
+          <div class="disc">${esc(p.disclaimer)}</div>
+        </div>
+      `;
+
+      // Render year-by-year projection chart with Lightweight Charts
+      const el = document.getElementById("wealthChart");
+      if (el && typeof LightweightCharts !== "undefined" && (p.yearly_curve || []).length >= 2) {
+        const isLight = (document.documentElement.getAttribute("data-at-theme") || "light") === "light";
+        const chart = LightweightCharts.createChart(el, {
+          width: el.clientWidth || 440, height: 220,
+          layout: { background: { color: isLight ? "#ffffff" : "#060b14" }, textColor: isLight ? "#475569" : "#94a3b8" },
+          grid: { vertLines: { color: isLight ? "#f1f5f9" : "rgba(148,163,184,0.07)" }, horzLines: { color: isLight ? "#f1f5f9" : "rgba(148,163,184,0.07)" } },
+          rightPriceScale: { borderColor: isLight ? "#e2e8f0" : "rgba(148,163,184,0.18)" },
+          timeScale: { borderColor: isLight ? "#e2e8f0" : "rgba(148,163,184,0.18)" },
+        });
+        window.LW_CHART = chart;
+        const yrNow = new Date().getFullYear();
+        const sBase = chart.addAreaSeries({ lineColor: "#00b386", topColor: "rgba(0,179,134,0.28)", bottomColor: "rgba(0,179,134,0.02)", lineWidth: 2 });
+        const sInv = chart.addLineSeries({ color: "#387ed1", lineWidth: 1.5, lineStyle: 2 });
+        sBase.setData(p.yearly_curve.map(pt => ({ time: `${yrNow + pt.year}-01-01`, value: pt.base })));
+        sInv.setData(p.yearly_curve.map(pt => ({ time: `${yrNow + pt.year}-01-01`, value: pt.invested })));
+        chart.timeScale().fitContent();
+      }
+    }
+
+    // Boot
+    appendBotMsg({
+      intent: "welcome",
+      title: "Welcome to Ask AbhayQuant",
+      answer: "I connect directly to AbhayQuant's live NSE, Groww, AMFI, SEBI & Yahoo Finance engines. Ask me to design a portfolio, spot overpay traps, compare ETFs, check stock valuations, or inspect live SIFs!",
+      highlights: [
+        "Try: \"Build a portfolio for ₹25 lakh, 8 years, growth risk\"",
+        "Try: \"Show live ETF & SGB money traps right now\"",
+        "Try: \"Should I buy MON100 or NIFTYBEES?\"",
+      ],
+    });
+    generatePlan();
+  </script>
+</body>
+</html>

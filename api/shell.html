@@ -192,6 +192,7 @@
 
     <nav class="main-tabs" role="tablist">
       <button class="mtab active" data-top="markets" onclick="openTop('markets')">Markets</button>
+      <button class="mtab" data-top="advisor" onclick="openTop('advisor')">Advisor &amp; Bot</button>
       <button class="mtab" data-top="compare" onclick="openTop('compare')">Compare</button>
       <button class="mtab" data-top="outlook" onclick="openTop('outlook')">Market Outlook</button>
       <button class="mtab" data-top="algo" onclick="openTop('algo')">Algo</button>
@@ -235,10 +236,17 @@
     <iframe id="frame-aif" class="tab-frame" title="AIF"></iframe>
     <iframe id="frame-sif" class="tab-frame" title="SIF"></iframe>
     <iframe id="frame-products" class="tab-frame" title="Market Products"></iframe>
+    <iframe id="frame-advisor" class="tab-frame" title="Advisor &amp; Bot"></iframe>
     <iframe id="frame-compare" class="tab-frame" title="Compare"></iframe>
     <iframe id="frame-outlook" class="tab-frame" title="Market Outlook"></iframe>
     <iframe id="frame-algo" class="tab-frame" title="Algo"></iframe>
   </main>
+
+  <!-- Floating Quick-Ask Pill (Investor Demo Wow!) -->
+  <button onclick="openTop('advisor')" id="fabAsk" title="Ask AbhayQuant Bot &amp; Portfolio Architect"
+          style="position:fixed;right:20px;bottom:18px;z-index:95;padding:10px 16px;border-radius:999px;border:none;background:linear-gradient(135deg,#00b386,#008f6b);color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;box-shadow:0 8px 24px rgba(0,179,134,0.38);display:inline-flex;align-items:center;gap:7px;">
+    ✦ Ask AbhayQuant
+  </button>
 
   <script>
     const FRAME_URLS = {
@@ -249,6 +257,7 @@
       aif: "/alt?view=aif&embed=1",
       sif: "/alt?view=sif&embed=1",
       products: "/alt?view=products&embed=1",
+      advisor: "/advisor?embed=1",
       compare: "/compare?embed=1",
       outlook: "/outlook?embed=1",
       algo: "/pro?embed=1",
@@ -297,6 +306,7 @@
       document.querySelectorAll(".mtab").forEach(b => b.classList.toggle("active", b.dataset.top === topId));
       document.getElementById("marketsSubbar").classList.remove("visible");
       document.getElementById("viewport").classList.remove("with-subbar");
+      const fab = document.getElementById("fabAsk"); if (fab) fab.style.display = topId === "advisor" ? "none" : "inline-flex";
       _activateFrame(topId);
       try { window.history.replaceState({}, "", `#${topId}`); } catch (e) {}
     }
@@ -308,6 +318,7 @@
       document.querySelectorAll(".sp").forEach(b => b.classList.toggle("active", b.dataset.asset === assetKey));
       document.getElementById("marketsSubbar").classList.add("visible");
       document.getElementById("viewport").classList.add("with-subbar");
+      const fab = document.getElementById("fabAsk"); if (fab) fab.style.display = "inline-flex";
       _activateFrame(assetKey, customSrc);
       try { window.history.replaceState({}, "", `#${assetKey}`); } catch (e) {}
     }
@@ -381,6 +392,7 @@
       "mutual-funds": "mf", "mf": "mf",
       "etf": "etf", "bonds": "bonds",
       "aif": "aif", "sif": "sif", "products": "products",
+      "advisor": "advisor", "bot": "advisor", "ask": "advisor",
       "compare": "compare", "outlook": "outlook", "market-outlook": "outlook", "algo": "algo",
     };
     const target = hashMap[h] || "stocks";
