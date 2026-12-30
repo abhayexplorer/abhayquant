@@ -1,12 +1,12 @@
 {
-  "name": "AbhayQuant — Markets & Algo",
+  "name": "AbhayQuant — Equity Research & Algo",
   "short_name": "AbhayQuant",
-  "description": "Indian & US equities, mutual funds, ETFs, bonds, IPO GMP, SIFs, AIFs, and Fibonacci + CPR algorithmic research.",
+  "description": "Indian & US equities, mutual funds, ETFs, bonds, IPO GMP & charts, SIFs, AIFs, and Fibonacci + CPR algorithmic research.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f4f6f9",
-  "theme_color": "#00b386",
+  "background_color": "#080d12",
+  "theme_color": "#0f161d",
   "icons": [
     {
       "src": "/static/icon.svg",

@@ -112,6 +112,37 @@
       <div class="kpis" id="ipoKpis"><div class="empty">Loading IPO dashboard…</div></div>
     </div>
 
+    <!-- GMP CHARTS -->
+    <div class="card">
+      <div class="card-head">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <h3>GMP Charts</h3>
+          <div style="display:flex;gap:4px;">
+            <button class="chip active" id="chartModeBar" onclick="setGmpChartMode('bar')">Live GMP %</button>
+            <button class="chip" id="chartModeAcc" onclick="setGmpChartMode('acc')">GMP vs Listing</button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label class="muted" style="font-size:12px;">Trend for:</label>
+          <select id="trendIpoSel" class="sel" onchange="loadTrendChart(this.value)"></select>
+        </div>
+      </div>
+      <div class="two-col" style="margin:0;">
+        <div class="p-cell" style="background:var(--surface);">
+          <div class="pl" id="barChartTitle" style="margin-bottom:8px;">Live GMP % Ranking (Click a bar for trend)</div>
+          <div id="gmpBarChart" style="min-height:240px;"><div class="empty">Loading GMP chart…</div></div>
+        </div>
+        <div class="p-cell" style="background:var(--surface);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+            <div class="pl" id="trendChartTitle">Daily GMP Trend</div>
+            <div class="tnum" id="trendReadout" style="font-size:11.5px;color:var(--muted);"></div>
+          </div>
+          <div id="gmpTrendChart" style="min-height:210px;"><div class="empty">Select an IPO to load daily GMP trend…</div></div>
+          <div id="gmpTrendTable" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- MAIN BOARD -->
     <div class="card">
       <div class="subtabs" id="ipoSubtabs">
@@ -145,6 +176,9 @@
     let BUCKET = "gmp_tracker";
     let SEG = "All";
     let CUR_ROWS = [];
+    let GMP_CHART_MODE = "bar";
+    let TREND_POINTS = [];
+    let TREND_NAME = "";
 
     const fmtNum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
     const fmtInr = (v, d = 0) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -184,6 +218,8 @@
           listed: `Recently Listed (${c.listed || 0})`,
         };
         document.querySelectorAll(".stab").forEach(btn => { if (lbls[btn.dataset.b]) btn.textContent = lbls[btn.dataset.b]; });
+        populateTrendSelect();
+        renderGmpCharts();
         renderTable();
       } catch (e) {
         document.getElementById("ipoTable").innerHTML = `<div class="empty r">Failed to load IPO data.</div>`;
@@ -312,6 +348,11 @@
             </div>
           </div>` : ''}
 
+          <div class="p-cell" style="margin-bottom:12px;" id="modalTrendBox">
+            <div class="pl" style="margin-bottom:6px;">Daily GMP Trend Chart</div>
+            <div id="modalTrendSvg"><div class="muted" style="font-size:12px;">Loading historical GMP trend…</div></div>
+          </div>
+
           ${d.about ? `<div class="p-cell" style="margin-bottom:12px;"><div class="pl" style="margin-bottom:4px;">About The Company</div><div style="font-size:12.6px;line-height:1.55;">${esc(d.about)}</div></div>` : ''}
 
           <div class="two-col">
@@ -332,8 +373,179 @@
         if (row.gmp_rs != null && (d.lot_size || row.lot_size)) {
           calcGmpProfit(Number(row.gmp_rs), Number(d.lot_size || row.lot_size), Number(d.max_price || d.issue_price || row.issue_price || 0));
         }
+        loadModalTrend(row);
       } catch (e) {
         body.innerHTML = `<div class="empty r">Could not load detailed memo: ${esc(e.message)}</div><div style="text-align:center;"><button class="btn sm" onclick="closeModal()">Close</button></div>`;
+      }
+    }
+
+    function setGmpChartMode(mode) {
+      GMP_CHART_MODE = mode;
+      document.getElementById("chartModeBar").classList.toggle("active", mode === "bar");
+      document.getElementById("chartModeAcc").classList.toggle("active", mode === "acc");
+      renderGmpCharts();
+    }
+
+    function populateTrendSelect() {
+      const sel = document.getElementById("trendIpoSel");
+      const rows = (IPO_DATA && IPO_DATA.gmp_tracker) || [];
+      if (!sel || !rows.length) return;
+      sel.innerHTML = rows.map((r, i) => `<option value="${i}">${esc(r.name)} (${fmtPct(r.gmp_pct, 1)})</option>`).join("");
+      const hotIdx = 0;
+      sel.value = String(hotIdx);
+      loadTrendChart(hotIdx);
+    }
+
+    function renderGmpCharts() {
+      const box = document.getElementById("gmpBarChart");
+      const title = document.getElementById("barChartTitle");
+      if (!IPO_DATA || !box) return;
+
+      if (GMP_CHART_MODE === "acc") {
+        title.textContent = "Last GMP % vs Actual Listing Gain % (Recently Listed)";
+        const rows = (IPO_DATA.listed || []).filter(r => r.gmp_pct != null && r.listing_gain_pct != null).slice(0, 10);
+        if (!rows.length) {
+          box.innerHTML = `<div class="empty">No listed GMP comparison rows available yet.</div>`;
+          return;
+        }
+        const maxAbs = Math.max(...rows.flatMap(r => [Math.abs(r.gmp_pct || 0), Math.abs(r.listing_gain_pct || 0)]), 10);
+        box.innerHTML = `
+          <div style="display:flex;gap:14px;font-size:11px;color:var(--muted);margin-bottom:8px;">
+            <span><span style="display:inline-block;width:9px;height:9px;background:var(--accent);border-radius:2px;margin-right:4px;"></span>Last GMP %</span>
+            <span><span style="display:inline-block;width:9px;height:9px;background:var(--green);border-radius:2px;margin-right:4px;"></span>Actual Listing %</span>
+          </div>
+          ${rows.map(r => {
+            const gw = Math.max(2, Math.round(Math.abs(r.gmp_pct) / maxAbs * 100));
+            const lw = Math.max(2, Math.round(Math.abs(r.listing_gain_pct) / maxAbs * 100));
+            return `<div style="margin-bottom:9px;">
+              <div style="display:flex;justify-content:space-between;font-size:11.8px;margin-bottom:3px;">
+                <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58%;">${esc(r.name)}</span>
+                <span class="tnum" style="color:var(--muted);">GMP ${fmtPct(r.gmp_pct, 1)} · Actual <b class="${r.listing_gain_pct >= 0 ? 'g' : 'r'}">${fmtPct(r.listing_gain_pct, 1)}</b></span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:3px;">
+                <div style="height:6px;background:var(--soft);border-radius:3px;overflow:hidden;"><div style="width:${gw}%;height:100%;background:var(--accent);"></div></div>
+                <div style="height:6px;background:var(--soft);border-radius:3px;overflow:hidden;"><div style="width:${lw}%;height:100%;background:${r.listing_gain_pct >= 0 ? 'var(--green)' : 'var(--red)'};"></div></div>
+              </div>
+            </div>`;
+          }).join("")}
+        `;
+        return;
+      }
+
+      title.textContent = "Live GMP % Ranking (Click a bar for daily trend)";
+      const rows = (IPO_DATA.gmp_tracker || []).slice(0, 12);
+      if (!rows.length) {
+        box.innerHTML = `<div class="empty">No live GMP data available right now.</div>`;
+        return;
+      }
+      const maxAbs = Math.max(...rows.map(r => Math.abs(r.gmp_pct || 0)), 10);
+      box.innerHTML = rows.map((r, i) => {
+        const pct = Number(r.gmp_pct || 0);
+        const w = Math.max(2, Math.round(Math.abs(pct) / maxAbs * 100));
+        const col = pct > 0 ? "var(--green)" : (pct < 0 ? "var(--red)" : "var(--muted)");
+        return `<div style="margin-bottom:8px;cursor:pointer;" onclick="selectTrendIdx(${i})" title="Click to view daily GMP trend for ${esc(r.name)}">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;gap:8px;">
+            <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.name)} <span class="muted" style="font-size:10.5px;font-weight:400;">(${esc(r.status)})</span></span>
+            <span class="tnum" style="font-weight:700;color:${col};white-space:nowrap;">${fmtInr(r.gmp_rs, 2)} (${fmtPct(pct, 1)})</span>
+          </div>
+          <div style="height:8px;background:var(--soft);border-radius:4px;overflow:hidden;">
+            <div style="width:${w}%;height:100%;background:${col};border-radius:4px;"></div>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    function selectTrendIdx(idx) {
+      const sel = document.getElementById("trendIpoSel");
+      if (sel) sel.value = String(idx);
+      loadTrendChart(idx);
+    }
+
+    function buildTrendSvg(points, name) {
+      if (!points || !points.length) {
+        return `<div class="empty">Historical daily GMP series is not published yet for ${esc(name)}.</div>`;
+      }
+      const W = 540, H = 195, P_L = 44, P_R = 16, P_T = 18, P_B = 26;
+      const vals = points.map(p => Number(p.gmp_rs || 0));
+      let lo = Math.min(...vals), hi = Math.max(...vals);
+      if (lo === hi) { lo = Math.max(0, lo - 5); hi = hi + 5; }
+      const pad = (hi - lo) * 0.14;
+      lo -= pad; hi += pad;
+      const xAt = i => points.length === 1 ? (W - P_L - P_R) / 2 + P_L : P_L + (i / (points.length - 1)) * (W - P_L - P_R);
+      const yAt = v => P_T + (hi - v) / (hi - lo) * (H - P_T - P_B);
+      const lastVal = vals[vals.length - 1];
+      const stroke = lastVal >= 0 ? "var(--green)" : "var(--red)";
+      const linePts = points.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.gmp_rs).toFixed(1)}`).join(" ");
+      const areaPts = `${xAt(0).toFixed(1)},${(H - P_B).toFixed(1)} ${linePts} ${xAt(points.length - 1).toFixed(1)},${(H - P_B).toFixed(1)}`;
+      const yTicks = [0, 0.5, 1].map(t => {
+        const v = lo + (hi - lo) * t;
+        const y = yAt(v);
+        return `<line x1="${P_L}" x2="${W - P_R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>
+                <text x="${P_L - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="var(--muted)">₹${v.toFixed(0)}</text>`;
+      }).join("");
+      const xLabels = points.map((p, i) => {
+        if (points.length > 6 && i !== 0 && i !== points.length - 1 && i !== Math.floor(points.length / 2)) return "";
+        return `<text x="${xAt(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${esc(p.date.replace(/\s+\d{4}$/, ""))}</text>`;
+      }).join("");
+      const dots = points.map((p, i) => {
+        const cx = xAt(i).toFixed(1), cy = yAt(p.gmp_rs).toFixed(1);
+        return `<circle cx="${cx}" cy="${cy}" r="4.2" fill="${stroke}" stroke="var(--surface)" stroke-width="1.5">
+          <title>${esc(p.date)}: ₹${p.gmp_rs} (${p.gmp_pct != null ? p.gmp_pct + '%' : '—'})</title>
+        </circle>
+        <text x="${cx}" y="${(yAt(p.gmp_rs) - 9).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--text)">₹${p.gmp_rs}</text>`;
+      }).join("");
+      return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="Daily GMP trend chart for ${esc(name)}">
+        ${yTicks}
+        <polygon points="${areaPts}" fill="${stroke}" opacity="0.14"/>
+        <polyline points="${linePts}" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+        ${dots}
+        ${xLabels}
+      </svg>`;
+    }
+
+    async function loadTrendChart(idx) {
+      const rows = (IPO_DATA && IPO_DATA.gmp_tracker) || [];
+      const row = rows[Number(idx)];
+      if (!row) return;
+      TREND_NAME = row.name;
+      document.getElementById("trendChartTitle").textContent = `Daily GMP Trend — ${row.name}`;
+      document.getElementById("gmpTrendChart").innerHTML = `<div class="empty">Loading daily GMP history…</div>`;
+      document.getElementById("gmpTrendTable").innerHTML = "";
+      try {
+        const qs = new URLSearchParams({ url: row.gmp_history_url || "", search_id: row.search_id || "", name: row.name || "" });
+        const d = await (await fetch(`/api/ipo/gmp-history?${qs}`)).json();
+        TREND_POINTS = d.points || [];
+        document.getElementById("gmpTrendChart").innerHTML = buildTrendSvg(TREND_POINTS, row.name);
+        if (TREND_POINTS.length) {
+          const first = TREND_POINTS[0], last = TREND_POINTS[TREND_POINTS.length - 1];
+          const delta = Number(last.gmp_rs) - Number(first.gmp_rs);
+          document.getElementById("trendReadout").innerHTML = `Latest: <b class="${last.gmp_rs >= 0 ? 'g' : 'r'}">${fmtInr(last.gmp_rs, 2)}</b> · Change: <b class="${delta >= 0 ? 'g' : 'r'}">${delta >= 0 ? '+' : '−'}₹${Math.abs(delta).toFixed(2)}</b>`;
+          document.getElementById("gmpTrendTable").innerHTML = `<div style="overflow-x:auto;"><table style="font-size:11.6px;"><thead><tr><th>Date</th><th>GMP</th><th>Daily Change</th><th>GMP %</th><th>Est. Listing</th></tr></thead><tbody>
+            ${TREND_POINTS.slice().reverse().slice(0, 6).map(p => `<tr>
+              <td class="tnum">${esc(p.date)}</td>
+              <td class="tnum ${p.gmp_rs >= 0 ? 'g' : 'r'}"><b>${fmtInr(p.gmp_rs, 2)}</b></td>
+              <td class="tnum ${p.change_rs > 0 ? 'g' : (p.change_rs < 0 ? 'r' : 'muted')}">${p.change_rs > 0 ? '+' : (p.change_rs < 0 ? '−' : '')}₹${Math.abs(p.change_rs).toFixed(2)}</td>
+              <td class="tnum">${p.gmp_pct != null ? fmtPct(p.gmp_pct, 2) : '—'}</td>
+              <td class="tnum">${p.est_listing != null ? fmtInr(p.est_listing, 2) : '—'}</td>
+            </tr>`).join("")}
+          </tbody></table></div>`;
+        } else {
+          document.getElementById("trendReadout").textContent = "";
+        }
+      } catch (e) {
+        document.getElementById("gmpTrendChart").innerHTML = `<div class="empty r">Failed to load daily GMP trend.</div>`;
+      }
+    }
+
+    async function loadModalTrend(row) {
+      const box = document.getElementById("modalTrendSvg");
+      if (!box) return;
+      try {
+        const qs = new URLSearchParams({ url: row.gmp_history_url || "", search_id: row.search_id || "", name: row.name || "" });
+        const d = await (await fetch(`/api/ipo/gmp-history?${qs}`)).json();
+        box.innerHTML = buildTrendSvg(d.points || [], row.name);
+      } catch (e) {
+        box.innerHTML = `<div class="muted" style="font-size:12px;">GMP trend unavailable right now.</div>`;
       }
     }
 

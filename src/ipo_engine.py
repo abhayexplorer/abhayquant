@@ -149,6 +149,13 @@ def _fetch_ipomaster_gmp() -> Dict[str, dict]:
             if len(tds) < 7:
                 continue
             raw_name = tds[0]
+            # Capture per-IPO daily GMP history link (ipomaster.net/ipo/.../gmp)
+            a_el = tr.find("a", href=True)
+            gmp_url = ""
+            if a_el:
+                hf = a_el.get("href", "").strip()
+                if hf:
+                    gmp_url = hf if hf.startswith("http") else f"https://ipomaster.net{hf}"
             # Strip trailing "IPO Mainboard..." / "IPO SME..." tags
             clean_name = re.sub(r"\s+IPO\b.*$", "", raw_name, flags=re.I).strip()
             k = norm_ipo_key(clean_name)
@@ -174,6 +181,7 @@ def _fetch_ipomaster_gmp() -> Dict[str, dict]:
                 "price": _parse_money(tds[6]),
                 "issue_size_cr": _parse_money(tds[7]) if len(tds) > 7 else None,
                 "dates": tds[8] if len(tds) > 8 else "",
+                "gmp_history_url": gmp_url,
             }
     except Exception:
         pass
@@ -434,6 +442,7 @@ def get_ipo_dashboard(force_refresh: bool = False) -> dict:
             "gain_per_lot": gain_per_lot,
             "gmp_accuracy_diff": gmp_accuracy_diff,
             "rating_score": ig.get("rating_score"),
+            "gmp_history_url": gm.get("gmp_history_url") or "",
             "sub_total": sub_total,
             "anchor": ig.get("anchor"),
             "open_date": str(item.get("openingDate") or ns.get("start_date") or ig.get("open_date") or "TBA"),
@@ -487,6 +496,7 @@ def get_ipo_dashboard(force_refresh: bool = False) -> dict:
             "gain_per_lot": gm.get("gain_per_lot"),
             "gmp_accuracy_diff": None,
             "rating_score": ig.get("rating_score"),
+            "gmp_history_url": gm.get("gmp_history_url") or "",
             "sub_total": gm.get("sub_total"),
             "anchor": ig.get("anchor"),
             "open_date": ns.get("start_date") or ig.get("open_date") or gm.get("dates") or "TBA",
@@ -626,3 +636,72 @@ def get_ipo_detail(search_id: str) -> dict:
     }
     _DETAIL_MEM[sid] = {"_ts": now, "data": detail}
     return detail
+
+
+_HIST_MEM: Dict[str, Dict[str, Any]] = {}
+
+
+def get_ipo_gmp_history(gmp_url: str = "", search_id: str = "", name: str = "") -> dict:
+    """Fetch real day-by-day historical GMP trend for a single IPO."""
+    url = (gmp_url or "").strip()
+    if not url:
+        if search_id:
+            url = f"https://ipomaster.net/ipo/{search_id.strip('/')}/gmp"
+        elif name:
+            slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            if not slug.endswith("-ipo"):
+                slug = f"{slug}-ipo"
+            url = f"https://ipomaster.net/ipo/{slug}/gmp"
+    if not url.startswith("https://ipomaster.net/ipo/"):
+        return {"url": "", "points": []}
+
+    now = time.time()
+    hit = _HIST_MEM.get(url)
+    if hit and (now - hit["_ts"]) < _DETAIL_TTL:
+        return hit["data"]
+
+    points: List[dict] = []
+    try:
+        r = _SESSION.get(url, headers=_HEADERS, timeout=9)
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "lxml")
+            for tbl in soup.find_all("table"):
+                hdr = " ".join(c.get_text(" ", strip=True).lower() for c in tbl.find_all("tr")[0].find_all(["th", "td"]))
+                if "date" not in hdr or "gmp" not in hdr:
+                    continue
+                for tr in tbl.find_all("tr")[1:]:
+                    tds = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+                    if len(tds) < 4:
+                        continue
+                    dt = re.sub(r"\s*\(latest\)\s*", "", tds[0], flags=re.I).strip()
+                    gmp_rs = _parse_money(tds[1])
+                    if "−" in tds[1] or tds[1].strip().startswith("-"):
+                        gmp_rs = -abs(gmp_rs) if gmp_rs is not None else None
+                    chg_txt = tds[2]
+                    chg_rs = _parse_money(chg_txt)
+                    if "−" in chg_txt or chg_txt.strip().startswith("-"):
+                        chg_rs = -abs(chg_rs) if chg_rs is not None else None
+                    gmp_pct = _parse_money(tds[3])
+                    if "−" in tds[3] or tds[3].strip().startswith("-"):
+                        gmp_pct = -abs(gmp_pct) if gmp_pct is not None else None
+                    est_list = _parse_money(tds[4]) if len(tds) > 4 else None
+                    if gmp_rs is not None:
+                        points.append(
+                            {
+                                "date": dt,
+                                "gmp_rs": gmp_rs,
+                                "change_rs": chg_rs if chg_rs is not None else 0.0,
+                                "gmp_pct": gmp_pct,
+                                "est_listing": est_list,
+                            }
+                        )
+                if points:
+                    break
+    except Exception:
+        pass
+
+    # Return chronologically oldest -> latest for smooth left-to-right chart rendering
+    points.reverse()
+    payload = {"url": url, "count": len(points), "points": points}
+    _HIST_MEM[url] = {"_ts": now, "data": payload}
+    return payload

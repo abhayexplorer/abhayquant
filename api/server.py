@@ -75,7 +75,7 @@ from src.alt_markets import (
     simulate_aif_waterfall,
 )
 from src.advisor_engine import ask_abhayquant, build_portfolio_plan
-from src.ipo_engine import get_ipo_dashboard, get_ipo_detail
+from src.ipo_engine import get_ipo_dashboard, get_ipo_detail, get_ipo_gmp_history
 from src.us_stocks import analyze_us_stock, get_us_board
 from src.recommendations import get_market_recommendations
 from src.outlook import compute_index_xray, compute_market_outlook
@@ -544,6 +544,15 @@ def api_ipo_detail(search_id: str = Query(...)) -> dict:
         return get_ipo_detail(search_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/gmp-history")
+def api_ipo_gmp_history(
+    url: str = Query(""),
+    search_id: str = Query(""),
+    name: str = Query(""),
+) -> dict:
+    return get_ipo_gmp_history(gmp_url=url, search_id=search_id, name=name)
 
 
 @app.get("/us-stocks", response_class=HTMLResponse)
