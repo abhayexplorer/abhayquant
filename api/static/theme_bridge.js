@@ -144,22 +144,33 @@
     }
 
     /* Action buttons & active pills strictly use --action (green/red/amber reserved for direction!) */
-    .btn.primary, .btn-primary, .btn.active-toggle,
-    .stab.active, .tab.active, .chip.active, .nlink.active,
-    .chip:hover {
+    html[data-at-theme] .btn.primary,
+    html[data-at-theme] .btn-primary,
+    html[data-at-theme] .btn.active-toggle,
+    html[data-at-theme] .stab.active,
+    html[data-at-theme] .tab.active,
+    html[data-at-theme] .chip.active,
+    html[data-at-theme] .nlink.active,
+    html[data-at-theme] .chip:hover {
       background: var(--action) !important;
       border-color: var(--action) !important;
       color: var(--action-ink) !important;
       box-shadow: none !important;
     }
-    .btn:not(.primary):not(.active-toggle):not(.green):not(.red):not(.btn-green):not(.btn-red),
-    .stab:not(.active), .tab:not(.active), .chip:not(.active) {
+    html[data-at-theme] .btn:not(.primary):not(.active-toggle):not(.green):not(.red):not(.btn-green):not(.btn-red),
+    html[data-at-theme] .stab:not(.active),
+    html[data-at-theme] .tab:not(.active),
+    html[data-at-theme] .chip:not(.active) {
       background: var(--surface) !important;
       border-color: var(--line2) !important;
       color: var(--text) !important;
       box-shadow: none !important;
     }
-    .btn, .stab, .tab { border-radius: 8px !important; }
+    html[data-at-theme] .btn, html[data-at-theme] .stab, html[data-at-theme] .tab { border-radius: 8px !important; }
+    .two-col { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+    @media (max-width: 820px) { .two-col { grid-template-columns: minmax(0, 1fr) !important; } }
+    .p-cell, .card, .wrap { min-width: 0; max-width: 100%; }
+    html, body { overflow-x: hidden; }
 
     /* Inputs */
     .search-input, .txt-in, .sel, input, select, textarea, .seg {
