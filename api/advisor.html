@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AbhayQuant — Ask AbhayQuant &amp; Portfolio Architect</title>
+  <title>AbhayQuant — AskBot &amp; Portfolio Architect</title>
   <script src="/static/lightweight-charts.js"></script>
   <script src="/static/theme_bridge.js"></script>
   <style>
@@ -101,14 +101,14 @@
 
   <main class="wrap">
     <div class="layout">
-      <!-- LEFT: ASK ABHAYQUANT BOT -->
+      <!-- LEFT: ASKBOT -->
       <section class="card bot-card">
         <div class="card-head">
           <div>
-            <h3>Ask AbhayQuant Bot</h3>
-            <div class="muted" style="font-size:11.5px;">Live data-grounded AI assistant · zero hallucinated prices</div>
+            <h3>AskBot</h3>
+            <div class="muted" style="font-size:11.5px;">Live data-grounded wealth assistant</div>
           </div>
-          <span class="pill src">● LIVE ENGINES</span>
+          <span class="pill src">READY</span>
         </div>
 
         <div class="chat-log" id="chatLog"></div>
@@ -136,7 +136,7 @@
               <h3>Personalized Portfolio Architect</h3>
               <div class="muted" style="font-size:11.5px;">Auto-unlocks <b>SIF (≥₹10L)</b> &amp; <b>AIF (≥₹1 Cr)</b> · Auto-filters live iNAV/SGB overpay traps</div>
             </div>
-            <button class="btn sm no-print" onclick="window.print()">🖨 Print / Save PDF</button>
+            <button class="btn sm no-print" onclick="window.print()">Print / Save PDF</button>
           </div>
 
           <div class="chips no-print" style="margin:0 0 12px;">
@@ -233,7 +233,7 @@
       log.appendChild(u);
       const loading = document.createElement("div");
       loading.className = "msg bot muted";
-      loading.textContent = "Querying live NSE, Groww, AMFI & Screener engines…";
+      loading.textContent = "Analyzing live market data…";
       log.appendChild(loading);
       log.scrollTop = log.scrollHeight;
       try {
@@ -296,11 +296,11 @@
     function renderPlan(p) {
       const s = p.summary || {};
       const allocs = p.allocations || [];
-      const traps = (p.skipped_traps || []).map(t => `<div class="trap-banner">🛡 <b>Live Trap Protected:</b> ${esc(t)}</div>`).join("");
-      const notes = (p.notes || []).map(n => `<div class="note-box">💡 ${esc(n)}</div>`).join("");
+      const traps = (p.skipped_traps || []).map(t => `<div class="trap-banner"><b>Trap Protection:</b> ${esc(t)}</div>`).join("");
+      const notes = (p.notes || []).map(n => `<div class="note-box">${esc(n)}</div>`).join("");
       const badges = [
-        s.sif_unlocked ? `<span class="pill blue">✓ SIF Unlocked (≥₹10L)</span>` : `<span class="ex-tag">SIF unlocks at ₹10L</span>`,
-        s.aif_unlocked ? `<span class="pill src">✓ AIF Unlocked (≥₹1 Cr)</span>` : `<span class="ex-tag">AIF unlocks at ₹1 Cr</span>`,
+        s.sif_unlocked ? `<span class="pill blue">SIF Unlocked (≥₹10L)</span>` : `<span class="ex-tag">SIF unlocks at ₹10L</span>`,
+        s.aif_unlocked ? `<span class="pill src">AIF Unlocked (≥₹1 Cr)</span>` : `<span class="ex-tag">AIF unlocks at ₹1 Cr</span>`,
       ].join(" ");
 
       document.getElementById("planOutput").innerHTML = `
@@ -382,8 +382,8 @@
     // Boot
     appendBotMsg({
       intent: "welcome",
-      title: "Welcome to Ask AbhayQuant",
-      answer: "I connect directly to AbhayQuant's live NSE, Groww, AMFI, SEBI & Yahoo Finance engines. Ask me to design a portfolio, spot overpay traps, compare ETFs, check stock valuations, or inspect live SIFs!",
+      title: "Welcome to AskBot",
+      answer: "Ask me to design a custom portfolio, spot live ETF/SGB overpay traps, compare funds, check stock valuations, or inspect top-performing SIFs.",
       highlights: [
         "Try: \"Build a portfolio for ₹25 lakh, 8 years, growth risk\"",
         "Try: \"Show live ETF & SGB money traps right now\"",

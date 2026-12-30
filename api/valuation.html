@@ -389,14 +389,13 @@
             <div id="searchDrop" class="dropdown"></div>
           </div>
           <select id="pairSel" onchange="loadHub(CURRENT_SYMBOL, false)">
-            <option value="1h_to_15m">Intraday (1h→15m)</option>
-            <option value="D_to_4h">Short Swing (D→4h)</option>
-            <option value="W_to_D" selected>Positional (W→D)</option>
-            <option value="3m_W">3 Months (M→W)</option>
-            <option value="6m_W">6 Months (M→W)</option>
-            <option value="12m_W">12 Months (Q→W)</option>
+            <option value="1h_to_15m">Intraday (1h to 15m)</option>
+            <option value="D_to_4h">Short Swing (D to 4h)</option>
+            <option value="W_to_D" selected>Positional (W to D)</option>
+            <option value="3m_W">3 Months (M to W)</option>
+            <option value="6m_W">6 Months (M to W)</option>
+            <option value="12m_W">12 Months (Q to W)</option>
           </select>
-          <span class="speed-pill tnum" id="speedPill">⚡ Ready</span>
           <button class="btn primary" onclick="submitSearch()">Open Stock</button>
         </div>
         <div class="chips">
@@ -411,7 +410,6 @@
           <button class="chip" onclick="loadHub('TATACAP.NS')">TATACAP</button>
           <button class="chip" onclick="loadHub('500325.BO')">BSE: 500325</button>
           <span style="margin-left:auto;font-size:11.5px;color:var(--muted);" id="masterStat"></span>
-          <button class="btn sm" id="syncBtn" onclick="syncMaster()">Sync NSE</button>
         </div>
       </div>
 
@@ -435,20 +433,22 @@
         <button class="stab" data-tab="intel" onclick="switchTab('intel')">News &amp; Actions</button>
       </div>
 
-      <!-- TAB 1: OVERVIEW (Live Chart + Trade Plan + Decision Verdict) -->
+      <!-- TAB 1: OVERVIEW (Know Company + Strengths/Risks -> ABOVE Chart!) -->
       <section id="pane-overview" class="tpane active">
+        <div id="companyStoryBox"></div>
+        <div class="two-col" id="prosConsRow"></div>
+
         <div class="main-grid">
           <div class="card" style="margin:0;">
             <div class="card-head">
               <div>
-                <h3 id="chartTitle">Live Interactive Candlestick &amp; Fib Chart</h3>
-                <span class="muted" style="font-size:11.5px;">TradingView Lightweight Charts engine · Zoom, pan &amp; crosshair with 0.382 / 0.618 lines</span>
+                <h3 id="chartTitle">Chart</h3>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 <button class="btn sm active-toggle" id="btnToggleCPR" onclick="toggleCPR()">CPR Lines</button>
-                <button class="btn sm active-toggle" id="btnModeTV" onclick="setChartMode('tv')">TradingView Live</button>
-                <button class="btn sm" id="btnModeFib" onclick="setChartMode('fib')">Fib Map SVG</button>
-                <a class="btn sm" id="tvExtLink" href="https://www.tradingview.com/" target="_blank" rel="noopener">Open TV ↗</a>
+                <button class="btn sm active-toggle" id="btnModeTV" onclick="setChartMode('tv')">Candles</button>
+                <button class="btn sm" id="btnModeFib" onclick="setChartMode('fib')">Fib Map</button>
+                <a class="btn sm" id="tvExtLink" href="https://www.tradingview.com/" target="_blank" rel="noopener">Full Chart</a>
               </div>
             </div>
             <div id="tvContainer" class="tv-frame"></div>
@@ -462,9 +462,6 @@
             <div class="card" style="margin:0;" id="cprCard"></div>
           </div>
         </div>
-
-        <div id="companyStoryBox"></div>
-        <div class="two-col" id="prosConsRow"></div>
       </section>
 
       <!-- TAB 2: VALUATION (8 MODELS + GIST + RATIOS) -->
@@ -485,8 +482,8 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h3 id="finTitle">Financial Statements (Auto-Fetched · ₹ Cr)</h3>
-              <span class="muted" style="font-size:12px;">Automatically extracted from Screener.in consolidated reports</span>
+              <h3 id="finTitle">Financial Statements (INR Cr)</h3>
+              <span class="muted" style="font-size:12px;">Consolidated reported financials</span>
             </div>
             <div class="fin-tabs" id="finTabs">
               <button class="btn sm active-toggle" data-ft="quarters" onclick="renderFinancialTable('quarters')">Quarterly</button>
@@ -576,7 +573,7 @@
           </div>
           <div class="card" style="margin:0;">
             <div class="card-head"><h3>Official Filings, Annual Reports &amp; Credit Ratings</h3></div>
-            <div id="docsWrap"><div class="empty">Loading Screener.in filings...</div></div>
+            <div id="docsWrap"><div class="empty">Loading filings...</div></div>
           </div>
         </div>
       </section>
@@ -815,7 +812,7 @@
       document.getElementById("btnModeFib").classList.toggle("active-toggle", mode === "fib");
       document.getElementById("tvContainer").style.display = mode === "tv" ? "block" : "none";
       document.getElementById("fibContainer").style.display = mode === "fib" ? "block" : "none";
-      document.getElementById("chartTitle").textContent = mode === "tv" ? "Live Interactive Candlestick & Fib Chart" : "Fibonacci Levels Map (SVG)";
+      document.getElementById("chartTitle").textContent = mode === "tv" ? "Chart" : "Fib Map";
       if (mode === "tv" && LAST_HUB && LAST_HUB.technical) {
         const d = LAST_HUB.fundamentals || {};
         const tvSym = toTradingViewSymbol(d.signal_symbol || LAST_HUB.symbol, d.nse_symbol);
@@ -834,7 +831,7 @@
           return `<span class="tk" onclick="loadHub('${esc(q.symbol)}')">
             <span class="tn">${esc(q.name || q.symbol)}</span>
             <span class="tp tnum">${fmtNum(q.price, 2)}</span>
-            <span class="tc tnum ${up ? 'up' : 'dn'}">${up ? '▲' : '▼'} ${Math.abs(chg).toFixed(2)}%</span>
+            <span class="tc tnum ${up ? 'up' : 'dn'}">${up ? '+' : '-'}${Math.abs(chg).toFixed(2)}%</span>
           </span>`;
         }).join("");
         document.getElementById("marqueeTrack").innerHTML = html + html;
@@ -845,18 +842,11 @@
       try {
         const s = await (await fetch("/api/stocks/stats")).json();
         document.getElementById("masterStat").textContent = s.synced ? `${Number(s.nse_count).toLocaleString("en-IN")} NSE · BSE ready` : `${s.total} stocks`;
+        // Silent background sync if master directory looks small/stale
+        if (!s.synced || Number(s.nse_count || 0) < 1000) {
+          fetch("/api/stocks/sync", { method: "POST" }).catch(() => {});
+        }
       } catch (e) {}
-    }
-    async function syncMaster() {
-      const btn = document.getElementById("syncBtn");
-      btn.disabled = true; btn.textContent = "Syncing...";
-      try {
-        const r = await fetch("/api/stocks/sync", { method: "POST" });
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.detail || "Sync failed");
-        toast(`Synced ${d.nse_count} NSE stocks!`); loadStats();
-      } catch (e) { toast("Sync error: " + e.message, true); }
-      finally { btn.disabled = false; btn.textContent = "Sync NSE"; }
     }
 
     function setExchange(btn) {
@@ -931,7 +921,7 @@
       const tbl = fins[key] || { columns: [], rows: [] };
       const wrap = document.getElementById("finTableWrap");
       if (!tbl.columns || !tbl.columns.length || !tbl.rows || !tbl.rows.length) {
-        wrap.innerHTML = `<div class="empty">No <b>${esc(key.replace("_", " "))}</b> table returned from Screener.in for this stock (try clicking <b>Refresh Live</b> or check on Screener.in).</div>`;
+        wrap.innerHTML = `<div class="empty">No <b>${esc(key.replace("_", " "))}</b> table available for this stock right now (try clicking <b>Refresh</b>).</div>`;
         return;
       }
       const boldSet = new Set(["sales", "revenue", "operating profit", "net profit", "eps in rs", "total assets", "total liabilities", "free cash flow", "cash from operating activity", "promoters"]);
@@ -947,9 +937,6 @@
       const pair = document.getElementById("pairSel").value || "W_to_D";
       CURRENT_SYMBOL = symbol;
       document.getElementById("searchInput").value = symbol;
-      const sp = document.getElementById("speedPill");
-      sp.textContent = "⏳ Loading...";
-      const t0 = performance.now();
       try {
         const r = await fetch(`/api/stock-hub?${new URLSearchParams({ symbol, pair, capital: "100000", risk_pct: "0.75", refresh: forceRefresh ? "true" : "false" })}`);
         const hub = await r.json();
@@ -957,11 +944,8 @@
         LAST_HUB = hub; CURRENT_SYMBOL = hub.symbol;
         document.getElementById("searchInput").value = hub.symbol;
         try { window.history.replaceState({}, "", `/stock/${encodeURIComponent(hub.symbol)}`); } catch (e) {}
-        const ms = Math.round(performance.now() - t0);
-        sp.textContent = ms < 1000 ? `⚡ ${ms} ms` : `⚡ ${(ms / 1000).toFixed(2)} s`;
         renderHub(hub);
       } catch (e) {
-        sp.textContent = "✕ Error";
         document.getElementById("cmdHero").innerHTML = `<div class="empty r">Could not load <b>${esc(symbol)}</b>: ${esc(e.message)}</div>`;
       }
     }
@@ -979,13 +963,12 @@
       const upside = v.upside_downside_pct;
       const upCol = upside == null ? "" : (upside >= 15 ? "g" : (upside <= -15 ? "r" : "a"));
       const pinLeft = upside != null ? Math.max(4, Math.min(96, 50 - Number(upside))) : 50;
-      const dayChg = f.day_change_pct != null ? `<span class="${f.day_change_pct >= 0 ? 'g' : 'r'}" style="font-weight:800;">${f.day_change_pct >= 0 ? '▲' : '▼'}${Math.abs(f.day_change_pct).toFixed(2)}%</span>` : "";
+      const dayChg = f.day_change_pct != null ? `<span class="${f.day_change_pct >= 0 ? 'g' : 'r'}" style="font-weight:800;">${f.day_change_pct >= 0 ? '+' : '-'}${Math.abs(f.day_change_pct).toFixed(2)}%</span>` : "";
       const tvSym = toTradingViewSymbol(d.signal_symbol || hub.symbol, d.nse_symbol);
       const techVerdict = mtf ? (mtf.verdict === "LONG" ? "BUY" : (mtf.verdict === "SHORT" ? "SELL" : "HOLD")) : "N/A";
       const techCls = mtf ? verdictCls(mtf.verdict) : "INSUFFICIENT";
-      const srcPills = (d.sources || []).map(x => `<span class="pill src">✓ ${esc(x)}</span>`).join(" ");
 
-      // HERO
+      // HERO (Clean — zero source pills, zero latency badges!)
       const hero = document.getElementById("cmdHero");
       hero.className = `cmd-hero fade-in ${cls}`;
       hero.innerHTML = `
@@ -996,19 +979,16 @@
               <span class="pill ${techCls}">FIB: ${esc(techVerdict)}</span>
               <span class="ex-tag ${esc(d.exchange || 'NSE')}">${esc(d.exchange || 'NSE')}</span>
               ${f.market_cap_label ? `<span class="ex-tag">${esc(f.market_cap_label)}</span>` : ""}
-              ${srcPills}
             </div>
             <h2>${esc(d.name || hub.symbol)}</h2>
             <div class="vh-meta">
-              <span class="tnum"><b>${esc(hub.symbol)}</b>${d.nse_symbol && d.nse_symbol !== d.code ? ` → NSE: <b>${esc(d.nse_symbol)}</b>` : ""}</span>
+              <span class="tnum"><b>${esc(hub.symbol)}</b>${d.nse_symbol && d.nse_symbol !== d.code ? ` · NSE: <b>${esc(d.nse_symbol)}</b>` : ""}</span>
               ${d.sector ? `<span>· ${esc(d.sector)}</span>` : ""}
               ${d.industry ? `<span>· ${esc(d.industry)}</span>` : ""}
             </div>
           </div>
           <div class="vh-actions">
-            ${links.screener ? `<a class="btn sm" href="${esc(links.screener)}" target="_blank" rel="noopener">Screener ↗</a>` : ""}
-            ${links.valueresearch ? `<a class="btn sm" href="${esc(links.valueresearch)}" target="_blank" rel="noopener">Value Research ↗</a>` : ""}
-            <button class="btn primary sm" onclick="loadHub('${esc(hub.symbol)}', true)">Refresh Live</button>
+            <button class="btn primary sm" onclick="loadHub('${esc(hub.symbol)}', true)">Refresh</button>
           </div>
         </div>
         <div class="kpis">
@@ -1094,12 +1074,12 @@
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;font-size:11.5px;">
               <div class="p-cell" style="border-left:3px solid var(--green);">
-                <div class="pl g">▲ CPR BUY (&gt; TC)</div>
+                <div class="pl g">CPR BUY (&gt; TC)</div>
                 <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(cprBuy.entry, 2)}</b> · SL: <span class="r">${fmtNum(cprBuy.stop_loss, 2)}</span></div>
                 <div class="tnum muted">TP1: ${fmtNum(cprBuy.tp1, 2)} · TP2: ${fmtNum(cprBuy.tp2, 2)} (${cprBuy.rr_tp1 ?? "—"}R)</div>
               </div>
               <div class="p-cell" style="border-left:3px solid var(--red);">
-                <div class="pl r">▼ CPR SELL (&lt; BC)</div>
+                <div class="pl r">CPR SELL (&lt; BC)</div>
                 <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(cprSell.entry, 2)}</b> · SL: <span class="r">${fmtNum(cprSell.stop_loss, 2)}</span></div>
                 <div class="tnum muted">TP1: ${fmtNum(cprSell.tp1, 2)} · TP2: ${fmtNum(cprSell.tp2, 2)} (${cprSell.rr_tp1 ?? "—"}R)</div>
               </div>
@@ -1170,8 +1150,8 @@
 
       // PROS & CONS
       document.getElementById("prosConsRow").innerHTML = `
-        <div class="card" style="margin:0;"><div class="card-head"><h3>Strengths</h3><span class="g">▲</span></div><ul class="checklist pro">${(s.strengths || ["No standout strengths flagged."]).map(x => `<li><span class="g">✓</span> ${esc(x)}</li>`).join("")}</ul></div>
-        <div class="card" style="margin:0;"><div class="card-head"><h3>Risks &amp; Watchouts</h3><span class="r">▼</span></div><ul class="checklist con">${(s.risks || ["No major fundamental red flags."]).map(x => `<li><span class="r">⚠</span> ${esc(x)}</li>`).join("")}</ul></div>
+        <div class="card" style="margin:0;"><div class="card-head"><h3>Strengths</h3></div><ul class="checklist pro">${(s.strengths || ["No standout strengths flagged."]).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        <div class="card" style="margin:0;"><div class="card-head"><h3>Risks &amp; Watchouts</h3></div><ul class="checklist con">${(s.risks || ["No major fundamental red flags."]).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
       `;
 
       // TAB 2: CONSENSUS + 8 VALUATION MODELS WITH GIST + RATIOS

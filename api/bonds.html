@@ -82,7 +82,7 @@
     <div class="card">
       <div class="card-head">
         <h3>Fixed Income, Sovereign Gold Bonds &amp; Global Yields</h3>
-        <button class="btn" onclick="loadBonds(true)">↻ Refresh Live</button>
+        <button class="btn" onclick="loadBonds(true)">Refresh</button>
       </div>
       <div class="kpis" id="benchKpis"><div class="empty">Loading live Gold, USD/INR, SGB &amp; Yield benchmarks…</div></div>
     </div>
@@ -177,7 +177,7 @@
         const sgbs = d.sgbs || [];
         document.getElementById("sgbCard").innerHTML = `
           <div class="card-head"><h3>All ${sgbs.length} Live NSE Sovereign Gold Bonds</h3><span class="ex-tag">${esc(d.sgb_timestamp || 'Live')} · Sorted by Liquidity</span></div>
-          <div class="muted" style="font-size:12px;margin-bottom:10px;">💡 RBI pays <b>2.5%/yr on the original Issue Price</b> (not market price), and capital gain is <b>0% tax if held to maturity</b>. Compare <b>Prem vs Gold %</b> before buying!</div>
+          <div class="muted" style="font-size:12px;margin-bottom:10px;">Note: RBI pays <b>2.5%/yr on the original Issue Price</b> (not market price), and capital gain is <b>0% tax if held to maturity</b>. Compare <b>Prem vs Gold %</b> before buying.</div>
           <div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Maturity</th><th>Yrs Left</th><th>Market LTP</th><th>Issue Price</th><th>Prem vs Gold</th><th>Eff. Coupon</th><th>Status</th><th>Traded Val (Cr)</th><th>1Y %</th></tr></thead><tbody>
           ${sgbs.map(s => `<tr>
             <td><b>${esc(s.symbol)}</b></td>

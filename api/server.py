@@ -554,8 +554,8 @@ def _compute_hub_technical(sig_sym: str, pair: str, capital: float, risk_pct: fl
     mtf = api_mtf_conviction(symbol=sig_sym, pair=pair, capital=capital, risk_pct=risk_pct, allow_short=True)
     raw = fetch_ohlcv(symbol=sig_sym, interval=ltf_iv, period=period, use_cache=not refresh)
     prep = build_mtf_dataframe(raw, htf_rule=htf_rule)
-    prep_cpr = attach_cpr(prep, interval=ltf_iv)
-    cpr_info = summarize_latest_cpr(prep_cpr, interval=ltf_iv)
+    prep_cpr = attach_cpr(prep, interval=ltf_iv, pair=pair)
+    cpr_info = summarize_latest_cpr(prep_cpr, interval=ltf_iv, pair=pair)
     tail = prep.tail(220)
     last = tail.iloc[-1]
 

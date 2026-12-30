@@ -21,7 +21,18 @@ import numpy as np
 import pandas as pd
 
 
-def cpr_period_for_interval(interval: str) -> str:
+def cpr_period_for_interval(interval: str, pair: str = "") -> str:
+    pr = (pair or "").strip()
+    if pr == "1h_to_15m":
+        return "D"
+    if pr == "D_to_4h":
+        return "W-FRI"
+    if pr in ("W_to_D", "3m_W"):
+        return "ME"
+    if pr == "6m_W":
+        return "QE"
+    if pr == "12m_W":
+        return "YE"
     iv = interval.lower()
     if iv in ("5m", "15m", "30m", "1h", "4h"):
         return "D"
@@ -30,13 +41,13 @@ def cpr_period_for_interval(interval: str) -> str:
     return "ME"
 
 
-def attach_cpr(df: pd.DataFrame, interval: str = "1d") -> pd.DataFrame:
+def attach_cpr(df: pd.DataFrame, interval: str = "1d", pair: str = "") -> pd.DataFrame:
     """Attach strictly causal CPR + Classic S1/R1/S2/R2 columns to OHLCV DataFrame."""
     if df is None or df.empty:
         return df
 
     out = df.copy()
-    rule = cpr_period_for_interval(interval)
+    rule = cpr_period_for_interval(interval, pair=pair)
 
     # Resample into completed calendar/session bars
     htf = (
@@ -100,7 +111,7 @@ def attach_cpr(df: pd.DataFrame, interval: str = "1d") -> pd.DataFrame:
     return merged
 
 
-def summarize_latest_cpr(df_with_cpr: pd.DataFrame, interval: str = "1d") -> Dict[str, object]:
+def summarize_latest_cpr(df_with_cpr: pd.DataFrame, interval: str = "1d", pair: str = "") -> Dict[str, object]:
     """Build a crisp live CPR snapshot for the UI & signal engine."""
     last = df_with_cpr.iloc[-1]
     close = float(last["Close"])
@@ -135,7 +146,7 @@ def summarize_latest_cpr(df_with_cpr: pd.DataFrame, interval: str = "1d") -> Dic
     else:
         width_type = "NORMAL"
 
-    period_lbl = {"D": "Daily", "W-FRI": "Weekly", "ME": "Monthly"}[cpr_period_for_interval(interval)]
+    period_lbl = {"D": "Daily", "W-FRI": "Weekly", "ME": "Monthly", "QE": "Quarterly", "YE": "Yearly"}[cpr_period_for_interval(interval, pair=pair)]
     r1 = round(float(last["cpr_r1"]), 2) if pd.notna(last.get("cpr_r1")) else None
     s1 = round(float(last["cpr_s1"]), 2) if pd.notna(last.get("cpr_s1")) else None
     r2 = round(float(last["cpr_r2"]), 2) if pd.notna(last.get("cpr_r2")) else None

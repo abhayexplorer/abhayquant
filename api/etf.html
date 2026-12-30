@@ -160,14 +160,14 @@
         </div>
         <div style="display:flex;gap:8px;">
           <button class="btn primary" onclick="pickFirst()">Analyze ETF</button>
-          <button class="btn" onclick="loadEtf(CUR_SYM, true)" title="Refresh live data">↻ Refresh</button>
+          <button class="btn" onclick="loadEtf(CUR_SYM, true)" title="Refresh data">Refresh</button>
         </div>
       </div>
       <div class="chips" id="popularChips"></div>
     </div>
 
     <!-- HERO -->
-    <div class="card" id="etfHero"><div class="empty">Loading live ETF deep analysis (NSE + Groww + AMFI + Yahoo Finance)…</div></div>
+    <div class="card" id="etfHero"><div class="empty">Loading ETF analysis…</div></div>
 
     <!-- SUB-TABS -->
     <div class="subtabs">
@@ -178,23 +178,22 @@
       <button class="stab" data-pane="screener" onclick="openPane('screener')">All NSE Screener</button>
     </div>
 
-    <!-- PANE: OVERVIEW & CHART -->
+    <!-- PANE: OVERVIEW & CHART (Strengths & Risks ABOVE Chart!) -->
     <section id="pane-overview" class="tpane active">
-      <div class="main-grid">
-        <div class="card">
-          <div class="card-head">
-            <h3>Price Chart <span class="muted" style="font-weight:600;font-size:12px;">(TradingView Lightweight Charts)</span></h3>
-            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-              <button class="btn sm" onclick="setRange(63, this)">3M</button>
-              <button class="btn sm" onclick="setRange(126, this)">6M</button>
-              <button class="btn sm active-toggle" onclick="setRange(252, this)">1Y</button>
-              <button class="btn sm" onclick="setRange(500, this)">2Y</button>
-              <button class="btn sm" id="cprToggleBtn" onclick="toggleCpr()">CPR Lines</button>
-            </div>
+      <div class="card" id="verdictCard"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Chart</h3>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            <button class="btn sm" onclick="setRange(63, this)">3M</button>
+            <button class="btn sm" onclick="setRange(126, this)">6M</button>
+            <button class="btn sm active-toggle" onclick="setRange(252, this)">1Y</button>
+            <button class="btn sm" onclick="setRange(500, this)">2Y</button>
+            <button class="btn sm" id="cprToggleBtn" onclick="toggleCpr()">CPR Lines</button>
           </div>
-          <div id="etfChart" class="chart-box"></div>
         </div>
-        <div class="card" id="verdictCard"></div>
+        <div id="etfChart" class="chart-box"></div>
       </div>
 
       <div class="two-col">
@@ -350,7 +349,7 @@
       document.getElementById("etfDrop").style.display = "none";
       document.getElementById("etfSearch").value = CUR_SYM;
       document.querySelectorAll("#popularChips .chip").forEach(c => c.classList.toggle("active", c.dataset.sym === CUR_SYM));
-      document.getElementById("etfHero").innerHTML = `<div class="empty">Analyzing <b>${esc(CUR_SYM)}</b> across NSE Live, Groww, AMFI &amp; Yahoo Finance…</div>`;
+      document.getElementById("etfHero").innerHTML = `<div class="empty">Loading analysis for <b>${esc(CUR_SYM)}</b>…</div>`;
       try {
         const res = await fetch(`/api/etf/analyze?symbol=${encodeURIComponent(CUR_SYM)}&refresh=${refresh ? "true" : "false"}`);
         if (!res.ok) throw new Error(await res.text());
@@ -367,17 +366,13 @@
       const prem = d.premium_pct;
       const premCls = prem === null || prem === undefined ? "" : (prem >= 0.75 ? "r" : (prem <= -0.3 ? "g" : ""));
       const premLbl = prem === null || prem === undefined ? "Fair" : (prem >= 1.5 ? "OVERPRICED vs iNAV!" : (prem >= 0.75 ? "Slight Premium" : (prem <= -0.5 ? "Discount vs iNAV" : "Fairly Priced")));
-      const srcs = (d.sources_live || []).map(s => `<span class="pill src">✓ ${esc(s)}</span>`).join(" ");
-
       document.getElementById("etfHero").innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
           <div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
-              ${srcs}
               <span class="pill ${esc(ev.tag || 'HOLD')}">${esc(ev.verdict || 'ETF')}</span>
               <span class="ex-tag">${esc(d.category || '')}</span>
               ${d.isin ? `<span class="ex-tag tnum">${esc(d.isin)}</span>` : ""}
-              <span class="ex-tag">${esc(d.cache || 'LIVE')} · ${fmtNum(d.load_ms, 0)} ms</span>
             </div>
             <h2 style="margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em;">${esc(d.name)} <span class="muted" style="font-size:14px;">(${esc(d.symbol)})</span></h2>
             <div class="muted" style="font-size:12.5px;margin-top:3px;">Tracks: <b>${esc(d.underlying || d.benchmark || '—')}</b></div>
@@ -641,7 +636,7 @@
 
     async function loadPopularCompare() {
       const box = document.getElementById("compareBox");
-      box.innerHTML = `<div class="empty">Scoring Top 12 Indian ETFs across NSE, Groww, AMFI &amp; Yahoo Finance…</div>`;
+      box.innerHTML = `<div class="empty">Scoring Top 12 Indian ETFs…</div>`;
       try {
         const d = await (await fetch("/api/etf/compare-popular")).json();
         box.innerHTML = `<div class="card-head"><h3>Top 12 Indian ETF Scoreboard</h3><span class="ex-tag">Ranked by AbhayQuant Score</span></div>

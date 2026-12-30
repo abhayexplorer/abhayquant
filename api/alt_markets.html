@@ -132,7 +132,7 @@
     function renderNewsBlock(news, title) {
       if (!news || !news.length) return "";
       return `<div class="card">
-        <div class="card-head"><h3>${esc(title)}</h3><span class="ex-tag">Live Google News RSS</span></div>
+        <div class="card-head"><h3>${esc(title)}</h3><span class="ex-tag">Latest Headlines</span></div>
         ${news.map(n => `<div class="news-item"><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a><span class="ex-tag">${esc(n.source)} · ${esc(n.date)}</span></div>`).join("")}
       </div>`;
     }
@@ -164,9 +164,7 @@
         <div class="hero">
           <div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-              <span class="pill src">✓ SEBI Official Registry</span>
-              <span class="pill blue">✓ PMSBazaar / AMC Disclosures</span>
-              <span class="pill amber">✓ Google News RSS</span>
+              <span class="pill src">Alternative Investment Funds</span>
             </div>
             <h1>Alternative Investment Funds (AIF)</h1>
             <p>Live SEBI-registered Indian AIF registry + curated directory of marquee Category I, II &amp; III fund managers (VC, PE, Private Credit, Real Estate, Long-Short Hedge) — with an interactive 2/20 fee waterfall simulator.</p>
@@ -187,7 +185,7 @@
             <div class="filter-chips">
               ${["All", "Cat I", "Cat II", "Cat III"].map(c => `<button class="chip ${c === AIF_FILTER ? 'active' : ''}" onclick="AIF_FILTER='${c}';this.parentElement.querySelectorAll('.chip').forEach(b=>b.classList.toggle('active',b.textContent==='${c}'));renderAifTable();">${c}</button>`).join("")}
             </div>
-            <button class="btn" onclick="refreshAif()">↻ Refresh Live</button>
+            <button class="btn" onclick="refreshAif()">Refresh</button>
           </div>
           <div id="flagshipAifBox"><div class="empty">Loading live AIF directory &amp; SEBI registry…</div></div>
         </div>
@@ -294,9 +292,7 @@
         <div class="hero">
           <div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-              <span class="pill src">✓ Groww Live SIF API</span>
-              <span class="pill blue">✓ AMFI SIF Portal</span>
-              <span class="pill amber">✓ Google News RSS</span>
+              <span class="pill src">Specialized Investment Funds</span>
             </div>
             <h1>Specialized Investment Funds (SIF)</h1>
             <p>Live catalog of SEBI-approved Indian SIF schemes (₹10 Lakh minimum bridge between Mutual Funds &amp; PMS) with real NAV, Expense Ratio, Launch Date, Fund Manager, and live performance across all AMCs.</p>
@@ -317,9 +313,9 @@
             <div class="filter-chips">
               ${["All", "Equity-Oriented", "Hybrid-Oriented", "Debt-Oriented"].map(b => `<button class="chip ${b === SIF_BUCKET ? 'active' : ''}" onclick="SIF_BUCKET='${b}';this.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x.textContent==='${b}'));renderSifTable();">${b}</button>`).join("")}
             </div>
-            <button class="btn" onclick="refreshSif()">↻ Refresh Live</button>
+            <button class="btn" onclick="refreshSif()">Refresh</button>
           </div>
-          <div id="liveSifBox"><div class="empty">Fetching all live Indian SIF schemes from Groww &amp; AMFI…</div></div>
+          <div id="liveSifBox"><div class="empty">Loading live Indian SIF schemes…</div></div>
         </div>
 
         <div class="card">
