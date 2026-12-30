@@ -75,6 +75,7 @@ from src.alt_markets import (
     simulate_aif_waterfall,
 )
 from src.advisor_engine import ask_abhayquant, build_portfolio_plan
+from src.ipo_engine import get_ipo_dashboard, get_ipo_detail
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -116,6 +117,7 @@ COMPARE_PATH = Path(__file__).resolve().parent / "compare.html"
 BONDS_PATH = Path(__file__).resolve().parent / "bonds.html"
 ALT_PATH = Path(__file__).resolve().parent / "alt_markets.html"
 ADVISOR_PATH = Path(__file__).resolve().parent / "advisor.html"
+IPO_PATH = Path(__file__).resolve().parent / "ipo.html"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
     ("^NSEI", "NIFTY 50"),
@@ -508,6 +510,25 @@ def api_advisor_portfolio(req: PortfolioPlanRequest) -> dict:
 def api_advisor_ask(req: AskBotRequest) -> dict:
     try:
         return ask_abhayquant(req.question)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/ipo", response_class=HTMLResponse)
+def ipo_page() -> str:
+    """Indian IPO & Live GMP Intelligence Hub."""
+    return IPO_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/ipo/dashboard")
+def api_ipo_dashboard(refresh: bool = Query(False)) -> dict:
+    return get_ipo_dashboard(force_refresh=refresh)
+
+
+@app.get("/api/ipo/detail")
+def api_ipo_detail(search_id: str = Query(...)) -> dict:
+    try:
+        return get_ipo_detail(search_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

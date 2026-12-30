@@ -210,6 +210,7 @@
       <button class="sp" data-asset="mf" onclick="openMarketAsset('mf')">Mutual Funds</button>
       <button class="sp" data-asset="etf" onclick="openMarketAsset('etf')">ETFs</button>
       <button class="sp" data-asset="bonds" onclick="openMarketAsset('bonds')">Bonds &amp; SGB</button>
+      <button class="sp" data-asset="ipo" onclick="openMarketAsset('ipo')">IPO</button>
       <button class="sp" data-asset="aif" onclick="openMarketAsset('aif')">AIF</button>
       <button class="sp" data-asset="sif" onclick="openMarketAsset('sif')">SIF</button>
       <button class="sp" data-asset="products" onclick="openMarketAsset('products')">Market Products</button>
@@ -223,6 +224,7 @@
     <iframe id="frame-mf" class="tab-frame" title="Mutual Funds"></iframe>
     <iframe id="frame-etf" class="tab-frame" title="ETFs"></iframe>
     <iframe id="frame-bonds" class="tab-frame" title="Bonds and SGB"></iframe>
+    <iframe id="frame-ipo" class="tab-frame" title="IPO"></iframe>
     <iframe id="frame-aif" class="tab-frame" title="AIF"></iframe>
     <iframe id="frame-sif" class="tab-frame" title="SIF"></iframe>
     <iframe id="frame-products" class="tab-frame" title="Market Products"></iframe>
@@ -244,6 +246,7 @@
       mf: "/mutual-funds?embed=1",
       etf: "/etf?embed=1",
       bonds: "/bonds?embed=1",
+      ipo: "/ipo?embed=1",
       aif: "/alt?view=aif&embed=1",
       sif: "/alt?view=sif&embed=1",
       products: "/alt?view=products&embed=1",
@@ -252,7 +255,7 @@
       algo: "/pro?embed=1",
       advisor: "/advisor?embed=1",
     };
-    const MARKET_ASSETS = new Set(["stocks", "mf", "etf", "bonds", "aif", "sif", "products", "compare"]);
+    const MARKET_ASSETS = new Set(["stocks", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare"]);
     const LOADED = {};
     let THEME = localStorage.getItem("at_theme") || "light";
     let LAST_MARKET_ASSET = "stocks";
@@ -387,7 +390,7 @@
     const hashMap = {
       "stock-hub": "stocks", "stocks": "stocks", "markets": "stocks",
       "mutual-funds": "mf", "mf": "mf",
-      "etf": "etf", "bonds": "bonds",
+      "etf": "etf", "bonds": "bonds", "ipo": "ipo",
       "aif": "aif", "sif": "sif", "products": "products", "compare": "compare",
       "outlook": "outlook", "market-outlook": "outlook", "algo": "algo",
       "advisor": "advisor", "bot": "advisor", "ask": "advisor", "askbot": "advisor",
