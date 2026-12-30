@@ -114,8 +114,9 @@
 
     <!-- MAIN BOARD -->
     <div class="card">
-      <div class="subtabs">
-        <button class="stab active" data-b="open" onclick="switchBucket('open')">Open / Live</button>
+      <div class="subtabs" id="ipoSubtabs">
+        <button class="stab active" data-b="gmp_tracker" onclick="switchBucket('gmp_tracker')">Live GMP</button>
+        <button class="stab" data-b="open" onclick="switchBucket('open')">Open / Live</button>
         <button class="stab" data-b="closed" onclick="switchBucket('closed')">Closed &amp; Allotment</button>
         <button class="stab" data-b="upcoming" onclick="switchBucket('upcoming')">Upcoming</button>
         <button class="stab" data-b="listed" onclick="switchBucket('listed')">Recently Listed</button>
@@ -141,7 +142,7 @@
 
   <script>
     let IPO_DATA = null;
-    let BUCKET = "open";
+    let BUCKET = "gmp_tracker";
     let SEG = "All";
     let CUR_ROWS = [];
 
@@ -168,18 +169,22 @@
         const c = IPO_DATA.counts || {};
         const hot = IPO_DATA.hot_gmp;
         document.getElementById("ipoKpis").innerHTML = `
-          <div class="kpi"><div class="lbl">Open / Live</div><div class="val tnum g">${c.open || 0}</div><div class="sub">Accepting bids</div></div>
+          <div class="kpi"><div class="lbl">Live GMP Tracked</div><div class="val tnum g">${c.with_gmp || 0}</div><div class="sub">${c.active_gmp || 0} open / pending listing</div></div>
+          <div class="kpi"><div class="lbl">Open / Live</div><div class="val tnum">${c.open || 0}</div><div class="sub">Accepting bids now</div></div>
           <div class="kpi"><div class="lbl">Closed / Pending</div><div class="val tnum">${c.closed || 0}</div><div class="sub">Allotment &amp; listing soon</div></div>
           <div class="kpi"><div class="lbl">Upcoming</div><div class="val tnum">${c.upcoming || 0}</div><div class="sub">Filed pipeline</div></div>
-          <div class="kpi"><div class="lbl">Recently Listed</div><div class="val tnum">${c.listed || 0}</div><div class="sub">With listing gain</div></div>
-          <div class="kpi"><div class="lbl">Highest GMP</div><div class="val tnum g" style="font-size:14.5px;line-height:1.25;">${hot ? esc(hot.name) : "—"}</div><div class="sub tnum">${hot ? `${fmtInr(hot.gmp_rs, 2)} (${fmtPct(hot.gmp_pct, 1)})` : "No active GMP"}</div></div>
+          <div class="kpi"><div class="lbl">Highest Live GMP</div><div class="val tnum g" style="font-size:14.5px;line-height:1.25;">${hot ? esc(hot.name) : "—"}</div><div class="sub tnum">${hot ? `${fmtInr(hot.gmp_rs, 2)} (${fmtPct(hot.gmp_pct, 1)})${hot.est_listing_price != null ? ` · Est. ${fmtInr(hot.est_listing_price, 0)}` : ''}` : "No active GMP"}</div></div>
         `;
-        // Auto-select Closed if Open is empty so user immediately sees rich GMP rows
-        if (BUCKET === "open" && (c.open || 0) === 0 && (c.closed || 0) > 0) {
-          switchBucket("closed");
-        } else {
-          renderTable();
-        }
+        // Stamp live counts on subtabs
+        const lbls = {
+          gmp_tracker: `Live GMP (${c.with_gmp || 0})`,
+          open: `Open / Live (${c.open || 0})`,
+          closed: `Closed & Allotment (${c.closed || 0})`,
+          upcoming: `Upcoming (${c.upcoming || 0})`,
+          listed: `Recently Listed (${c.listed || 0})`,
+        };
+        document.querySelectorAll(".stab").forEach(btn => { if (lbls[btn.dataset.b]) btn.textContent = lbls[btn.dataset.b]; });
+        renderTable();
       } catch (e) {
         document.getElementById("ipoTable").innerHTML = `<div class="empty r">Failed to load IPO data.</div>`;
       }
@@ -199,12 +204,13 @@
 
       CUR_ROWS = rows;
       if (BUCKET === "upcoming") {
-        document.getElementById("ipoTable").innerHTML = `<table><thead><tr><th>IPO Name</th><th>Segment</th><th>Open Date</th><th>Price Band</th><th>Status</th><th>Prospectus</th></tr></thead><tbody>
+        document.getElementById("ipoTable").innerHTML = `<table><thead><tr><th>IPO Name</th><th>Segment</th><th>Open Date</th><th>Price Band</th><th>Live GMP (Rs / %)</th><th>Status</th><th>Prospectus</th></tr></thead><tbody>
         ${rows.map((r, i) => `<tr class="${r.search_id ? 'click' : ''}" onclick="${r.search_id ? `openDetailIdx(${i})` : ''}">
           <td><b>${esc(r.name)}</b><div class="muted" style="font-size:10.5px;">${esc(r.symbol || '')}</div></td>
           <td><span class="ex-tag">${esc(r.segment)}</span></td>
           <td class="tnum">${esc(r.open_date)}</td>
           <td class="tnum">${esc(r.price_band)}</td>
+          <td class="tnum ${r.gmp_pct > 0 ? 'g' : (r.gmp_pct < 0 ? 'r' : 'muted')}"><b>${r.gmp_rs != null ? fmtInr(r.gmp_rs, 2) : 'TBA'}</b>${r.gmp_pct != null ? `<div style="font-size:10.5px;">${fmtPct(r.gmp_pct, 2)}</div>` : ''}</td>
           <td><span class="ex-tag">Upcoming</span></td>
           <td>${r.document_url ? `<a class="ext" href="${esc(r.document_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">DRHP PDF</a>` : '—'}</td>
         </tr>`).join("")}
@@ -213,13 +219,15 @@
       }
 
       if (BUCKET === "listed") {
-        document.getElementById("ipoTable").innerHTML = `<table><thead><tr><th>IPO Name</th><th>Segment</th><th>Issue Price</th><th>Listing Price</th><th>Listing Gain %</th><th>Sub (x)</th><th>Close Date</th><th>Allotment</th></tr></thead><tbody>
+        document.getElementById("ipoTable").innerHTML = `<table><thead><tr><th>IPO Name</th><th>Segment</th><th>Issue Price</th><th>Listing Price</th><th>Actual Gain %</th><th>Last GMP %</th><th>GMP Diff</th><th>Sub (x)</th><th>Close Date</th><th>Allotment</th></tr></thead><tbody>
         ${rows.map((r, i) => `<tr class="${r.search_id ? 'click' : ''}" onclick="${r.search_id ? `openDetailIdx(${i})` : ''}">
           <td><b>${esc(r.name)}</b><div class="muted" style="font-size:10.5px;">${esc(r.symbol || '')}</div></td>
           <td><span class="ex-tag">${esc(r.segment)}</span></td>
           <td class="tnum">${fmtInr(r.issue_price, 2)}</td>
           <td class="tnum"><b>${fmtInr(r.listing_price, 2)}</b></td>
           <td class="tnum ${(r.listing_gain_pct || 0) >= 0 ? 'g' : 'r'}"><b>${fmtPct(r.listing_gain_pct, 2)}</b></td>
+          <td class="tnum ${r.gmp_pct > 0 ? 'g' : (r.gmp_pct < 0 ? 'r' : 'muted')}">${r.gmp_pct != null ? fmtPct(r.gmp_pct, 2) : '—'}</td>
+          <td class="tnum muted">${r.gmp_accuracy_diff != null ? fmtPct(r.gmp_accuracy_diff, 2) : '—'}</td>
           <td class="tnum">${r.sub_total != null ? fmtNum(r.sub_total, 2) + 'x' : '—'}</td>
           <td class="tnum muted">${esc(r.close_date)}</td>
           <td>${r.rta_link ? `<a class="ext" href="${esc(r.rta_link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Check</a>` : '—'}</td>
@@ -228,17 +236,17 @@
         return;
       }
 
-      // Open & Closed with Full GMP + Verdict + Lot + Dates
-      document.getElementById("ipoTable").innerHTML = `<table><thead><tr><th>IPO Name</th><th>Segment</th><th>Price Band</th><th>GMP (Rs / %)</th><th>Est. Listing</th><th>Gain / Lot</th><th>Sub (x)</th><th>Issue Size</th><th>Min Lot (Rs)</th><th>Dates (O / C / Allot / List)</th><th>Verdict</th><th>Allot</th></tr></thead><tbody>
+      // Live GMP Tracker, Open & Closed — full GMP + Rating + Verdict + Gain/Lot + Dates
+      document.getElementById("ipoTable").innerHTML = `<table><thead><tr><th>IPO Name</th><th>Status</th><th>Price Band</th><th>GMP (Rs / %)</th><th>Est. Listing</th><th>Gain / Lot</th><th>Sub (x)</th><th>Rating</th><th>Min Lot (Rs)</th><th>Dates (O / C / Allot / List)</th><th>Verdict</th><th>Allot</th></tr></thead><tbody>
       ${rows.map((r, i) => `<tr class="${r.search_id ? 'click' : ''}" onclick="${r.search_id ? `openDetailIdx(${i})` : ''}">
-        <td><b>${esc(r.name)}</b><div class="muted" style="font-size:10.5px;">${esc(r.symbol || '')}${r.anchor ? ' · Anchor Yes' : ''}</div></td>
-        <td><span class="ex-tag">${esc(r.segment)}</span></td>
+        <td><b>${esc(r.name)}</b><div class="muted" style="font-size:10.5px;">${esc(r.segment)}${r.symbol ? ' · ' + esc(r.symbol) : ''}${r.anchor ? ' · Anchor Yes' : ''}</div></td>
+        <td><span class="ex-tag">${esc(r.status)}</span></td>
         <td class="tnum">${esc(r.price_band)}</td>
-        <td class="tnum ${r.gmp_pct > 0 ? 'g' : (r.gmp_pct < 0 ? 'r' : '')}"><b>${r.gmp_rs != null ? fmtInr(r.gmp_rs, 2) : '—'}</b><div style="font-size:10.5px;">${r.gmp_pct != null ? fmtPct(r.gmp_pct, 2) : ''}</div></td>
-        <td class="tnum">${r.est_listing_price != null ? fmtInr(r.est_listing_price, 2) : '—'}</td>
-        <td class="tnum ${(r.gain_per_lot || 0) >= 0 ? 'g' : 'r'}">${r.gain_per_lot != null ? fmtInr(r.gain_per_lot, 0) : '—'}</td>
+        <td class="tnum ${r.gmp_pct > 0 ? 'g' : (r.gmp_pct < 0 ? 'r' : '')}"><b>${r.gmp_rs != null ? fmtInr(r.gmp_rs, 2) : '—'}</b><div style="font-size:10.5px;">${r.gmp_pct != null ? fmtPct(r.gmp_pct, 2) : ''}${r.updated_on ? ` · ${esc(r.updated_on)}` : ''}</div></td>
+        <td class="tnum"><b>${r.est_listing_price != null ? fmtInr(r.est_listing_price, 2) : '—'}</b></td>
+        <td class="tnum ${(r.gain_per_lot || 0) >= 0 ? 'g' : 'r'}"><b>${r.gain_per_lot != null ? fmtInr(r.gain_per_lot, 0) : '—'}</b></td>
         <td class="tnum"><b>${r.sub_total != null ? fmtNum(r.sub_total, 2) + 'x' : '—'}</b></td>
-        <td class="tnum">${r.issue_size_cr != null ? fmtInr(r.issue_size_cr, 1) + ' Cr' : '—'}</td>
+        <td class="tnum">${r.rating_score != null ? `<b>${r.rating_score}/5</b>` : '—'}</td>
         <td class="tnum">${r.min_investment != null ? fmtInr(r.min_investment, 0) : '—'}${r.lot_size ? `<div class="muted" style="font-size:10px;">${r.lot_size} sh</div>` : ''}</td>
         <td class="tnum muted" style="font-size:11px;white-space:nowrap;">${esc(r.open_date)} → ${esc(r.close_date)}<br>A: ${esc(r.allotment_date)} · L: ${esc(r.listing_date)}</td>
         <td><span class="pill ${esc(r.tag)}">${esc(r.verdict)}</span><div class="muted tnum" style="font-size:10px;">Score ${r.score}/100</div></td>
@@ -296,6 +304,14 @@
             <div class="p-cell"><div class="pl">Face Value</div><div class="pv tnum">${d.face_value ? `₹${d.face_value}` : '—'}</div></div>
           </div>
 
+          ${(row.gmp_rs != null && (d.lot_size || row.lot_size)) ? `<div class="p-cell" style="margin-bottom:12px;">
+            <div class="pl" style="margin-bottom:6px;">Estimated Listing Profit Calculator (Based on Live GMP)</div>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <label style="font-size:12.5px;font-weight:700;">Lots: <input id="gmpLotsIn" type="number" min="1" max="50" value="1" class="txt-in tnum" style="width:70px;padding:5px 8px;" oninput="calcGmpProfit(${Number(row.gmp_rs)}, ${Number(d.lot_size || row.lot_size)}, ${Number(d.max_price || d.issue_price || row.issue_price || 0)})" /></label>
+              <div id="gmpCalcOut" class="tnum" style="font-size:13px;font-weight:700;"></div>
+            </div>
+          </div>` : ''}
+
           ${d.about ? `<div class="p-cell" style="margin-bottom:12px;"><div class="pl" style="margin-bottom:4px;">About The Company</div><div style="font-size:12.6px;line-height:1.55;">${esc(d.about)}</div></div>` : ''}
 
           <div class="two-col">
@@ -313,9 +329,22 @@
             ${d.registrar ? `<span class="muted" style="font-size:12px;">Registrar: <b>${esc(d.registrar)}</b></span>` : ''}
           </div>
         `;
+        if (row.gmp_rs != null && (d.lot_size || row.lot_size)) {
+          calcGmpProfit(Number(row.gmp_rs), Number(d.lot_size || row.lot_size), Number(d.max_price || d.issue_price || row.issue_price || 0));
+        }
       } catch (e) {
         body.innerHTML = `<div class="empty r">Could not load detailed memo: ${esc(e.message)}</div><div style="text-align:center;"><button class="btn sm" onclick="closeModal()">Close</button></div>`;
       }
+    }
+
+    function calcGmpProfit(gmpRs, lotSize, price) {
+      const n = Math.max(1, parseInt(document.getElementById("gmpLotsIn")?.value || "1", 10) || 1);
+      const shares = n * lotSize;
+      const capital = shares * price;
+      const profit = shares * gmpRs;
+      const out = document.getElementById("gmpCalcOut");
+      if (!out) return;
+      out.innerHTML = `Shares: ${shares.toLocaleString("en-IN")} · Capital: ${fmtInr(capital, 0)} · <span class="${profit >= 0 ? 'g' : 'r'}">Est. Gain/Loss: ${fmtInr(profit, 0)}</span>`;
     }
 
     function closeModal() { document.getElementById("ipoModalBg").classList.remove("open"); }

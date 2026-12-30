@@ -2,7 +2,15 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#00b386" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="AbhayQuant" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
   <title>AbhayQuant — Institutional Indian Markets &amp; Algo Platform · by Abhay Thakur</title>
   <style>
     :root, html[data-theme="light"] {
@@ -160,13 +168,52 @@
     }
 
     /* Full-Height Viewport */
-    .viewport { position: relative; height: calc(100vh - 87px); width: 100%; background: var(--bg); }
-    .viewport.with-subbar { height: calc(100vh - 131px); }
+    .viewport { position: relative; height: calc(100vh - 87px); height: calc(100dvh - 87px); width: 100%; background: var(--bg); }
+    .viewport.with-subbar { height: calc(100vh - 131px); height: calc(100dvh - 131px); }
     .tab-frame {
       position: absolute; inset: 0; width: 100%; height: 100%;
       border: none; background: var(--bg); display: none;
     }
     .tab-frame.active { display: block; }
+
+    /* Mobile App-Like Bottom Navigation Bar (hidden on desktop) */
+    .mobile-bottom-nav {
+      display: none;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 100;
+      height: calc(58px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: var(--surface);
+      border-top: 1px solid var(--border-strong);
+      box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
+      align-items: stretch; justify-content: space-around;
+    }
+    .mb-btn {
+      flex: 1; border: none; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.01em; cursor: pointer;
+      padding: 6px 2px; -webkit-tap-highlight-color: transparent;
+      transition: color .14s ease;
+    }
+    .mb-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .mb-btn.active { color: var(--brand); }
+    .mb-btn.active svg { stroke: var(--brand); }
+
+    @media (max-width: 768px) {
+      .ticker-strip { height: 26px; font-size: 10.6px; }
+      .tk-live { padding: 0 8px; }
+      .topbar { height: 50px; padding: 0 14px; }
+      .brand strong { font-size: 15.5px; }
+      .brand small { display: none; }
+      .main-tabs { display: none !important; }
+      #fabAsk { display: none !important; }
+      .theme-btn { padding: 6px 11px; font-size: 11.5px; }
+      .markets-subbar { height: 42px; padding: 0 10px; }
+      .sub-pills { -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; gap: 5px; width: 100%; }
+      .sp { padding: 5px 11px; font-size: 12px; scroll-snap-align: start; flex-shrink: 0; }
+      .mobile-bottom-nav { display: flex; }
+      .viewport { height: calc(100dvh - 134px - env(safe-area-inset-bottom, 0px)); }
+      .viewport.with-subbar { height: calc(100dvh - 176px - env(safe-area-inset-bottom, 0px)); }
+    }
   </style>
 </head>
 <body>
@@ -203,10 +250,11 @@
     </div>
   </header>
 
-  <!-- MARKETS ASSET-CLASS SWITCHER (8 INSTANT PRODUCT TABS INCLUDING COMPARE) -->
+  <!-- MARKETS ASSET-CLASS SWITCHER (11 INSTANT PRODUCT TABS) -->
   <div class="markets-subbar visible" id="marketsSubbar">
     <div class="sub-pills" role="tablist">
       <button class="sp active" data-asset="stocks" onclick="openMarketAsset('stocks')">Stocks</button>
+      <button class="sp" data-asset="us" onclick="openMarketAsset('us')">US Stocks</button>
       <button class="sp" data-asset="mf" onclick="openMarketAsset('mf')">Mutual Funds</button>
       <button class="sp" data-asset="etf" onclick="openMarketAsset('etf')">ETFs</button>
       <button class="sp" data-asset="bonds" onclick="openMarketAsset('bonds')">Bonds &amp; SGB</button>
@@ -215,12 +263,14 @@
       <button class="sp" data-asset="sif" onclick="openMarketAsset('sif')">SIF</button>
       <button class="sp" data-asset="products" onclick="openMarketAsset('products')">Market Products</button>
       <button class="sp" data-asset="compare" onclick="openMarketAsset('compare')">Compare</button>
+      <button class="sp" data-asset="recommendations" onclick="openMarketAsset('recommendations')">Recommendations</button>
     </div>
   </div>
 
   <!-- KEEP-ALIVE SEAMLESS VIEWPORT -->
   <main class="viewport with-subbar" id="viewport">
     <iframe id="frame-stocks" class="tab-frame active" title="Stocks"></iframe>
+    <iframe id="frame-us" class="tab-frame" title="US Stocks"></iframe>
     <iframe id="frame-mf" class="tab-frame" title="Mutual Funds"></iframe>
     <iframe id="frame-etf" class="tab-frame" title="ETFs"></iframe>
     <iframe id="frame-bonds" class="tab-frame" title="Bonds and SGB"></iframe>
@@ -229,10 +279,31 @@
     <iframe id="frame-sif" class="tab-frame" title="SIF"></iframe>
     <iframe id="frame-products" class="tab-frame" title="Market Products"></iframe>
     <iframe id="frame-compare" class="tab-frame" title="Compare"></iframe>
+    <iframe id="frame-recommendations" class="tab-frame" title="Recommendations"></iframe>
     <iframe id="frame-outlook" class="tab-frame" title="Market Outlook"></iframe>
     <iframe id="frame-algo" class="tab-frame" title="Algo"></iframe>
     <iframe id="frame-advisor" class="tab-frame" title="AskBot"></iframe>
   </main>
+
+  <!-- Mobile App-Like Bottom Navigation Bar -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <button class="mb-btn active" data-top="markets" onclick="openTop('markets')">
+      <svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+      <span>Markets</span>
+    </button>
+    <button class="mb-btn" data-top="outlook" onclick="openTop('outlook')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>Outlook</span>
+    </button>
+    <button class="mb-btn" data-top="algo" onclick="openTop('algo')">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 14l3-3 3 2 4-5"/></svg>
+      <span>Algo</span>
+    </button>
+    <button class="mb-btn" data-top="advisor" onclick="openTop('advisor')">
+      <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 01-8 8H5l2-3a8 8 0 1114-5z"/></svg>
+      <span>AskBot</span>
+    </button>
+  </nav>
 
   <!-- Minimal Floating Quick-Ask Button -->
   <button onclick="openTop('advisor')" id="fabAsk" title="Open AskBot"
@@ -243,6 +314,7 @@
   <script>
     const FRAME_URLS = {
       stocks: "/stock/RELIANCE.NS?embed=1",
+      us: "/us-stocks?embed=1",
       mf: "/mutual-funds?embed=1",
       etf: "/etf?embed=1",
       bonds: "/bonds?embed=1",
@@ -251,11 +323,12 @@
       sif: "/alt?view=sif&embed=1",
       products: "/alt?view=products&embed=1",
       compare: "/compare?embed=1",
+      recommendations: "/recommendations?embed=1",
       outlook: "/outlook?embed=1",
       algo: "/pro?embed=1",
       advisor: "/advisor?embed=1",
     };
-    const MARKET_ASSETS = new Set(["stocks", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare"]);
+    const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations"]);
     const LOADED = {};
     let THEME = localStorage.getItem("at_theme") || "light";
     let LAST_MARKET_ASSET = "stocks";
@@ -264,6 +337,8 @@
       THEME = t === "dark" ? "dark" : "light";
       document.documentElement.setAttribute("data-theme", THEME);
       localStorage.setItem("at_theme", THEME);
+      const mc = document.getElementById("metaThemeColor");
+      if (mc) mc.setAttribute("content", THEME === "dark" ? "#131922" : "#00b386");
       document.getElementById("themeBtn").textContent = THEME === "dark" ? "Light" : "Dark";
       document.querySelectorAll(".tab-frame").forEach(fr => {
         try { if (fr.contentWindow) fr.contentWindow.postMessage({ type: "AT_THEME", theme: THEME }, "*"); } catch (e) {}
@@ -300,11 +375,11 @@
         return;
       }
       if (!FRAME_URLS[topId]) topId = "outlook";
-      document.querySelectorAll(".mtab").forEach(b => b.classList.toggle("active", b.dataset.top === topId));
+      document.querySelectorAll(".mtab, .mb-btn").forEach(b => b.classList.toggle("active", b.dataset.top === topId));
       document.getElementById("marketsSubbar").classList.remove("visible");
       document.getElementById("viewport").classList.remove("with-subbar");
       const fab = document.getElementById("fabAsk");
-      if (fab) fab.style.display = topId === "advisor" ? "none" : "inline-flex";
+      if (fab) fab.style.display = topId === "advisor" ? "none" : "";
       _activateFrame(topId);
       try { window.history.replaceState({}, "", `#${topId}`); } catch (e) {}
     }
@@ -312,12 +387,18 @@
     function openMarketAsset(assetKey, customSrc = null) {
       if (!MARKET_ASSETS.has(assetKey)) assetKey = "stocks";
       LAST_MARKET_ASSET = assetKey;
-      document.querySelectorAll(".mtab").forEach(b => b.classList.toggle("active", b.dataset.top === "markets"));
-      document.querySelectorAll(".sp").forEach(b => b.classList.toggle("active", b.dataset.asset === assetKey));
+      document.querySelectorAll(".mtab, .mb-btn").forEach(b => b.classList.toggle("active", b.dataset.top === "markets"));
+      document.querySelectorAll(".sp").forEach(b => {
+        const isAct = b.dataset.asset === assetKey;
+        b.classList.toggle("active", isAct);
+        if (isAct && b.scrollIntoView) {
+          try { b.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); } catch (e) {}
+        }
+      });
       document.getElementById("marketsSubbar").classList.add("visible");
       document.getElementById("viewport").classList.add("with-subbar");
       const fab = document.getElementById("fabAsk");
-      if (fab) fab.style.display = "inline-flex";
+      if (fab) fab.style.display = "";
       _activateFrame(assetKey, customSrc);
       try { window.history.replaceState({}, "", `#${assetKey}`); } catch (e) {}
     }
@@ -389,9 +470,11 @@
     const h = (window.location.hash || "").replace("#", "").toLowerCase();
     const hashMap = {
       "stock-hub": "stocks", "stocks": "stocks", "markets": "stocks",
+      "us": "us", "us-stocks": "us",
       "mutual-funds": "mf", "mf": "mf",
       "etf": "etf", "bonds": "bonds", "ipo": "ipo",
       "aif": "aif", "sif": "sif", "products": "products", "compare": "compare",
+      "recommendations": "recommendations", "recs": "recommendations", "picks": "recommendations",
       "outlook": "outlook", "market-outlook": "outlook", "algo": "algo",
       "advisor": "advisor", "bot": "advisor", "ask": "advisor", "askbot": "advisor",
     };

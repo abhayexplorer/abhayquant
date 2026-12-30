@@ -177,6 +177,51 @@ def _fetch_ipomaster_gmp() -> Dict[str, dict]:
             }
     except Exception:
         pass
+    # Backup merge from home table in case /ipo-gmp/ omits a newly opened issue
+    try:
+        r2 = _SESSION.get("https://ipomaster.net/", headers=_HEADERS, timeout=7)
+        if r2.status_code == 200:
+            soup2 = BeautifulSoup(r2.text, "lxml")
+            for tbl in soup2.find_all("table"):
+                hdr = " ".join(c.get_text(" ", strip=True).lower() for c in tbl.find_all("th")[:10])
+                if "company" not in hdr or "gmp" not in hdr:
+                    continue
+                for tr in tbl.find_all("tr")[1:]:
+                    tds = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
+                    if len(tds) < 6:
+                        continue
+                    raw_nm = re.sub(r"\b(BSE|NSE|SME|&|Mainboard)\b.*$", "", tds[0], flags=re.I).strip()
+                    k = norm_ipo_key(raw_nm)
+                    if not k or k in out:
+                        continue
+                    gtxt = tds[5]
+                    parts = gtxt.split()
+                    gmp_rs = _parse_money(parts[0]) if parts else None
+                    gmp_pct = _parse_money(parts[1]) if len(parts) > 1 else None
+                    if gmp_rs is None:
+                        continue
+                    if "−" in gtxt or gtxt.strip().startswith("-"):
+                        gmp_rs = -abs(gmp_rs)
+                        if gmp_pct is not None:
+                            gmp_pct = -abs(gmp_pct)
+                    price = _parse_money(tds[2].split("–")[-1].split("-")[-1])
+                    lot = int(_parse_money(tds[3]) or 0) or None
+                    est = round(price + gmp_rs, 2) if price else None
+                    gain = round(gmp_rs * lot, 0) if lot else None
+                    out[k] = {
+                        "name": raw_nm,
+                        "is_sme": "sme" in tds[0].lower(),
+                        "gmp_rs": gmp_rs,
+                        "gmp_pct": gmp_pct,
+                        "est_listing_price": est,
+                        "gain_per_lot": gain,
+                        "sub_total": _parse_sub(tds[6]) if len(tds) > 6 else None,
+                        "price": price,
+                        "issue_size_cr": _parse_money(tds[7]) if len(tds) > 7 else None,
+                        "dates": tds[1] if len(tds) > 1 else "",
+                    }
+    except Exception:
+        pass
     return out
 
 
@@ -227,8 +272,11 @@ def _fetch_investorgain_meta() -> Dict[str, dict]:
             if not k:
                 continue
             anchor_txt = tds[11] if len(tds) > 11 else ""
+            rating_raw = tds[1] if len(tds) > 1 else ""
+            rating_score = rating_raw.count("🔥")
             out[k] = {
                 "name": clean_nm,
+                "rating_score": rating_score if rating_score > 0 else None,
                 "sub_total": _parse_sub(tds[2]),
                 "price": _parse_money(tds[3]),
                 "issue_size_cr": _parse_money(tds[4]),
@@ -348,6 +396,14 @@ def get_ipo_dashboard(force_refresh: bool = False) -> dict:
             est_list = round(issue_price + gmp_rs, 2)
         lot_size = ig.get("lot_size")
         min_inv = round(lot_size * issue_price, 0) if (lot_size and issue_price) else None
+        gain_per_lot = gm.get("gain_per_lot")
+        if gain_per_lot is None and gmp_rs is not None and lot_size:
+            gain_per_lot = round(gmp_rs * lot_size, 0)
+        gmp_accuracy_diff = (
+            round(listing_gain_pct - gmp_pct, 2)
+            if (listing_gain_pct is not None and gmp_pct is not None)
+            else None
+        )
 
         final_bucket = bucket
         if bucket == "closed" and is_listed:
@@ -375,7 +431,9 @@ def get_ipo_dashboard(force_refresh: bool = False) -> dict:
             "gmp_rs": gmp_rs,
             "gmp_pct": gmp_pct,
             "est_listing_price": est_list,
-            "gain_per_lot": gm.get("gain_per_lot"),
+            "gain_per_lot": gain_per_lot,
+            "gmp_accuracy_diff": gmp_accuracy_diff,
+            "rating_score": ig.get("rating_score"),
             "sub_total": sub_total,
             "anchor": ig.get("anchor"),
             "open_date": str(item.get("openingDate") or ns.get("start_date") or ig.get("open_date") or "TBA"),
@@ -427,6 +485,8 @@ def get_ipo_dashboard(force_refresh: bool = False) -> dict:
             "gmp_pct": gm.get("gmp_pct"),
             "est_listing_price": gm.get("est_listing_price"),
             "gain_per_lot": gm.get("gain_per_lot"),
+            "gmp_accuracy_diff": None,
+            "rating_score": ig.get("rating_score"),
             "sub_total": gm.get("sub_total"),
             "anchor": ig.get("anchor"),
             "open_date": ns.get("start_date") or ig.get("open_date") or gm.get("dates") or "TBA",
@@ -450,9 +510,14 @@ def get_ipo_dashboard(force_refresh: bool = False) -> dict:
     open_rows.sort(key=lambda r: (r["gmp_pct"] if r["gmp_pct"] is not None else -999, r["sub_total"] or 0), reverse=True)
     closed_rows.sort(key=lambda r: (r["gmp_pct"] if r["gmp_pct"] is not None else -999, r["sub_total"] or 0), reverse=True)
 
-    # Top GMP highlight KPI
-    all_with_gmp = [r for r in (open_rows + closed_rows[:25]) if r.get("gmp_pct") is not None]
-    hot_gmp = max(all_with_gmp, key=lambda r: r["gmp_pct"], default=None)
+    # Full unified Live GMP Tracker (Open + Closed + Listed + Upcoming with live GMP quoted)
+    _status_rank = {"Open": 0, "Closed": 1, "Upcoming": 2, "Listed": 3}
+    gmp_tracker = [r for r in (open_rows + closed_rows + upcoming_rows + listed_rows) if r.get("gmp_rs") is not None]
+    gmp_tracker.sort(
+        key=lambda r: (_status_rank.get(r["status"], 4), -(r["gmp_pct"] if r["gmp_pct"] is not None else -999), -(r["sub_total"] or 0))
+    )
+    active_with_gmp = [r for r in (open_rows + closed_rows) if r.get("gmp_pct") is not None]
+    hot_gmp = max(active_with_gmp or gmp_tracker, key=lambda r: r["gmp_pct"] if r.get("gmp_pct") is not None else -999, default=None)
 
     payload = {
         "_ts": now,
@@ -461,9 +526,11 @@ def get_ipo_dashboard(force_refresh: bool = False) -> dict:
             "upcoming": len(upcoming_rows),
             "closed": len(closed_rows),
             "listed": len(listed_rows),
-            "with_gmp": len(all_with_gmp),
+            "with_gmp": len(gmp_tracker),
+            "active_gmp": len(active_with_gmp),
         },
         "hot_gmp": hot_gmp,
+        "gmp_tracker": gmp_tracker,
         "open": open_rows,
         "upcoming": upcoming_rows,
         "closed": closed_rows[:50],

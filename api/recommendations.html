@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Recommendations</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419; --surface: #161c24; --soft: #1d2530;
+      --border: rgba(148,163,184,0.16); --text: #f1f5f9; --muted: #8b98a8;
+      --green: #00d09c; --green-dim: rgba(0,208,156,0.14);
+      --red: #eb5b3c; --red-dim: rgba(235,91,60,0.14);
+      --amber: #f59e0b; --accent: #387ed1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; -webkit-font-smoothing: antialiased; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .wrap { max-width: 1360px; margin: 0 auto; padding: 16px 20px 56px; }
+    .navbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); padding: 11px 20px; }
+    .nav-inner { max-width: 1360px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { text-decoration: none; color: var(--text); }
+    .brand strong { display: block; font-size: 16px; }
+    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
+    .nav-links { display: flex; gap: 6px; }
+    .nlink { text-decoration: none; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .nlink.active { color: #fff; background: #00b386; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 17px; margin-bottom: 14px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 800; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 680px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 12px; padding: 12px 13px; }
+    .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 21px; font-weight: 800; margin-top: 2px; }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .trap-banner { margin-top: 12px; padding: 10px 13px; border-radius: 10px; background: rgba(235,91,60,0.10); border: 1px solid rgba(235,91,60,0.35); font-size: 12.2px; }
+    .trap-banner strong { color: var(--red); }
+
+    .filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .chip { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--muted); cursor: pointer; white-space: nowrap; }
+    .chip.active, .chip:hover { background: #00b386; color: #fff; border-color: #00b386; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .txt-in, .sel { padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 12.6px; font-weight: 600; outline: none; }
+    .btn { padding: 7px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 12.4px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .btn.primary { background: #00b386; color: #fff; border-color: #00b386; }
+    .btn.sm { padding: 6px 11px; font-size: 11.6px; }
+
+    .pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+    .pill.BUY { background: #00b386; color: #fff; }
+    .pill.AVOID { background: #eb5b3c; color: #fff; }
+    .pill.HOLD { background: #f59e0b; color: #1f1402; }
+    .ex-tag { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+
+    /* Cards Grid */
+    .rec-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 1060px) { .rec-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 680px) { .rec-grid { grid-template-columns: 1fr; } }
+    .rec-card { background: var(--soft); border: 1px solid var(--border); border-radius: 13px; padding: 14px; display: flex; flex-direction: column; gap: 9px; transition: border-color .15s, transform .15s; }
+    .rec-card:hover { border-color: #00b386; }
+    .rc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .rc-title { font-size: 15px; font-weight: 800; line-height: 1.25; }
+    .rc-sym { font-size: 11.2px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .rc-mid { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 10px; border-radius: 9px; background: var(--surface); border: 1px solid var(--border); }
+    .rc-price { font-size: 15.5px; font-weight: 800; }
+    .rc-hor { font-size: 11.6px; font-weight: 800; color: #00a87e; text-align: right; }
+    .rc-metric { font-size: 12px; font-weight: 700; }
+    .rc-why { font-size: 12px; color: var(--muted); flex: 1; }
+    .rc-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; }
+
+    /* Table View */
+    .table-wrap { overflow-x: auto; max-height: 620px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-size: 10.3px; text-transform: uppercase; letter-spacing: .04em; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr.click:hover { background: var(--green-dim); }
+    .note { font-size: 11.5px; color: var(--muted); margin-top: 12px; padding: 10px 12px; border-radius: 9px; background: var(--soft); border: 1px solid var(--border); }
+    .empty { padding: 30px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="/"><div><strong>AbhayQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div></a>
+      <div class="nav-links">
+        <a class="nlink active" href="/">Markets</a>
+        <a class="nlink" href="/outlook">Market Outlook</a>
+        <a class="nlink" href="/pro">Algo</a>
+        <a class="nlink" href="/advisor">AskBot</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- SUMMARY STRIP -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>Cross-Asset Recommendations</h3>
+          <div class="muted" style="font-size:12.2px;">Current market ideas screened across Indian Stocks, US Stocks, Mutual Funds, ETFs, Bonds &amp; SGB, IPOs, and SIFs — with suggested holding horizons.</div>
+        </div>
+        <button class="btn" onclick="loadRecs(true)">Refresh</button>
+      </div>
+      <div class="kpis" id="recKpis"><div class="empty">Screening current market picks…</div></div>
+      <div id="trapWrap"></div>
+    </div>
+
+    <!-- FILTER + RESULTS -->
+    <div class="card">
+      <div class="filter-row">
+        <div class="chips" id="catChips"></div>
+        <div class="controls">
+          <input id="recSearch" class="txt-in" type="text" placeholder="Filter name or metric..." oninput="renderRecs()" />
+          <select id="tagFilter" class="sel" onchange="renderRecs()">
+            <option value="ALL">All Actions</option>
+            <option value="BUY">Buy / SIP / Apply</option>
+            <option value="HOLD">Hold / Wait</option>
+            <option value="AVOID">Avoid</option>
+          </select>
+          <button class="btn sm" id="viewBtn" onclick="toggleView()">Table View</button>
+        </div>
+      </div>
+
+      <div id="recContainer"><div class="empty">Loading live recommendations…</div></div>
+      <div class="note" id="recDisclaimer">Algorithmic research screening based on live public data — educational prototype, not SEBI-registered investment advice.</div>
+    </div>
+  </main>
+
+  <script>
+    const CATS = ["All", "Indian Stocks", "US Stocks", "Mutual Funds", "ETFs", "Bonds & SGB", "IPO", "SIF"];
+    let ALL_PICKS = [];
+    let CUR_CAT = "All";
+    let CUR_ROWS = [];
+    let VIEW_MODE = "cards";
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function renderCatChips() {
+      document.getElementById("catChips").innerHTML = CATS.map(c => {
+        const cnt = c === "All" ? ALL_PICKS.length : ALL_PICKS.filter(x => x.asset_class === c).length;
+        return `<button class="chip ${c === CUR_CAT ? "active" : ""}" onclick="setCat('${c}')">${esc(c)}${ALL_PICKS.length ? ` (${cnt})` : ""}</button>`;
+      }).join("");
+    }
+
+    function setCat(c) {
+      CUR_CAT = c;
+      renderCatChips();
+      renderRecs();
+    }
+
+    function toggleView() {
+      VIEW_MODE = VIEW_MODE === "cards" ? "table" : "cards";
+      document.getElementById("viewBtn").textContent = VIEW_MODE === "cards" ? "Table View" : "Card View";
+      renderRecs();
+    }
+
+    function openPickIdx(idx) {
+      const r = CUR_ROWS[idx];
+      if (!r) return;
+      const tab = r.jump_tab || "stocks";
+      const id = encodeURIComponent(r.jump_id || "");
+      let url = null;
+      if (tab === "stocks" && id) url = `/stock/${id}`;
+      else if (tab === "us" && id) url = `/us-stocks?symbol=${id}`;
+      else if (tab === "mf" && id) url = `/mutual-funds?code=${id}`;
+      else if (tab === "etf" && id) url = `/etf?symbol=${id}`;
+      else if (tab === "bonds") url = `/bonds`;
+      else if (tab === "ipo") url = `/ipo`;
+      else if (tab === "sif") url = `/alt?view=sif`;
+
+      if (window.parent && typeof window.parent.openMarketAsset === "function" && window.parent !== window) {
+        window.parent.openMarketAsset(tab, url);
+      } else if (url) {
+        window.location.href = url;
+      }
+    }
+
+    function renderRecs() {
+      const q = (document.getElementById("recSearch").value || "").trim().toLowerCase();
+      const tf = document.getElementById("tagFilter").value;
+      CUR_ROWS = ALL_PICKS.filter(r => {
+        if (CUR_CAT !== "All" && r.asset_class !== CUR_CAT) return false;
+        if (tf !== "ALL" && r.tag !== tf) return false;
+        if (q) {
+          const hay = `${r.name} ${r.symbol} ${r.asset_class} ${r.metric} ${r.why} ${r.horizon}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const el = document.getElementById("recContainer");
+      if (!CUR_ROWS.length) {
+        el.innerHTML = `<div class="empty">No recommendations match your current filters.</div>`;
+        return;
+      }
+
+      if (VIEW_MODE === "table") {
+        el.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr>
+            <th>Asset Class</th><th>Name</th><th>Price / NAV</th><th>Action</th><th>Hold For</th><th>Key Metric</th><th>Why Now</th><th></th>
+          </tr></thead>
+          <tbody>
+            ${CUR_ROWS.map((r, i) => `<tr class="click">
+              <td><span class="ex-tag">${esc(r.asset_class)}</span></td>
+              <td><div style="font-weight:800;">${esc(r.name)}</div><div class="muted tnum" style="font-size:11px;">${esc(r.symbol)}</div></td>
+              <td class="tnum" style="font-weight:700;white-space:nowrap;">${esc(r.price)}</td>
+              <td><span class="pill ${esc(r.tag)}">${esc(r.action)}</span></td>
+              <td style="font-weight:700;color:var(--green);white-space:nowrap;">${esc(r.horizon)}</td>
+              <td class="tnum">${esc(r.metric)}</td>
+              <td class="muted" style="max-width:260px;">${esc(r.why)}</td>
+              <td><button class="btn primary sm" onclick="openPickIdx(${i})">Open</button></td>
+            </tr>`).join("")}
+          </tbody>
+        </table></div>`;
+        return;
+      }
+
+      el.innerHTML = `<div class="rec-grid">
+        ${CUR_ROWS.map((r, i) => `
+          <div class="rec-card">
+            <div class="rc-top">
+              <span class="ex-tag">${esc(r.asset_class)}</span>
+              <span class="pill ${esc(r.tag)}">${esc(r.action)}</span>
+            </div>
+            <div>
+              <div class="rc-title">${esc(r.name)}</div>
+              <div class="rc-sym tnum">${esc(r.symbol)}</div>
+            </div>
+            <div class="rc-mid">
+              <div class="rc-price tnum">${esc(r.price)}</div>
+              <div class="rc-hor">${esc(r.horizon)}</div>
+            </div>
+            <div class="rc-metric tnum">${esc(r.metric)}</div>
+            <div class="rc-why">${esc(r.why)}</div>
+            <div class="rc-foot">
+              <span class="muted" style="font-size:11px;">Hold horizon above</span>
+              <button class="btn primary sm" onclick="openPickIdx(${i})">Open</button>
+            </div>
+          </div>
+        `).join("")}
+      </div>`;
+    }
+
+    async function loadRecs(refresh = false) {
+      document.getElementById("recKpis").innerHTML = `<div class="empty">Refreshing live ideas across all asset classes…</div>`;
+      try {
+        const res = await fetch(`/api/recommendations?refresh=${refresh}`);
+        const d = await res.json();
+        ALL_PICKS = d.all_picks || [];
+        const buyCnt = ALL_PICKS.filter(x => x.tag === "BUY").length;
+        const holdCnt = ALL_PICKS.filter(x => x.tag === "HOLD").length;
+        const traps = d.skipped_traps || [];
+        document.getElementById("recKpis").innerHTML = `
+          <div class="kpi"><div class="lbl">Total Picks</div><div class="val tnum">${ALL_PICKS.length}</div><div class="sub">Across 7 asset classes</div></div>
+          <div class="kpi"><div class="lbl">Buy / SIP / Apply</div><div class="val tnum g">${buyCnt}</div><div class="sub">High-conviction entries</div></div>
+          <div class="kpi"><div class="lbl">Hold / Watch</div><div class="val tnum a">${holdCnt}</div><div class="sub">Staggered or wait for dip</div></div>
+          <div class="kpi"><div class="lbl">Traps Filtered</div><div class="val tnum r">${traps.length}</div><div class="sub">Auto-excluded premiums</div></div>
+        `;
+        document.getElementById("trapWrap").innerHTML = traps.length
+          ? `<div class="trap-banner"><strong>Auto-Excluded Overpay Traps:</strong> ${traps.map(t => esc(t)).join(" · ")} — trading well above fair iNAV right now.</div>`
+          : "";
+        if (d.disclaimer) document.getElementById("recDisclaimer").textContent = d.disclaimer;
+        renderCatChips();
+        renderRecs();
+      } catch (e) {
+        document.getElementById("recKpis").innerHTML = `<div class="empty r">Failed to load recommendations.</div>`;
+      }
+    }
+
+    renderCatChips();
+    loadRecs(false);
+  </script>
+</body>
+</html>

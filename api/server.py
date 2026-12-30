@@ -76,6 +76,8 @@ from src.alt_markets import (
 )
 from src.advisor_engine import ask_abhayquant, build_portfolio_plan
 from src.ipo_engine import get_ipo_dashboard, get_ipo_detail
+from src.us_stocks import analyze_us_stock, get_us_board
+from src.recommendations import get_market_recommendations
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -105,6 +107,14 @@ async def _no_store_html(request, call_next):
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon() -> Response:
     return Response(status_code=204)
+
+
+@app.get("/manifest.json", include_in_schema=False)
+def manifest_json() -> Response:
+    return Response(
+        content=MANIFEST_PATH.read_text(encoding="utf-8"),
+        media_type="application/manifest+json",
+    )
 broker = PaperBroker(initial_equity=100_000.0)
 DASHBOARD_PATH = Path(__file__).resolve().parent / "dashboard.html"
 SIMPLE_PATH = Path(__file__).resolve().parent / "simple.html"
@@ -118,6 +128,9 @@ BONDS_PATH = Path(__file__).resolve().parent / "bonds.html"
 ALT_PATH = Path(__file__).resolve().parent / "alt_markets.html"
 ADVISOR_PATH = Path(__file__).resolve().parent / "advisor.html"
 IPO_PATH = Path(__file__).resolve().parent / "ipo.html"
+US_PATH = Path(__file__).resolve().parent / "us_stocks.html"
+REC_PATH = Path(__file__).resolve().parent / "recommendations.html"
+MANIFEST_PATH = STATIC_DIR / "manifest.json"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
     ("^NSEI", "NIFTY 50"),
@@ -531,6 +544,36 @@ def api_ipo_detail(search_id: str = Query(...)) -> dict:
         return get_ipo_detail(search_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/us-stocks", response_class=HTMLResponse)
+def us_stocks_page() -> str:
+    """US Stocks Research, Live INR Conversion, Fundamentals & CPR Chart."""
+    return US_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/us/board")
+def api_us_board(refresh: bool = Query(False)) -> dict:
+    return get_us_board(force_refresh=refresh)
+
+
+@app.get("/api/us/analyze")
+def api_us_analyze(symbol: str = Query("NVDA"), refresh: bool = Query(False)) -> dict:
+    try:
+        return analyze_us_stock(symbol=symbol, force_refresh=refresh)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/recommendations", response_class=HTMLResponse)
+def recommendations_page() -> str:
+    """Live Cross-Asset Recommendations Hub across Stocks, US, MFs, ETFs, Bonds, IPO & SIF."""
+    return REC_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/recommendations")
+def api_recommendations(refresh: bool = Query(False)) -> dict:
+    return get_market_recommendations(force_refresh=refresh)
 
 
 @app.get("/simple-view", response_class=HTMLResponse)
