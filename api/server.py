@@ -607,8 +607,10 @@ class PrefsUpdateReq(BaseModel):
 
 class AdminSettingsReq(BaseModel):
     gemini_api_key: Optional[str] = None
-    smtp_email: Optional[str] = None
-    smtp_app_password: Optional[str] = None
+    email_provider: Optional[str] = None
+    sender_email: Optional[str] = None
+    brevo_api_key: Optional[str] = None
+    resend_api_key: Optional[str] = None
 
 
 @app.get("/account", response_class=HTMLResponse)
@@ -632,7 +634,8 @@ def api_auth_me(request: Request) -> dict:
         "admin_email_hint": "Abhaythakur093@gmail.com",
         "unread_admin_notifications": unread,
         "ai_configured": bool(get_setting("gemini_api_key", "GEMINI_API_KEY")),
-        "smtp_configured": bool(get_setting("smtp_email", "SMTP_EMAIL") and get_setting("smtp_app_password", "SMTP_APP_PASSWORD")),
+        "email_configured": get_admin_config_status()["email_configured"],
+        "email_provider": get_admin_config_status()["email_provider"],
     }
 
 
@@ -722,10 +725,14 @@ def api_admin_save_settings(req: AdminSettingsReq, request: Request) -> dict:
     _require_admin(request)
     if req.gemini_api_key is not None and req.gemini_api_key.strip():
         set_setting("gemini_api_key", req.gemini_api_key.strip())
-    if req.smtp_email is not None and req.smtp_email.strip():
-        set_setting("smtp_email", req.smtp_email.strip())
-    if req.smtp_app_password is not None and req.smtp_app_password.strip():
-        set_setting("smtp_app_password", req.smtp_app_password.strip())
+    if req.email_provider is not None and req.email_provider.strip():
+        set_setting("email_provider", req.email_provider.strip().lower())
+    if req.sender_email is not None and req.sender_email.strip():
+        set_setting("sender_email", req.sender_email.strip())
+    if req.brevo_api_key is not None and req.brevo_api_key.strip():
+        set_setting("brevo_api_key", req.brevo_api_key.strip())
+    if req.resend_api_key is not None and req.resend_api_key.strip():
+        set_setting("resend_api_key", req.resend_api_key.strip())
     return {"ok": True, "config": get_admin_config_status()}
 
 

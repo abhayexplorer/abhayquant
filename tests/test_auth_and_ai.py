@@ -33,7 +33,7 @@ def test_register_verify_login_reset_and_admin_notify(temp_auth_db):
         patch.object(auth_store, "send_otp_email", return_value={"email_sent": False, "delivery_mode": "preview", "preview_code": "123456"}),
         patch.object(auth_store, "send_whatsapp_message", return_value={"ok": True}) as mock_tg,
         patch.object(auth_store, "load_whatsapp_config", return_value={"telegram_bot_token": "tok", "telegram_chat_id": "123"}),
-        patch.object(auth_store, "_send_gmail_smtp", return_value=False),
+        patch.object(auth_store, "_send_email_api", return_value=False),
     ):
         start = auth_store.start_registration("Ravi Sharma", "ravi@example.com", "secret123")
         assert start["ok"] is True

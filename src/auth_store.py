@@ -28,6 +28,8 @@ from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import requests
+
 from src.notifier import load_whatsapp_config, send_whatsapp_message
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "abhayquant.db"
@@ -190,38 +192,77 @@ def _mask_secret(val: str) -> str:
 
 
 def get_admin_config_status() -> dict:
-    smtp_email = get_setting("smtp_email", "SMTP_EMAIL")
-    smtp_pw = get_setting("smtp_app_password", "SMTP_APP_PASSWORD")
+    provider = (get_setting("email_provider", "EMAIL_PROVIDER") or "preview").lower()
+    brevo_key = get_setting("brevo_api_key", "BREVO_API_KEY")
+    resend_key = get_setting("resend_api_key", "RESEND_API_KEY")
+    sender_email = get_setting("sender_email", "SENDER_EMAIL") or ADMIN_EMAIL
     gemini_key = get_setting("gemini_api_key", "GEMINI_API_KEY")
     wa_cfg = load_whatsapp_config()
+    email_ready = (provider == "brevo" and bool(brevo_key and sender_email)) or (
+        provider == "resend" and bool(resend_key and sender_email)
+    )
     return {
-        "smtp_configured": bool(smtp_email and smtp_pw),
-        "smtp_email": smtp_email,
-        "smtp_app_password_masked": _mask_secret(smtp_pw),
+        "email_provider": provider,
+        "email_configured": email_ready,
+        "smtp_configured": email_ready,
+        "sender_email": sender_email,
+        "brevo_configured": bool(brevo_key),
+        "brevo_api_key_masked": _mask_secret(brevo_key),
+        "resend_configured": bool(resend_key),
+        "resend_api_key_masked": _mask_secret(resend_key),
         "gemini_configured": bool(gemini_key),
         "gemini_api_key_masked": _mask_secret(gemini_key),
         "telegram_configured": bool(wa_cfg.get("telegram_bot_token") and wa_cfg.get("telegram_chat_id")),
     }
 
 
-def _send_gmail_smtp(to_email: str, subject: str, body: str) -> bool:
-    smtp_email = get_setting("smtp_email", "SMTP_EMAIL")
-    smtp_pw = get_setting("smtp_app_password", "SMTP_APP_PASSWORD")
-    if not smtp_email or not smtp_pw:
-        return False
-    msg = EmailMessage()
-    msg["From"] = f"AbhayQuant <{smtp_email}>"
-    msg["To"] = to_email
-    msg["Subject"] = subject
-    msg.set_content(body)
-    try:
-        ctx = ssl.create_default_context()
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ctx, timeout=12) as server:
-            server.login(smtp_email, smtp_pw)
-            server.send_message(msg)
-        return True
-    except Exception:
-        return False
+def _send_email_api(to_email: str, subject: str, body: str) -> bool:
+    """Send email over HTTPS via Brevo or Resend API — zero Gmail password needed."""
+    provider = (get_setting("email_provider", "EMAIL_PROVIDER") or "preview").lower()
+    sender_email = get_setting("sender_email", "SENDER_EMAIL") or ADMIN_EMAIL
+
+    if provider == "brevo":
+        key = get_setting("brevo_api_key", "BREVO_API_KEY")
+        if not key or not sender_email:
+            return False
+        try:
+            r = requests.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={"api-key": key, "Content-Type": "application/json", "Accept": "application/json"},
+                json={
+                    "sender": {"name": "AbhayQuant", "email": sender_email},
+                    "to": [{"email": to_email}],
+                    "subject": subject,
+                    "textContent": body,
+                },
+                timeout=12,
+            )
+            return 200 <= r.status_code < 300
+        except Exception:
+            return False
+
+    if provider == "resend":
+        key = get_setting("resend_api_key", "RESEND_API_KEY")
+        if not key:
+            return False
+        frm = sender_email if "@" in sender_email and not sender_email.endswith("@gmail.com") else "onboarding@resend.dev"
+        try:
+            r = requests.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={
+                    "from": f"AbhayQuant <{frm}>",
+                    "to": [to_email],
+                    "subject": subject,
+                    "text": body,
+                },
+                timeout=12,
+            )
+            return 200 <= r.status_code < 300
+        except Exception:
+            return False
+
+    return False
 
 
 def send_otp_email(to_email: str, code: str, purpose: str, name: str = "") -> dict:
@@ -233,7 +274,7 @@ def send_otp_email(to_email: str, code: str, purpose: str, name: str = "") -> di
         f"This code expires in 10 minutes. Do not share it with anyone.\n\n"
         f"— AbhayQuant · Equity Research & Algo"
     )
-    sent = _send_gmail_smtp(to_email, f"{label} — OTP {code}", body)
+    sent = _send_email_api(to_email, f"{label} — OTP {code}", body)
     return {
         "email_sent": sent,
         "delivery_mode": "email" if sent else "preview",
@@ -267,7 +308,7 @@ def notify_admin_new_user(name: str, email: str) -> dict:
     except Exception:
         pass
 
-    mail_sent = _send_gmail_smtp(
+    mail_sent = _send_email_api(
         ADMIN_EMAIL,
         f"AbhayQuant New Signup: {name}",
         f"A new investor just registered on AbhayQuant:\n\nName: {name}\nEmail: {email}\nTime: {ts}\n",
@@ -333,7 +374,7 @@ def start_registration(name: str, email: str, password: str) -> dict:
         "message": (
             f"A 6-digit OTP has been sent to {e}."
             if delivery["email_sent"]
-            else f"Email SMTP is not configured yet — use preview OTP below to verify {e} (Admin can connect Gmail SMTP in Account settings)."
+            else f"No email API key set yet — use the instant preview OTP below to verify {e}."
         ),
         **delivery,
     }
@@ -427,7 +468,7 @@ def start_password_reset(email: str) -> dict:
         "message": (
             f"A 6-digit password reset OTP has been sent to {e}."
             if delivery["email_sent"]
-            else f"Email SMTP is not configured yet — use preview OTP below to reset password for {e}."
+            else f"No email API key set yet — use the instant preview OTP below to reset password for {e}."
         ),
         **delivery,
     }
