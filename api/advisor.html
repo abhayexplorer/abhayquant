@@ -222,27 +222,6 @@
       if (res.portfolio_plan) renderPlan(res.portfolio_plan);
     }
 
-    async function loadSavedChatHistory() {
-      try {
-        const d = await (await fetch("/api/advisor/history")).json();
-        if (!d.authenticated || !(d.messages || []).length) return;
-        const log = document.getElementById("chatLog");
-        d.messages.forEach(m => {
-          const el = document.createElement("div");
-          if (m.role === "user") {
-            el.className = "msg user";
-            el.textContent = m.content;
-          } else {
-            el.className = "msg bot";
-            el.innerHTML = `<div class="b-title"><span>AbhayQuant AI</span><span class="ex-tag">saved</span></div><div style="white-space:pre-wrap;">${esc(m.content)}</div>`;
-          }
-          log.appendChild(el);
-        });
-        log.scrollTop = log.scrollHeight;
-      } catch (e) {}
-    }
-    loadSavedChatHistory();
-
     async function sendBot(preset = null) {
       const inp = document.getElementById("botInput");
       const q = (preset !== null ? preset : inp.value).trim();

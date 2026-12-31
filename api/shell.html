@@ -145,10 +145,6 @@
       border-radius: 8px; padding: 7px 14px; font-size: 14px; font-weight: 500; white-space: nowrap;
     }
     .theme-btn:hover { background: var(--soft); }
-    .acct-btn { position: relative; border: 1px solid var(--action); background: var(--action); color: var(--action-ink); border-radius: 8px; padding: 7px 14px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-    .acct-btn:hover { opacity: 0.9; }
-    .acct-dot { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--mid); border: 2px solid var(--surface); display: none; }
-    .acct-dot.show { display: block; }
 
     /* Asset Sub-Bar */
     .markets-subbar {
@@ -272,7 +268,6 @@
           <div id="gDrop" class="gdrop"></div>
         </div>
         <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">Light</button>
-        <button class="acct-btn" id="acctBtn" onclick="openTop('account')">Login<span class="acct-dot" id="acctDot"></span></button>
       </div>
     </div>
 
@@ -312,7 +307,6 @@
     <iframe id="frame-outlook" class="tab-frame" title="Market Outlook"></iframe>
     <iframe id="frame-algo" class="tab-frame" title="Algo"></iframe>
     <iframe id="frame-advisor" class="tab-frame" title="AskBot"></iframe>
-    <iframe id="frame-account" class="tab-frame" title="Account"></iframe>
   </main>
 
   <!-- Mobile Bottom Navigation Bar -->
@@ -355,7 +349,6 @@
       outlook: "/outlook?embed=1",
       algo: "/pro?embed=1",
       advisor: "/advisor?embed=1",
-      account: "/account?embed=1",
     };
     const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations", "sectors"]);
     const LOADED = {};
@@ -515,31 +508,7 @@
       "sectors": "sectors", "sector-leaders": "sectors", "leaders": "sectors",
       "outlook": "outlook", "market-outlook": "outlook", "algo": "algo",
       "advisor": "advisor", "bot": "advisor", "ask": "advisor", "askbot": "advisor",
-      "login": "account", "account": "account", "register": "account", "admin": "account", "signin": "account",
     };
-    async function refreshAuthBadge() {
-      try {
-        const d = await (await fetch("/api/auth/me")).json();
-        const btn = document.getElementById("acctBtn");
-        const dot = document.getElementById("acctDot");
-        if (!btn) return;
-        if (d.authenticated && d.user) {
-          const first = String(d.user.name || "Account").split(" ")[0];
-          btn.innerHTML = `${first}<span class="acct-dot ${d.unread_admin_notifications > 0 ? "show" : ""}" id="acctDot"></span>`;
-          btn.style.background = "var(--surface)";
-          btn.style.color = "var(--text)";
-          btn.style.borderColor = "var(--line2)";
-        } else {
-          btn.innerHTML = `Login<span class="acct-dot" id="acctDot"></span>`;
-          btn.style.background = "var(--action)";
-          btn.style.color = "var(--action-ink)";
-          btn.style.borderColor = "var(--action)";
-        }
-      } catch (e) {}
-    }
-    window.refreshAuthBadge = refreshAuthBadge;
-    window.applyShellTheme = applyShellTheme;
-    refreshAuthBadge();
     const target = hashMap[h] || "stocks";
     if (MARKET_ASSETS.has(target)) openMarketAsset(target);
     else openTop(target);

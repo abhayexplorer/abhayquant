@@ -1,37 +1,27 @@
 """Gemini-powered AI Research Assistant grounded on AbhayQuant live market data.
 
-When GEMINI_API_KEY is configured (env var or Admin Settings), AskBot answers
-freely in plain English using real-time AbhayQuant fundamentals, US stocks,
-IPO GMP, ETFs, Mutual Funds, and Sector Leaders as context.
-If no key is set yet, it gracefully falls back to the built-in live-data engine.
+Reads GEMINI_API_KEY from environment variables (optional).
+When no key is set, gracefully falls back to the built-in live-data engine.
 """
 
 from __future__ import annotations
 
+import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 import requests
 
 from src.advisor_engine import ask_abhayquant
-from src.auth_store import get_chat_history, get_setting, save_chat_message
 from src.ipo_engine import get_ipo_dashboard
 from src.sector_leaders import get_sector_leaders
 from src.us_stocks import analyze_us_stock
 
 
-def _gather_live_context(question: str, user: Optional[dict]) -> str:
+def _gather_live_context(question: str) -> str:
     q = (question or "").lower()
     parts: List[str] = []
 
-    if user:
-        prefs = user.get("prefs") or {}
-        parts.append(
-            f"User profile: Name={user.get('name')}, Risk={prefs.get('risk_profile','moderate')}, "
-            f"Horizon={prefs.get('horizon','Positional')}, Watchlist={', '.join(prefs.get('watchlist') or [])}."
-        )
-
-    # IPO GMP context
     if any(w in q for w in ("ipo", "gmp", "listing", "allotment", "grey market")):
         try:
             ip = get_ipo_dashboard()
@@ -45,7 +35,6 @@ def _gather_live_context(question: str, user: Optional[dict]) -> str:
         except Exception:
             pass
 
-    # Sector Leaders context
     if any(w in q for w in ("sector", "best", "top", "perform", "leader", "where to invest")):
         try:
             sl = get_sector_leaders()
@@ -56,7 +45,6 @@ def _gather_live_context(question: str, user: Optional[dict]) -> str:
         except Exception:
             pass
 
-    # US ticker detection (e.g., NVDA, AAPL, MSFT, TSLA, META, AMZN, GOOGL, SNOW)
     us_matches = re.findall(r"\b(NVDA|AAPL|MSFT|AMZN|GOOGL|META|TSLA|AVGO|AMD|ORCL|PLTR|SNOW|SPY|QQQ|NFLX|JPM|LLY)\b", question.upper())
     for sym in us_matches[:2]:
         try:
@@ -76,13 +64,10 @@ def ask_ai_assistant(question: str, user: Optional[dict] = None) -> dict:
     q = (question or "").strip()
     if not q:
         raise ValueError("Please type a question.")
-    uid = user["id"] if user else None
-    save_chat_message(uid, "user", q)
 
-    api_key = get_setting("gemini_api_key", "GEMINI_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if api_key:
-        ctx = _gather_live_context(q, user)
-        hist = get_chat_history(uid, limit=8) if uid else []
+        ctx = _gather_live_context(q)
         sys_prompt = (
             "You are AskBot, the AI research assistant inside AbhayQuant (Indian & US equity research platform). "
             "Be crisp, honest, data-driven, and easy to understand for Indian investors. Use plain English, no emojis, "
@@ -90,16 +75,10 @@ def ask_ai_assistant(question: str, user: Optional[dict] = None) -> dict:
             "educational research, not SEBI-registered investment advice.\n\n"
             + (f"CURRENT LIVE PLATFORM DATA:\n{ctx}" if ctx else "")
         )
-        contents = []
-        for m in hist[:-1]:
-            role = "user" if m["role"] == "user" else "model"
-            contents.append({"role": role, "parts": [{"text": m["content"]}]})
-        contents.append({"role": "user", "parts": [{"text": q}]})
-
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
         payload = {
             "system_instruction": {"parts": [{"text": sys_prompt}]},
-            "contents": contents,
+            "contents": [{"role": "user", "parts": [{"text": q}]}],
             "generationConfig": {"temperature": 0.4, "maxOutputTokens": 900},
         }
         try:
@@ -110,26 +89,19 @@ def ask_ai_assistant(question: str, user: Optional[dict] = None) -> dict:
                 if cands:
                     text = "".join(p.get("text", "") for p in (cands[0].get("content", {}).get("parts") or []))
                     if text.strip():
-                        ans = text.strip()
-                        save_chat_message(uid, "assistant", ans)
                         return {
                             "question": q,
-                            "answer": ans,
+                            "answer": text.strip(),
                             "engine": "gemini-2.0-flash",
                             "ai_enabled": True,
                         }
         except Exception:
             pass
 
-    # Seamless fallback to AbhayQuant's built-in live-data engine
     fb = ask_abhayquant(q)
-    ans = fb.get("answer") or ""
-    if not api_key:
-        ans += "\n\n(Note: Running on AbhayQuant Live Data Engine. Admin can add a Google Gemini API key in Account -> Admin Settings to unlock full conversational AI.)"
-    save_chat_message(uid, "assistant", ans)
     return {
         "question": q,
-        "answer": ans,
+        "answer": fb.get("answer") or "",
         "engine": "abhayquant-live",
         "ai_enabled": bool(api_key),
         "jump_tab": fb.get("jump_tab"),
