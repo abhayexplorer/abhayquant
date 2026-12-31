@@ -64,6 +64,7 @@ from src.trade_plan import (
 )
 from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
 from src.cpr import attach_cpr, summarize_latest_cpr
+from src.cpr_strategy import PivotBossConfig, STRATEGIES as CPR_STRATEGIES, run_pivot_boss_backtest
 from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_funds
 from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
 from src.compare_engine import POPULAR_BATTLES, compare_assets
@@ -675,6 +676,104 @@ def api_screener(
         },
     )
     return {**data, "filtered_count": len(rows), "rows": rows}
+
+
+@app.get("/api/cpr/strategies")
+def api_cpr_strategies() -> dict:
+    return {"strategies": CPR_STRATEGIES}
+
+
+@app.get("/api/cpr/backtest")
+def api_cpr_backtest(
+    symbol: str = Query("^NSEI"),
+    interval: str = Query("1d"),
+    strategy: str = Query("all_pivot_boss"),
+    capital: float = Query(100_000.0, gt=0),
+    risk_pct: float = Query(1.0, gt=0, le=10),
+    rr_target: float = Query(2.0, ge=1.0, le=5.0),
+    allow_short: bool = Query(True),
+) -> dict:
+    period = PERIOD_MAP.get(interval, "10y")
+    try:
+        raw = fetch_ohlcv(symbol=symbol.strip(), interval=interval, period=period, use_cache=True)
+        cfg = PivotBossConfig(
+            strategy=strategy if strategy in CPR_STRATEGIES else "all_pivot_boss",
+            allow_short=allow_short,
+            rr_target=rr_target,
+            initial_capital=capital,
+            risk_per_trade_pct=risk_pct,
+        )
+        return {"symbol": symbol.strip(), **run_pivot_boss_backtest(raw, interval=interval, cfg=cfg)}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/strategy/compare")
+def api_strategy_compare(
+    symbol: str = Query("^NSEI"),
+    interval: str = Query("1d"),
+    cpr_strategy: str = Query("all_pivot_boss"),
+    capital: float = Query(100_000.0, gt=0),
+    risk_pct: float = Query(1.0, gt=0, le=10),
+    rr_target: float = Query(2.0, ge=1.0, le=5.0),
+    allow_short: bool = Query(True),
+) -> dict:
+    """Run BOTH Strategy 1 (Fibonacci 0.382/0.618) AND Strategy 2 (CPR Pivot Boss) side-by-side."""
+    sym = symbol.strip()
+    period = PERIOD_MAP.get(interval, "10y")
+    try:
+        raw = fetch_ohlcv(symbol=sym, interval=interval, period=period, use_cache=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Strategy 1: Fibonacci 0.382 / 0.618
+    fib_cfg = StrategyConfig(
+        anchor=AnchorConfig(method="swing_pivot", pivot_left=5, pivot_right=5),
+        entry_mode="close_cross",
+        allow_short=allow_short,
+        sl_mode="fib_outer",
+        tp_mode="scale_be",
+        use_trend_filter=True,
+        use_rsi_filter=True,
+        eod_squareoff=(interval in ("5m", "15m")),
+        risk=RiskConfig(initial_capital=capital, risk_per_trade_pct=risk_pct),
+    )
+    fib_trades, fib_eq, _ = run_backtest(raw, fib_cfg)
+    fib_stats = compute_metrics(fib_trades, fib_eq, raw, capital, ANNUAL_MAP.get(interval, 252))
+    fib_final = float(fib_eq["equity"].iloc[-1]) if len(fib_eq) else capital
+    fib_ret = round(((fib_final - capital) / capital) * 100.0, 2)
+
+    # Strategy 2: CPR — Secrets of a Pivot Boss
+    pb_cfg = PivotBossConfig(
+        strategy=cpr_strategy if cpr_strategy in CPR_STRATEGIES else "all_pivot_boss",
+        allow_short=allow_short,
+        rr_target=rr_target,
+        initial_capital=capital,
+        risk_per_trade_pct=risk_pct,
+    )
+    cpr_res = run_pivot_boss_backtest(raw, interval=interval, cfg=pb_cfg)
+    cm = cpr_res["metrics"]
+
+    winner = "CPR (Pivot Boss)" if cm["total_return_pct"] > fib_ret else ("Fibonacci 0.382/0.618" if fib_ret > cm["total_return_pct"] else "TIE")
+    return {
+        "symbol": sym,
+        "interval": interval,
+        "bars": len(raw),
+        "cpr_period": cpr_res["cpr_period"],
+        "winner": winner,
+        "fibonacci": {
+            "label": "Strategy 1: Fibonacci (0.382 / 0.618)",
+            "initial_capital": round(capital, 2),
+            "final_equity": round(fib_final, 2),
+            "net_pnl": round(fib_final - capital, 2),
+            "total_return_pct": fib_ret,
+            "trades": int(fib_stats.get("trades") or 0),
+            "win_rate_pct": round(float(fib_stats.get("win_rate_pct") or fib_stats.get("win_rate") or 0.0), 2),
+            "profit_factor": round(float(fib_stats.get("profit_factor") or 0.0), 2),
+            "max_drawdown_pct": round(abs(float(fib_stats.get("max_drawdown_pct") or 0.0)), 2),
+        },
+        "cpr": cpr_res,
+    }
 
 
 @app.get("/simple-view", response_class=HTMLResponse)
