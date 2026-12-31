@@ -340,6 +340,20 @@
   <button onclick="openTop('advisor')" id="fabAsk" title="Open AskBot">AskBot</button>
 
   <script>
+    // Prevent AbhayQuant shell from EVER rendering nested inside an iframe (eliminates double-header glitches)
+    if (window.self !== window.top) {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const sym = sp.get("symbol");
+        if (sym && window.parent && typeof window.parent.openMarketAsset === "function") {
+          window.parent.openMarketAsset("stocks", `/stock/${encodeURIComponent(sym)}`);
+        } else if (window.parent && typeof window.parent.openMarketAsset === "function") {
+          window.parent.openMarketAsset("stocks");
+        } else {
+          window.top.location.replace(window.location.href);
+        }
+      } catch (e) {}
+    }
     const FRAME_URLS = {
       stocks: "/stock/RELIANCE.NS?embed=1",
       us: "/us-stocks?embed=1",

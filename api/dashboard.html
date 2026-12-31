@@ -223,6 +223,22 @@
       display: inline-flex; align-items: center; gap: 10px;
       background: var(--card2); border: 1px solid var(--border); padding: 5px 11px; border-radius: 9px; font-size: 12.5px;
     }
+    .desk-search-wrap { position: relative; }
+    .desk-drop {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 80;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      max-height: 320px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }
+    .desk-drop-item {
+      padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12.5px;
+    }
+    .desk-drop-item:hover { background: var(--card2); }
+    .desk-drop-item .mkt {
+      font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+      background: var(--card2); color: var(--muted); border: 1px solid var(--border);
+    }
+    tr.sc-active { background: rgba(47,191,131,0.08); }
   </style>
   <script src="/static/theme_bridge.js"></script>
 </head>
@@ -262,30 +278,15 @@
         </div>
 
         <div class="controls">
-          <div>
-            <label>Investment / Stock</label>
-            <select id="deskSymbol" onchange="runDesk()">
-              <option value="^NSEI" selected>NIFTY 50</option>
-              <option value="^NSEBANK">BANK NIFTY</option>
-              <option value="RELIANCE.NS">Reliance Industries</option>
-              <option value="TCS.NS">TCS</option>
-              <option value="HDFCBANK.NS">HDFC Bank</option>
-              <option value="INFY.NS">Infosys</option>
-              <option value="ICICIBANK.NS">ICICI Bank</option>
-              <option value="SBIN.NS">State Bank of India</option>
-              <option value="ITC.NS">ITC</option>
-              <option value="LT.NS">Larsen &amp; Toubro</option>
-              <option value="SUNPHARMA.NS">Sun Pharma</option>
-              <option value="M&M.NS">Mahindra &amp; Mahindra</option>
-              <option value="NTPC.NS">NTPC</option>
-              <option value="NVDA">NVIDIA (US)</option>
-              <option value="AAPL">Apple (US)</option>
-              <option value="MSFT">Microsoft (US)</option>
-              <option value="AMZN">Amazon (US)</option>
-              <option value="GOOGL">Alphabet (US)</option>
-              <option value="META">Meta Platforms (US)</option>
-              <option value="TSLA">Tesla (US)</option>
-            </select>
+          <div class="desk-search-wrap">
+            <label>Search ANY Stock, Index, US Ticker, Crypto or Gold</label>
+            <input id="deskSearch" type="text" autocomplete="off" value="NIFTY 50 (^NSEI)"
+                   placeholder="Type symbol or company name (e.g. RELIANCE, NVDA, TATAMOTORS, BTC)"
+                   onfocus="this.select(); onDeskSearch(true);"
+                   oninput="onDeskSearch(false)"
+                   onkeydown="if(event.key==='Enter'){enterDeskSearch();}" />
+            <input id="deskSymbol" type="hidden" value="^NSEI" />
+            <div id="deskDrop" class="desk-drop"></div>
           </div>
           <div>
             <label>Horizon</label>
@@ -335,6 +336,20 @@
           <h3>Chart</h3>
           <svg id="deskPriceSvg" viewBox="0 0 600 220"></svg>
         </div>
+      </div>
+
+      <div class="card table-wrap" id="deskPlaybookCard" style="display:none; margin-bottom:14px;">
+        <div class="btn-row" style="justify-content:space-between; margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0;">Historical Scenario Playbook</h3>
+            <span class="muted" style="font-size:12px;">The system automatically selects the #1 historically winning setup for each market scenario.</span>
+          </div>
+          <span id="deskScBadge" class="pill LONG">TODAY</span>
+        </div>
+        <table>
+          <thead><tr><th>Market Scenario</th><th>Status</th><th>Mode</th><th>Trades</th><th>Win Rate</th><th>Profit Factor</th><th>Net P&amp;L (₹)</th><th>Signal Rule</th></tr></thead>
+          <tbody id="deskPlaybookBody"></tbody>
+        </table>
       </div>
 
       <div class="card table-wrap">
@@ -1772,6 +1787,63 @@
         ${bars}`;
     }
 
+    let DESK_S_TIMER = null;
+    function onDeskSearch(showPreset = false) {
+      clearTimeout(DESK_S_TIMER);
+      const inp = document.getElementById("deskSearch");
+      const drop = document.getElementById("deskDrop");
+      if (!inp || !drop) return;
+      let q = inp.value.trim();
+      if (showPreset && q.includes("(") && q.includes(")")) q = "";
+      DESK_S_TIMER = setTimeout(async () => {
+        try {
+          const rows = await (await fetch(`/api/universal-search?${new URLSearchParams({ q, limit: "25" })}`)).json();
+          if (!rows || !rows.length) {
+            const rawSym = inp.value.trim().toUpperCase();
+            drop.innerHTML = rawSym
+              ? `<div class="desk-drop-item" onclick="pickDeskSymbol('${rawSym.replace(/'/g, "")}', '${rawSym.replace(/'/g, "")}')"><span>Analyze <b>${rawSym}</b></span><span class="mkt">DIRECT</span></div>`
+              : "";
+          } else {
+            drop.innerHTML = rows.map(r => {
+              const s = String(r.symbol || "").replace(/'/g, "");
+              const n = String(r.name || s).replace(/'/g, "");
+              const ex = String(r.exchange || r.market || "");
+              return `<div class="desk-drop-item" onclick="pickDeskSymbol('${s}', '${n} (${s})')">
+                <div><b>${r.name}</b> <span class="muted" style="font-size:11.5px;">${r.symbol}</span></div>
+                <span class="mkt">${ex}</span>
+              </div>`;
+            }).join("");
+          }
+          drop.style.display = drop.innerHTML ? "block" : "none";
+        } catch (e) { drop.style.display = "none"; }
+      }, 120);
+    }
+
+    function pickDeskSymbol(sym, displayLabel) {
+      document.getElementById("deskSymbol").value = sym;
+      document.getElementById("deskSearch").value = displayLabel || sym;
+      document.getElementById("deskDrop").style.display = "none";
+      runDesk();
+    }
+
+    function enterDeskSearch() {
+      const inp = document.getElementById("deskSearch");
+      const raw = (inp ? inp.value : "").trim();
+      if (!raw) return;
+      const m = raw.match(/\(([^)]+)\)\s*$/);
+      const sym = (m ? m[1] : raw).trim().toUpperCase();
+      document.getElementById("deskSymbol").value = sym;
+      document.getElementById("deskDrop").style.display = "none";
+      runDesk();
+    }
+
+    document.addEventListener("click", ev => {
+      if (!ev.target.closest(".desk-search-wrap")) {
+        const drop = document.getElementById("deskDrop");
+        if (drop) drop.style.display = "none";
+      }
+    });
+
     async function runDesk() {
       const style = document.getElementById("deskStyle").value;
       const sym = document.getElementById("deskSymbol").value;
@@ -1823,6 +1895,31 @@
 
         drawDeskEquity(d.equity_curve);
         drawDeskPrice(d.candles);
+
+        const pbCard = document.getElementById("deskPlaybookCard");
+        const pbBody = document.getElementById("deskPlaybookBody");
+        const pbRows = d.scenario_playbook || [];
+        if (pbCard && pbBody && pbRows.length) {
+          pbCard.style.display = "block";
+          document.getElementById("deskScBadge").textContent = d.live_scenario_label ? `TODAY: ${d.live_scenario_label}` : "ACTIVE";
+          pbBody.innerHTML = pbRows.map(r => {
+            const pCls = r.net_pnl > 0 ? "g" : (r.net_pnl < 0 ? "r" : "muted");
+            const hCls = r.action_hint === "ACTIVE EDGE" ? "PASS" : (r.action_hint === "WAIT / LOW EDGE" ? "FAIL" : "HOLD");
+            return `<tr class="${r.is_current ? "sc-active" : ""}">
+              <td><b>${r.label}</b></td>
+              <td>${r.is_current ? `<span class="pill LONG">TODAY</span>` : `<span class="muted">—</span>`}</td>
+              <td>${r.direction_mode}</td>
+              <td>${r.trades}</td>
+              <td>${r.trades ? r.win_rate_pct + "%" : "—"}</td>
+              <td>${r.trades ? r.profit_factor : "—"}</td>
+              <td class="${pCls}"><b>${r.trades ? ((r.net_pnl >= 0 ? "+" : "") + "₹" + fmt(r.net_pnl, 0)) : "—"}</b></td>
+              <td><span class="pill ${hCls}">${r.action_hint}</span></td>
+            </tr>`;
+          }).join("");
+        } else if (pbCard) {
+          pbCard.style.display = "none";
+        }
+
         document.getElementById("deskTradesBody").innerHTML = (d.trades || []).length
           ? d.trades.map(t => `<tr>
               <td>${t.entry_date}</td><td>${t.exit_date}</td>

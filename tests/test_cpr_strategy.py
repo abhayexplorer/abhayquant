@@ -7,11 +7,14 @@ import pandas as pd
 
 from src.cpr_strategy import (
     PivotBossConfig,
+    SCENARIO_LABELS,
     STRATEGIES,
     attach_pivot_boss_levels,
+    classify_bar_scenario,
     cpr_rule_for_interval,
     evaluate_cpr_5_gates,
     run_pivot_boss_backtest,
+    select_regime_adaptive_cpr,
 )
 
 
@@ -83,3 +86,17 @@ def test_upgraded_cpr_confluences_and_5_gates():
     assert g["trade_plan"]["buy"]["tp1"] > g["trade_plan"]["buy"]["entry"]
     assert g["trade_plan"]["sell"]["tp1"] < g["trade_plan"]["sell"]["entry"]
     assert g["h4"] > g["h3"] > g["l3"] > g["l4"]
+
+
+def test_regime_adaptive_cpr_playbook():
+    df = _synth_ohlcv("D", 420)
+    out = attach_pivot_boss_levels(df, interval="1d")
+    sc = classify_bar_scenario(out.iloc[-1])
+    assert sc in SCENARIO_LABELS
+
+    sel = select_regime_adaptive_cpr(df, interval="1d", capital=100_000, risk_pct=1.0)
+    assert sel["models_tested"] == len(STRATEGIES) * 2
+    assert sel["live_scenario"] in SCENARIO_LABELS
+    assert len(sel["playbook"]) == 4
+    assert sum(1 for r in sel["playbook"] if r["is_current"]) == 1
+    assert sel["chosen"]["metrics"]["initial_capital"] == 100_000.0

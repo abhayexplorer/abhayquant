@@ -64,7 +64,7 @@ from src.trade_plan import (
 )
 from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
 from src.cpr import attach_cpr, summarize_latest_cpr
-from src.cpr_strategy import PivotBossConfig, STRATEGIES as CPR_STRATEGIES, evaluate_cpr_5_gates, run_pivot_boss_backtest
+from src.cpr_strategy import PivotBossConfig, STRATEGIES as CPR_STRATEGIES, evaluate_cpr_5_gates, run_pivot_boss_backtest, select_regime_adaptive_cpr
 from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_funds
 from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
 from src.compare_engine import POPULAR_BATTLES, compare_assets
@@ -776,6 +776,77 @@ def api_strategy_compare(
     }
 
 
+@app.get("/api/universal-search")
+def api_universal_search(
+    q: str = Query(""),
+    limit: int = Query(25, ge=1, le=60),
+) -> list:
+    """Unified search across ALL instruments the site fetches:
+    2,678 NSE+BSE stocks + 10,333 US stocks/ETFs + major Indices, Crypto, Gold & Forex."""
+    ql = (q or "").strip().lower()
+    seen = set()
+    out: list = []
+
+    def _add(sym: str, name: str, market: str, exchange: str) -> None:
+        key = sym.upper()
+        if key in seen:
+            return
+        seen.add(key)
+        out.append({"symbol": sym, "name": name, "market": market, "exchange": exchange})
+
+    # 1. Core Indices, Crypto, Gold, Silver & Forex
+    core_presets = [
+        ("^NSEI", "NIFTY 50", "INDEX", "NSE"),
+        ("^NSEBANK", "BANK NIFTY", "INDEX", "NSE"),
+        ("^CNXIT", "NIFTY IT", "INDEX", "NSE"),
+        ("^BSESN", "SENSEX", "INDEX", "BSE"),
+        ("^GSPC", "S&P 500", "INDEX", "US"),
+        ("^IXIC", "NASDAQ Composite", "INDEX", "US"),
+        ("^DJI", "Dow Jones", "INDEX", "US"),
+        ("BTC-USD", "Bitcoin (BTC/USD)", "CRYPTO", "CRYPTO"),
+        ("ETH-USD", "Ethereum (ETH/USD)", "CRYPTO", "CRYPTO"),
+        ("GC=F", "Gold Futures", "COMMODITY", "COMEX"),
+        ("SI=F", "Silver Futures", "COMMODITY", "COMEX"),
+        ("USDINR=X", "USD / INR", "FOREX", "FX"),
+    ]
+    for sym, nm, mkt, ex in core_presets:
+        if not ql or ql in sym.lower() or ql in nm.lower() or ql in mkt.lower():
+            _add(sym, nm, mkt, ex)
+
+    # 2. All 2,678 NSE + BSE stocks
+    try:
+        in_rows = search_stocks(query=q.strip(), limit=min(limit, 18), exchange="ALL") if ql else search_stocks(query="", limit=10, exchange="ALL")
+        for r in in_rows:
+            _add(str(r.get("symbol") or ""), str(r.get("name") or r.get("symbol") or ""), "INDIA", str(r.get("exchange") or "NSE"))
+    except Exception:
+        pass
+
+    # 3. All 10,333 US stocks & ETFs
+    try:
+        us_rows = search_us_stocks(query=q.strip(), limit=min(limit, 12)) if ql else search_us_stocks(query="NVDA", limit=3)
+        for r in us_rows:
+            sym = str(r.get("symbol") or "")
+            if sym:
+                _add(sym, str(r.get("name") or sym), "US", str(r.get("exchange") or "US"))
+    except Exception:
+        pass
+
+    # Exact prefix matches float to the top
+    if ql:
+        out.sort(
+            key=lambda x: (
+                0 if x["symbol"].lower() == ql else (
+                    1 if x["symbol"].lower().startswith(ql) else (
+                        2 if x["name"].lower().startswith(ql) else 3
+                    )
+                ),
+                0 if x["market"] == "INDEX" else (1 if x["market"] == "INDIA" else 2),
+                len(x["symbol"]),
+            )
+        )
+    return out[:limit]
+
+
 @app.get("/api/auto-best-strategy")
 def api_auto_best_strategy(
     symbol: str = Query("^NSEI"),
@@ -813,38 +884,21 @@ def api_auto_best_strategy(
         return (ret_pct / eff_dd) * 10.0 + (min(pf, 4.0) - 1.0) * 12.0 - max(0.0, dd_pct - 12.0) * 1.5
 
     candidates = []
+    regime_info = None
 
-    # Engine S2: All 9 upgraded institutional CPR variants (Long-Only & Long+Short)
+    # Engine S2: Regime-Adaptive Historical CPR Selector (all 18 variants + 4-Scenario Playbook!)
     if eng in ("S2", "AUTO"):
-        for pb_mode in (
-            "all_pivot_boss",
-            "kgs_narrow_pdh",
-            "inside_value_breakout",
-            "camarilla_cpr_confluence",
-            "wide_cpr_reversion",
-            "pivot_trend_pullback",
-            "narrow_cpr_breakout",
-            "pdh_pdl_breakout",
-            "virgin_cpr_reversal",
-        ):
-            for allow_s in (False, True):
-                try:
-                    res = run_pivot_boss_backtest(
-                        raw,
-                        interval=iv,
-                        cfg=PivotBossConfig(
-                            strategy=pb_mode,
-                            allow_short=allow_s,
-                            rr_target=2.0,
-                            initial_capital=capital,
-                            risk_per_trade_pct=risk_pct,
-                        ),
-                    )
-                    m = res["metrics"]
-                    score = _risk_adj_score(m["total_return_pct"], m["max_dd_pct"] if "max_dd_pct" in m else m["max_drawdown_pct"], m["profit_factor"], m["trades"])
-                    candidates.append(("S2", score, res, m))
-                except Exception:
-                    continue
+        try:
+            regime_info = select_regime_adaptive_cpr(raw, interval=iv, capital=capital, risk_pct=risk_pct)
+            ch = regime_info["chosen"]
+            m = ch["metrics"]
+            score = _risk_adj_score(m["total_return_pct"], m["max_dd_pct"] if "max_dd_pct" in m else m["max_drawdown_pct"], m["profit_factor"], m["trades"])
+            # Slight bonus when matched directly to today's historical scenario edge
+            if regime_info["matched_live_scenario"]:
+                score += 5.0
+            candidates.append(("S2", score, ch, m))
+        except Exception:
+            pass
 
     # Engine S1: Retracement Trend Engine (Long-Only & Long+Short)
     if eng in ("S1", "AUTO"):
@@ -946,7 +1000,7 @@ def api_auto_best_strategy(
         raise HTTPException(status_code=400, detail=f"Could not optimize strategy for {sym}.")
 
     candidates.sort(key=lambda x: x[1], reverse=True)
-    _, best_score, best_res, bm = candidates[0]
+    best_eng, best_score, best_res, bm = candidates[0]
     L = best_res["live"]
     raw_sig = L.get("signal") or "HOLD"
     action = "BUY NOW" if raw_sig == "LONG" else ("SELL NOW" if raw_sig == "SHORT" else "WAIT (Safe Hold)")
@@ -964,17 +1018,33 @@ def api_auto_best_strategy(
         if tp_p:
             exp_profit_rs = round(abs(tp_p - entry_p) * qty, 0)
 
+    total_tested = (regime_info["models_tested"] if regime_info else 0) + (2 if eng in ("S1", "AUTO") else 0)
+    sc_label = regime_info["live_scenario_label"] if regime_info else None
+    sc_matched = bool(regime_info and regime_info["matched_live_scenario"])
+    if best_eng == "S2" and sc_label:
+        if sc_matched:
+            reason_txt = f"Scenario detected: {sc_label}. Auto-applied #1 historically proven setup for this regime ({bm['total_return_pct']:+.2f}% return, -{bm['max_drawdown_pct']:.2f}% max DD across {total_tested} models)."
+        else:
+            reason_txt = f"Scenario detected: {sc_label}. Auto-applied best overall risk-adjusted setup ({bm['total_return_pct']:+.2f}% return, -{bm['max_drawdown_pct']:.2f}% max DD across {total_tested} models)."
+    else:
+        reason_txt = f"Best risk-adjusted setup auto-applied from {max(total_tested, len(candidates))} tested models: {bm['total_return_pct']:+.2f}% return with -{bm['max_drawdown_pct']:.2f}% max drawdown."
+
     return {
         "symbol": sym,
         "style": st,
+        "engine": best_eng,
         "holding_label": hold_lbl,
         "capital": round(capital, 0),
         "risk_pct": risk_pct,
-        "models_tested": len(candidates),
+        "models_tested": max(total_tested, len(candidates)),
+        "live_scenario": regime_info["live_scenario"] if regime_info else None,
+        "live_scenario_label": sc_label,
+        "matched_live_scenario": sc_matched,
+        "scenario_playbook": regime_info["playbook"] if (regime_info and best_eng == "S2") else [],
         "action": action,
         "raw_signal": raw_sig,
         "bias": bias,
-        "reason": f"Best risk-adjusted setup auto-applied from {len(candidates)} tested models: {bm['total_return_pct']:+.2f}% return with -{bm['max_drawdown_pct']:.2f}% max drawdown.",
+        "reason": reason_txt,
         "close": L.get("close"),
         "plan": {
             "entry": entry_p,

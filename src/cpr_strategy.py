@@ -727,6 +727,7 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
                         "qty": round(pos["qty"], 2),
                         "net_pnl": round(net, 2),
                         "result": result,
+                        "scenario": pos.get("scenario", "TRENDING_VALUE"),
                     }
                 )
                 pos = None
@@ -748,6 +749,7 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
                             "tp": sig["tp"],
                             "qty": qty,
                             "entry_date": str(pd.to_datetime(ts).date()),
+                            "scenario": classify_bar_scenario(row),
                         }
                         trades_in_period += 1
 
@@ -807,6 +809,26 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
     if eq_curve and eq_slim[-1] != eq_curve[-1]:
         eq_slim.append(eq_curve[-1])
 
+    # Per-scenario historical performance stats across ALL trades (for Regime-Adaptive Playbook!)
+    scenario_stats: Dict[str, dict] = {}
+    for sc_key in SCENARIO_LABELS:
+        sc_t = [t for t in trades if t.get("scenario") == sc_key]
+        if not sc_t:
+            continue
+        sc_w = [t for t in sc_t if t["net_pnl"] > 0]
+        sc_l = [t for t in sc_t if t["net_pnl"] <= 0]
+        sc_gp = sum(t["net_pnl"] for t in sc_w)
+        sc_gl = abs(sum(t["net_pnl"] for t in sc_l))
+        sc_pf = round(sc_gp / sc_gl, 2) if sc_gl > 0 else (9.99 if sc_gp > 0 else 0.0)
+        sc_net = round(sum(t["net_pnl"] for t in sc_t), 2)
+        sc_wr = round((len(sc_w) / len(sc_t)) * 100.0, 1)
+        scenario_stats[sc_key] = {
+            "trades": len(sc_t),
+            "win_rate_pct": sc_wr,
+            "profit_factor": sc_pf,
+            "net_pnl": sc_net,
+        }
+
     return {
         "strategy": cfg.strategy,
         "strategy_label": STRATEGIES.get(cfg.strategy, cfg.strategy),
@@ -815,6 +837,8 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
         "high_label": hi_lbl,
         "low_label": lo_lbl,
         "bars": len(df),
+        "live_scenario": classify_bar_scenario(last),
+        "scenario_stats": scenario_stats,
         "live": {
             "close": round(lc, 2),
             "tc": round(tc_v, 2) if tc_v is not None else None,
@@ -853,4 +877,152 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
         "equity_curve": eq_slim,
         "trades": list(reversed(trades))[:60],
         "candles": candles,
+    }
+
+
+SCENARIO_LABELS: Dict[str, str] = {
+    "COMPRESSION_BREAKOUT": "Compression / Breakout",
+    "TRENDING_VALUE": "Trending Value",
+    "RANGE_BOUND": "Range-Bound / Chop",
+    "KEY_ZONE_REVERSAL": "Key Zone Bounce",
+}
+
+
+def classify_bar_scenario(row: pd.Series) -> str:
+    """Strictly causal market scenario classifier using only completed prior-period CPR/Virgin/Golden data."""
+    wr = row.get("pb_width_ratio")
+    wr_v = float(wr) if pd.notna(wr) else 1.0
+    val_rel = str(row.get("pb_value_rel") or "")
+    c = float(row["Close"]) if pd.notna(row.get("Close")) else 0.0
+
+    # 1. Compression / Breakout coil (Narrow CPR or Two-Day Inside Value)
+    if wr_v <= 0.78 or val_rel == "INSIDE VALUE":
+        return "COMPRESSION_BREAKOUT"
+
+    # 2. Range-Bound / Chop (Wide CPR or Outside/Unchanged Value)
+    if wr_v >= 1.25 or val_rel in ("OUTSIDE VALUE", "UNCHANGED VALUE"):
+        return "RANGE_BOUND"
+
+    # 3. Key Zone Bounce (near untouched Virgin CPR or Golden Pivot Zone <= 1.2%)
+    vt = row.get("pb_virgin_top")
+    vb = row.get("pb_virgin_bot")
+    gz = row.get("pb_golden_zone")
+    if c > 0:
+        if pd.notna(vt) and pd.notna(vb):
+            mid_v = (float(vt) + float(vb)) / 2.0
+            if abs(c - mid_v) / c <= 0.012:
+                return "KEY_ZONE_REVERSAL"
+        if pd.notna(gz) and abs(c - float(gz)) / c <= 0.008:
+            return "KEY_ZONE_REVERSAL"
+
+    # 4. Default directional Trending Value regime
+    return "TRENDING_VALUE"
+
+
+def select_regime_adaptive_cpr(
+    raw_df: pd.DataFrame,
+    interval: str = "1d",
+    capital: float = 100_000.0,
+    risk_pct: float = 1.0,
+) -> dict:
+    """Evaluate all 18 CPR variants (9 setups x Long-Only & Long/Short), build a historical
+    Scenario -> Best Strategy Playbook, detect TODAY's live scenario, and auto-select
+    the #1 historically proven setup for TODAY's exact market condition."""
+    all_runs: List[dict] = []
+    for strat_key in STRATEGIES:
+        for allow_s in (False, True):
+            try:
+                r = run_pivot_boss_backtest(
+                    raw_df,
+                    interval=interval,
+                    cfg=PivotBossConfig(
+                        strategy=strat_key,
+                        allow_short=allow_s,
+                        rr_target=2.0,
+                        initial_capital=capital,
+                        risk_per_trade_pct=risk_pct,
+                    ),
+                )
+                r["_allow_short"] = allow_s
+                all_runs.append(r)
+            except Exception:
+                continue
+
+    if not all_runs:
+        raise ValueError("No valid CPR backtest runs produced.")
+
+    def _overall_score(m: dict) -> float:
+        n = int(m.get("trades") or 0)
+        if n < 5:
+            return -999.0 + n
+        ret = float(m.get("total_return_pct") or 0.0)
+        dd = max(abs(float(m.get("max_drawdown_pct") or 0.0)), 2.5)
+        pf = float(m.get("profit_factor") or 0.0)
+        return (ret / dd) * 10.0 + (min(pf, 4.0) - 1.0) * 12.0 - max(0.0, dd - 12.0) * 1.5
+
+    all_runs.sort(key=lambda r: _overall_score(r["metrics"]), reverse=True)
+    overall_best = all_runs[0]
+    live_scenario = overall_best.get("live_scenario") or "TRENDING_VALUE"
+
+    # Build Historical Scenario Playbook (each scenario -> its #1 proven model from history)
+    playbook: List[dict] = []
+    best_for_live = None
+    for sc_key, sc_label in SCENARIO_LABELS.items():
+        ranked = []
+        for r in all_runs:
+            st = (r.get("scenario_stats") or {}).get(sc_key)
+            if not st or st["trades"] < 3:
+                continue
+            sc_score = (st["net_pnl"] / max(capital * 0.02, 1.0)) * 6.0 + (min(st["profit_factor"], 4.0) - 1.0) * 14.0 + (st["win_rate_pct"] - 45.0) * 0.25
+            ranked.append((sc_score, st, r))
+        if ranked:
+            ranked.sort(key=lambda x: x[0], reverse=True)
+            _, best_st, best_r = ranked[0]
+            has_edge = best_st["profit_factor"] >= 1.05 and best_st["net_pnl"] > 0
+            playbook.append(
+                {
+                    "scenario": sc_key,
+                    "label": sc_label,
+                    "is_current": sc_key == live_scenario,
+                    "model_code": f"S2-{len(playbook) + 1}",
+                    "direction_mode": "Long & Short" if best_r["_allow_short"] else "Long Only",
+                    "trades": best_st["trades"],
+                    "win_rate_pct": best_st["win_rate_pct"],
+                    "profit_factor": best_st["profit_factor"],
+                    "net_pnl": best_st["net_pnl"],
+                    "action_hint": "ACTIVE EDGE" if has_edge else "WAIT / LOW EDGE",
+                    "fallback": False,
+                }
+            )
+            if sc_key == live_scenario and has_edge:
+                best_for_live = (best_r, best_st)
+        else:
+            playbook.append(
+                {
+                    "scenario": sc_key,
+                    "label": sc_label,
+                    "is_current": sc_key == live_scenario,
+                    "model_code": "S2-AUTO",
+                    "direction_mode": "Long & Short" if overall_best["_allow_short"] else "Long Only",
+                    "trades": 0,
+                    "win_rate_pct": 0.0,
+                    "profit_factor": 0.0,
+                    "net_pnl": 0.0,
+                    "action_hint": "INSUFFICIENT HISTORY",
+                    "fallback": True,
+                }
+            )
+
+    chosen = best_for_live[0] if best_for_live is not None else overall_best
+    chosen_stats = best_for_live[1] if best_for_live is not None else None
+    matched_live = best_for_live is not None
+
+    return {
+        "chosen": chosen,
+        "models_tested": len(all_runs),
+        "live_scenario": live_scenario,
+        "live_scenario_label": SCENARIO_LABELS.get(live_scenario, live_scenario),
+        "matched_live_scenario": matched_live,
+        "live_scenario_stats": chosen_stats,
+        "playbook": playbook,
     }

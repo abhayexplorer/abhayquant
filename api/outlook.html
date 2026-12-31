@@ -461,7 +461,11 @@
     }
 
     function openStock(sym) {
-      window.location.href = `/?symbol=${encodeURIComponent(sym)}&group=${encodeURIComponent(activeGroup)}`;
+      if (window.self !== window.top && window.parent && typeof window.parent.openMarketAsset === "function") {
+        window.parent.openMarketAsset("stocks", `/stock/${encodeURIComponent(sym)}`);
+        return;
+      }
+      window.location.href = `/stock/${encodeURIComponent(sym)}`;
     }
 
     function refreshIndex() { loadAll(true); }
