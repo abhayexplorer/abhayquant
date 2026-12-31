@@ -79,6 +79,7 @@ from src.ipo_engine import get_ipo_dashboard, get_ipo_detail, get_ipo_gmp_histor
 from src.us_stocks import analyze_us_stock, get_us_board, search_us_stocks
 from src.recommendations import get_market_recommendations
 from src.sector_leaders import get_sector_leaders
+from src.analyst_hub import analyze_stock_analysts, get_analyst_dashboard
 from src.ai_assistant import ask_ai_assistant
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
@@ -133,6 +134,7 @@ IPO_PATH = Path(__file__).resolve().parent / "ipo.html"
 US_PATH = Path(__file__).resolve().parent / "us_stocks.html"
 REC_PATH = Path(__file__).resolve().parent / "recommendations.html"
 SECTOR_LEADERS_PATH = Path(__file__).resolve().parent / "sector_leaders.html"
+ANALYST_PATH = Path(__file__).resolve().parent / "analyst_calls.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
@@ -602,6 +604,25 @@ def sector_leaders_page() -> str:
 @app.get("/api/sector-leaders")
 def api_sector_leaders(refresh: bool = Query(False)) -> dict:
     return get_sector_leaders(force_refresh=refresh)
+
+
+@app.get("/analyst-calls", response_class=HTMLResponse)
+def analyst_calls_page() -> str:
+    """Unified multi-source analyst recommendations, targets & brokerage calls hub."""
+    return ANALYST_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/analysts/dashboard")
+def api_analysts_dashboard(refresh: bool = Query(False)) -> dict:
+    return get_analyst_dashboard(force_refresh=refresh)
+
+
+@app.get("/api/analysts/stock")
+def api_analysts_stock(symbol: str = Query("RELIANCE.NS"), refresh: bool = Query(False)) -> dict:
+    try:
+        return analyze_stock_analysts(symbol=symbol, force_refresh=refresh)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/simple-view", response_class=HTMLResponse)
