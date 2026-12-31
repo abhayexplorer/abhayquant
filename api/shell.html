@@ -271,7 +271,7 @@
       </div>
     </div>
 
-    <!-- MARKETS ASSET-CLASS SWITCHER (11 TABS) -->
+    <!-- MARKETS ASSET-CLASS SWITCHER (12 TABS) -->
     <div class="markets-subbar visible" id="marketsSubbar">
       <div class="sub-pills" role="tablist" aria-label="Markets">
         <button class="sp active" data-asset="stocks" onclick="openMarketAsset('stocks')">Stocks</button>
@@ -285,6 +285,7 @@
         <button class="sp" data-asset="products" onclick="openMarketAsset('products')">Market Products</button>
         <button class="sp" data-asset="compare" onclick="openMarketAsset('compare')">Compare</button>
         <button class="sp" data-asset="recommendations" onclick="openMarketAsset('recommendations')">Recommendations</button>
+        <button class="sp" data-asset="sectors" onclick="openMarketAsset('sectors')">Sector Leaders</button>
       </div>
     </div>
   </header>
@@ -302,6 +303,7 @@
     <iframe id="frame-products" class="tab-frame" title="Market Products"></iframe>
     <iframe id="frame-compare" class="tab-frame" title="Compare"></iframe>
     <iframe id="frame-recommendations" class="tab-frame" title="Recommendations"></iframe>
+    <iframe id="frame-sectors" class="tab-frame" title="Sector Leaders"></iframe>
     <iframe id="frame-outlook" class="tab-frame" title="Market Outlook"></iframe>
     <iframe id="frame-algo" class="tab-frame" title="Algo"></iframe>
     <iframe id="frame-advisor" class="tab-frame" title="AskBot"></iframe>
@@ -343,11 +345,12 @@
       products: "/alt?view=products&embed=1",
       compare: "/compare?embed=1",
       recommendations: "/recommendations?embed=1",
+      sectors: "/sector-leaders?embed=1",
       outlook: "/outlook?embed=1",
       algo: "/pro?embed=1",
       advisor: "/advisor?embed=1",
     };
-    const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations"]);
+    const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations", "sectors"]);
     const LOADED = {};
     let THEME = "dark";
     try {
@@ -502,6 +505,7 @@
       "etf": "etf", "bonds": "bonds", "ipo": "ipo",
       "aif": "aif", "sif": "sif", "products": "products", "compare": "compare",
       "recommendations": "recommendations", "recs": "recommendations", "picks": "recommendations",
+      "sectors": "sectors", "sector-leaders": "sectors", "leaders": "sectors",
       "outlook": "outlook", "market-outlook": "outlook", "algo": "algo",
       "advisor": "advisor", "bot": "advisor", "ask": "advisor", "askbot": "advisor",
     };

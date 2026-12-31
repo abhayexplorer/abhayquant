@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -8,118 +8,121 @@
   <script src="/static/lightweight-charts.js"></script>
   <style>
     :root {
-      --bg: #0f1419; --surface: #161c24; --soft: #1d2530;
-      --border: rgba(148,163,184,0.16); --text: #f1f5f9; --muted: #8b98a8;
-      --green: #00d09c; --green-dim: rgba(0,208,156,0.14);
-      --red: #eb5b3c; --red-dim: rgba(235,91,60,0.14);
-      --amber: #f59e0b; --accent: #387ed1;
+      --bg: #080d12; --surface: #0f161d; --soft: #18222b;
+      --line: #212d38; --line2: #364653; --border: #212d38;
+      --text: #e6edf2; --muted: #94a4b1; --link: #86b8ea;
+      --action: #e6edf2; --action-ink: #080d12;
+      --green: #2fbf83; --red: #f4665a; --amber: #e5b04c; --accent: #86b8ea;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; -webkit-font-smoothing: antialiased; }
+    body { margin: 0; font-family: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; font-variant-numeric: tabular-nums; overflow-x: hidden; }
     .tnum { font-variant-numeric: tabular-nums; }
     .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
-    .wrap { max-width: 1360px; margin: 0 auto; padding: 16px 20px 56px; }
-    .navbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); padding: 11px 20px; }
-    .nav-inner { max-width: 1360px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .brand { text-decoration: none; color: var(--text); }
-    .brand strong { display: block; font-size: 16px; }
-    .brand small { display: block; font-size: 10.5px; color: var(--muted); }
-    .nav-links { display: flex; gap: 6px; }
-    .nlink { text-decoration: none; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
-    .nlink.active { color: #fff; background: #00b386; }
-
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 17px; margin-bottom: 14px; }
+    .wrap { max-width: 1420px; margin: 0 auto; padding: 14px 18px 48px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin-bottom: 12px; min-width: 0; }
     .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-    .card-head h3 { margin: 0; font-size: 15.5px; font-weight: 800; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
 
-    .search-row { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
-    .search-input { flex: 1; min-width: 210px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 14px; font-weight: 600; outline: none; }
-    .search-input:focus { border-color: #00b386; }
-    .btn { padding: 9px 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font-size: 12.8px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-    .btn.primary { background: #00b386; color: #fff; border-color: #00b386; }
-    .btn.active-toggle { background: #00b386; color: #fff; border-color: #00b386; }
-    .btn.sm { padding: 6px 11px; font-size: 11.8px; }
+    .search-wrap { position: relative; flex: 1; min-width: 220px; }
+    .search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .search-input { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--soft); color: var(--text); font-size: 14px; outline: none; }
+    .drop { position: absolute; top: calc(100% + 5px); left: 0; right: 0; z-index: 80; background: var(--surface); border: 1px solid var(--line2); border-radius: 8px; max-height: 300px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.28); }
+    .drop-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+    .drop-item:last-child { border-bottom: 0; }
+    .drop-item:hover { background: var(--soft); }
+
+    .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    .btn.primary, .btn.active-toggle { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+    .btn.sm { padding: 5px 11px; font-size: 12px; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-    .chip { padding: 5px 11px; border-radius: 999px; font-size: 11.8px; font-weight: 700; background: var(--soft); border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
-    .chip:hover, .chip.active { background: #00b386; color: #fff; border-color: #00b386; }
+    .chip { padding: 4px 11px; border-radius: 99px; font-size: 12px; font-weight: 500; background: var(--surface); border: 1px solid var(--line2); color: var(--muted); cursor: pointer; }
+    .chip:hover, .chip.active { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
 
-    .hero { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-    .hero-left h2 { margin: 0 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-    .hero-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12.2px; color: var(--muted); margin-top: 4px; }
+    .hero { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .hero-left h2 { margin: 0 0 5px; font-size: 24px; font-weight: 600; letter-spacing: -0.015em; }
+    .hero-meta { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
     .hero-price { text-align: right; }
-    .price-big { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
-    .price-inr { font-size: 14px; font-weight: 700; color: var(--muted); margin-top: 3px; }
+    .price-big { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+    .price-inr { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
     @media (max-width: 680px) { .hero-price { text-align: left; } .price-big { font-size: 24px; } }
 
-    .pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
-    .pill.BUY { background: #00b386; color: #fff; }
-    .pill.AVOID { background: #eb5b3c; color: #fff; }
-    .pill.HOLD { background: #f59e0b; color: #1f1402; }
-    .ex-tag { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+    .pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+    .ex-tag { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 99px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
 
-    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-    @media (max-width: 960px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
-    @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
-    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 12px; padding: 12px 13px; }
-    .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
-    .kpi .val { font-size: 18px; font-weight: 800; margin-top: 3px; }
-    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 960px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 8px; padding: 11px 13px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .kpi .val { font-size: 19px; font-weight: 600; margin-top: 2px; }
+    .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 
-    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
-    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
-    .checklist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; font-size: 12.6px; }
-    .checklist li { padding: 8px 11px; border-radius: 9px; background: var(--soft); border: 1px solid var(--border); }
-    .checklist.pro li { border-left: 3px solid #00b386; }
-    .checklist.con li { border-left: 3px solid #eb5b3c; }
+    .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
+    .checklist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .checklist li { padding: 8px 11px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); }
 
-    .chart-box { width: 100%; height: 390px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
-    @media (max-width: 680px) { .chart-box { height: 290px; } }
-    .level-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 11.8px; }
-    .lvl-chip { padding: 4px 10px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); font-weight: 700; }
+    .subtabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .stab { padding: 6px 13px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--muted); font-size: 12.8px; font-weight: 500; cursor: pointer; }
+    .stab.active { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+
+    .chart-box { width: 100%; height: 390px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
+    @media (max-width: 680px) { .chart-box { height: 280px; } }
+    .level-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; }
+    .lvl-chip { padding: 4px 10px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); font-weight: 500; }
 
     .table-wrap { overflow-x: auto; max-height: 540px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.6px; }
-    th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-size: 10.3px; text-transform: uppercase; letter-spacing: .04em; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-    td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    tr.click:hover { background: var(--green-dim); cursor: pointer; }
-    tr.active-row { background: var(--green-dim); font-weight: 700; }
-    .note { font-size: 11.8px; color: var(--muted); margin-top: 8px; padding: 9px 12px; border-radius: 9px; background: var(--soft); border: 1px solid var(--border); }
-    .empty { padding: 26px; text-align: center; color: var(--muted); font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child, th.left, td.left { text-align: left; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: middle; white-space: nowrap; }
+    tr.click:hover { background: var(--soft); cursor: pointer; }
+    tr.active-row { background: var(--soft); }
+    tr.fin-bold td { font-weight: 600; background: var(--soft); }
+    .note { font-size: 12px; color: var(--muted); margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13.5px; }
   </style>
 </head>
 <body>
-  <header class="navbar">
-    <div class="nav-inner">
-      <a class="brand" href="/"><div><strong>AbhayQuant</strong><small>Equity Research &amp; Algo · by Abhay Thakur</small></div></a>
-      <div class="nav-links">
-        <a class="nlink active" href="/">Markets</a>
-        <a class="nlink" href="/outlook">Market Outlook</a>
-        <a class="nlink" href="/pro">Algo</a>
-        <a class="nlink" href="/advisor">AskBot</a>
-      </div>
-    </div>
-  </header>
-
   <main class="wrap">
-    <!-- SEARCH BAR -->
+    <!-- SEARCH ACROSS ALL 10,300+ US COMPANIES -->
     <div class="card">
       <div class="search-row">
-        <input id="usInput" class="search-input" type="text" placeholder="Search any US stock or ETF (e.g. NVDA, AAPL, MSFT, TSLA, SPY)..."
-               onkeydown="if(event.key==='Enter'){loadUsStock(this.value.trim().toUpperCase());}" />
-        <button class="btn primary" onclick="loadUsStock(document.getElementById('usInput').value.trim().toUpperCase() || 'NVDA')">Analyze</button>
+        <div class="search-wrap">
+          <input id="usInput" class="search-input" type="text" autocomplete="off"
+                 placeholder="Search any US company or ETF (10,300+ tickers: NVDA, AAPL, MSFT, UBER, SNOW, SPY)..."
+                 oninput="onUsSearch()" onkeydown="if(event.key==='Enter'){selectUsSymbol(this.value.trim().toUpperCase());}" />
+          <div id="usDrop" class="drop"></div>
+        </div>
+        <button class="btn primary" onclick="selectUsSymbol(document.getElementById('usInput').value.trim().toUpperCase() || 'NVDA')">Analyze</button>
         <button class="btn" onclick="loadUsBoard(true)">Refresh Board</button>
+        <span id="dirCount" class="ex-tag tnum">10,300+ US stocks</span>
       </div>
       <div class="chips" id="quickChips"></div>
     </div>
 
-    <!-- HERO SUMMARY -->
+    <!-- HERO + METRICS + ABOUT / STRENGTHS / RISKS -->
     <div id="detailWrap"><div class="card"><div class="empty">Loading US stock analysis…</div></div></div>
+
+    <!-- FULL MULTI-YEAR & QUARTERLY FINANCIALS -->
+    <div class="card" id="finCard" style="display:none;">
+      <div class="card-head">
+        <h3>Financials <span class="muted" style="font-size:12px;font-weight:400;">(USD Billions, except EPS)</span></h3>
+        <div class="subtabs">
+          <button class="stab active" data-fin="annual_income" onclick="switchFinTab('annual_income')">Annual Income</button>
+          <button class="stab" data-fin="quarterly_income" onclick="switchFinTab('quarterly_income')">Quarterly Income</button>
+          <button class="stab" data-fin="balance_sheet" onclick="switchFinTab('balance_sheet')">Balance Sheet</button>
+          <button class="stab" data-fin="cash_flow" onclick="switchFinTab('cash_flow')">Cash Flow</button>
+        </div>
+      </div>
+      <div id="finBody"><div class="empty">Loading financials…</div></div>
+    </div>
 
     <!-- CHART (strictly titled "Chart" with no subtitle) -->
     <div class="card" id="chartCard" style="display:none;">
       <div class="card-head">
         <h3>Chart</h3>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           <button class="btn sm active-toggle" id="cprToggleBtn" onclick="toggleCprLines()">CPR Lines</button>
           <button class="btn sm active-toggle" id="fibToggleBtn" onclick="toggleFibLines()">Fib Levels</button>
         </div>
@@ -128,19 +131,26 @@
       <div id="levelStrip" class="level-strip"></div>
     </div>
 
-    <!-- LIVE 18-STOCK US BOARD -->
+    <!-- EXPANDED 45-STOCK MULTI-SECTOR US BOARD -->
     <div class="card">
       <div class="card-head">
-        <h3>US Market Board</h3>
-        <span id="fxBadge" class="ex-tag tnum">USD/INR —</span>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h3>US Market Board</h3>
+          <span id="boardCount" class="ex-tag tnum">—</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <input id="boardFilter" class="search-input" style="width:200px;padding:6px 10px;font-size:13px;" placeholder="Filter board..." oninput="renderBoard()" />
+          <span id="fxBadge" class="ex-tag tnum">USD/INR —</span>
+        </div>
       </div>
+      <div class="chips" id="sectorChips" style="margin-top:0;margin-bottom:10px;"></div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Symbol</th>
-              <th>Company</th>
-              <th>Sector</th>
+              <th class="left">Symbol</th>
+              <th class="left">Company</th>
+              <th class="left">Sector</th>
               <th>Price ($)</th>
               <th>Price (₹)</th>
               <th>Day %</th>
@@ -161,29 +171,93 @@
   </main>
 
   <script>
-    const QUICK_SYMS = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "AMD", "NFLX", "LLY", "SPY", "QQQ"];
+    const QUICK_SYMS = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "ORCL", "LLY", "JPM", "SPY", "QQQ"];
     let CUR_SYM = "NVDA";
     let CUR_DATA = null;
+    let CUR_FIN_TAB = "annual_income";
     let BOARD_ROWS = [];
+    let BOARD_FILTERED = [];
+    let BOARD_SECTOR = "All";
     let SHOW_CPR = true;
     let SHOW_FIB = true;
     let LW_CHART_INSTANCE = null;
+    let SEARCH_TIMER = null;
     window.LW_CHART = null;
 
-    function esc(s) {
-      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    }
-    function fmtNum(v, dec = 2) {
-      return v == null || isNaN(v) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-    }
-    function fmtInr(v) {
-      return v == null || isNaN(v) ? "—" : "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 });
-    }
+    const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const fmtNum = (v, dec = 2) => v == null || isNaN(v) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    const fmtInr = v => v == null || isNaN(v) ? "—" : "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    const fmtFinCell = (v, unit) => {
+      if (v == null || isNaN(v)) return "—";
+      if (unit === "per_share") return "$" + Number(v).toFixed(2);
+      const n = Number(v);
+      const sign = n < 0 ? "−" : "";
+      return `${sign}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: Math.abs(n) < 1 ? 3 : 2, maximumFractionDigits: Math.abs(n) < 1 ? 3 : 2 })}B`;
+    };
 
     function renderQuickChips() {
       document.getElementById("quickChips").innerHTML = QUICK_SYMS.map(s =>
-        `<button class="chip ${s === CUR_SYM ? "active" : ""}" onclick="loadUsStock('${s}')">${s}</button>`
+        `<button class="chip ${s === CUR_SYM ? "active" : ""}" onclick="selectUsSymbol('${s}')">${s}</button>`
       ).join("");
+    }
+
+    function onUsSearch() {
+      clearTimeout(SEARCH_TIMER);
+      const q = document.getElementById("usInput").value.trim();
+      const drop = document.getElementById("usDrop");
+      if (!q) { drop.style.display = "none"; return; }
+      SEARCH_TIMER = setTimeout(async () => {
+        try {
+          const rows = await (await fetch(`/api/us/search?q=${encodeURIComponent(q)}&limit=18`)).json();
+          drop.innerHTML = rows.length
+            ? rows.map(r => `<div class="drop-item" onclick="selectUsSymbol('${String(r.symbol).replace(/'/g, "")}')">
+                <div><b>${esc(r.symbol)}</b> <span class="muted">${esc(r.name)}</span></div>
+                <span class="ex-tag">${esc(r.type || "Stock")}</span>
+              </div>`).join("")
+            : `<div class="drop-item" onclick="selectUsSymbol('${q.toUpperCase().replace(/'/g, "")}')">Analyze <b>${esc(q.toUpperCase())}</b></div>`;
+          drop.style.display = "block";
+        } catch (e) { drop.style.display = "none"; }
+      }, 120);
+    }
+
+    function selectUsSymbol(sym) {
+      document.getElementById("usDrop").style.display = "none";
+      if (!sym) return;
+      loadUsStock(sym);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    document.addEventListener("click", e => {
+      if (!e.target.closest(".search-wrap")) document.getElementById("usDrop").style.display = "none";
+    });
+
+    function switchFinTab(tab) {
+      CUR_FIN_TAB = tab;
+      document.querySelectorAll("[data-fin]").forEach(b => b.classList.toggle("active", b.dataset.fin === tab));
+      renderFinancials();
+    }
+
+    function renderFinancials() {
+      const card = document.getElementById("finCard");
+      const body = document.getElementById("finBody");
+      const fins = (CUR_DATA && CUR_DATA.financials) || {};
+      const stmt = fins[CUR_FIN_TAB] || { columns: [], rows: [] };
+      const hasAny = Object.values(fins).some(s => s && s.rows && s.rows.length);
+      card.style.display = hasAny ? "block" : "none";
+      if (!hasAny) return;
+      if (!stmt.columns.length || !stmt.rows.length) {
+        body.innerHTML = `<div class="empty">This statement is not reported for ${esc(CUR_SYM)} (common for ETFs or recent listings).</div>`;
+        return;
+      }
+      const boldLabels = new Set(["Total Revenue", "Gross Profit", "Operating Income", "Net Income", "Total Assets", "Stockholders' Equity", "Operating Cash Flow", "Free Cash Flow"]);
+      body.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th class="left">Line Item</th>${stmt.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+        <tbody>
+          ${stmt.rows.map(r => `<tr class="${boldLabels.has(r.label) ? "fin-bold" : ""}">
+            <td class="left">${esc(r.label)}</td>
+            ${r.values.map(v => `<td class="tnum ${v != null && v < 0 ? "r" : ""}">${fmtFinCell(v, r.unit)}</td>`).join("")}
+          </tr>`).join("")}
+        </tbody>
+      </table></div>`;
     }
 
     function toggleCprLines() {
@@ -204,8 +278,6 @@
       renderQuickChips();
       const ev = d.evaluation || {};
       const chg = Number(d.change_pct || 0);
-      const upCls = chg >= 0 ? "g" : "r";
-      const upTxt = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
       const upside = ev.upside_pct;
       const pros = (ev.strengths || []).length ? ev.strengths.map(x => `<li>${esc(x)}</li>`).join("") : `<li>Limited fundamental signals available for this ticker.</li>`;
       const cons = (ev.risks || []).length ? ev.risks.map(x => `<li>${esc(x)}</li>`).join("") : `<li>No major automated risk flags triggered on current metrics.</li>`;
@@ -223,8 +295,8 @@
             </div>
           </div>
           <div class="hero-price">
-            <div class="price-big tnum">$${fmtNum(d.price_usd)} <span class="${upCls}" style="font-size:15px;">${upTxt}</span></div>
-            <div class="price-inr tnum">${fmtInr(d.price_inr)} <span style="font-weight:500;font-size:11.5px;">(USD/INR ${fmtNum(d.usdinr)})</span></div>
+            <div class="price-big tnum">$${fmtNum(d.price_usd)} <span class="${chg >= 0 ? "g" : "r"}" style="font-size:15px;">${chg >= 0 ? "+" : "−"}${Math.abs(chg).toFixed(2)}%</span></div>
+            <div class="price-inr tnum">${fmtInr(d.price_inr)} <span style="font-size:11.5px;">(USD/INR ${fmtNum(d.usdinr)})</span></div>
           </div>
         </div>
 
@@ -232,33 +304,34 @@
           <div class="kpi"><div class="lbl">Market Cap</div><div class="val tnum">${d.market_cap_b != null ? "$" + fmtNum(d.market_cap_b, 1) + "B" : "—"}</div><div class="sub">USD</div></div>
           <div class="kpi"><div class="lbl">Trailing / Fwd P/E</div><div class="val tnum">${d.pe ?? "—"}x / ${d.forward_pe ?? "—"}x</div><div class="sub">P/B ${d.pb ?? "—"}x</div></div>
           <div class="kpi"><div class="lbl">ROE %</div><div class="val tnum ${d.roe_pct != null && d.roe_pct >= 20 ? "g" : ""}">${d.roe_pct != null ? d.roe_pct + "%" : "—"}</div><div class="sub">Profit Margin ${d.profit_margin_pct != null ? d.profit_margin_pct + "%" : "—"}</div></div>
-          <div class="kpi"><div class="lbl">Analyst Target</div><div class="val tnum">${d.target_mean_usd != null ? "$" + fmtNum(d.target_mean_usd) : "—"}</div><div class="sub ${upside != null ? (upside >= 0 ? "g" : "r") : ""}">${upside != null ? (upside >= 0 ? "+" : "") + upside + "% upside" : "—"} · ${esc(d.analyst_rec || "—")}</div></div>
-          <div class="kpi"><div class="lbl">Revenue Growth</div><div class="val tnum ${d.rev_growth_pct != null && d.rev_growth_pct >= 15 ? "g" : (d.rev_growth_pct < 0 ? "r" : "")}">${d.rev_growth_pct != null ? (d.rev_growth_pct >= 0 ? "+" : "") + d.rev_growth_pct + "%" : "—"}</div><div class="sub">YoY</div></div>
+          <div class="kpi"><div class="lbl">Analyst Target</div><div class="val tnum">${d.target_mean_usd != null ? "$" + fmtNum(d.target_mean_usd) : "—"}</div><div class="sub ${upside != null ? (upside >= 0 ? "g" : "r") : ""}">${upside != null ? (upside >= 0 ? "+" : "−") + Math.abs(upside) + "% upside" : "—"} · ${esc(d.analyst_rec || "—")}</div></div>
+          <div class="kpi"><div class="lbl">Revenue Growth</div><div class="val tnum ${d.rev_growth_pct != null && d.rev_growth_pct >= 15 ? "g" : (d.rev_growth_pct < 0 ? "r" : "")}">${d.rev_growth_pct != null ? (d.rev_growth_pct >= 0 ? "+" : "−") + Math.abs(d.rev_growth_pct) + "%" : "—"}</div><div class="sub">YoY</div></div>
           <div class="kpi"><div class="lbl">Debt / Equity</div><div class="val tnum">${d.debt_to_equity != null ? d.debt_to_equity + "x" : "—"}</div><div class="sub">Balance sheet</div></div>
-          <div class="kpi"><div class="lbl">52W Range</div><div class="val tnum" style="font-size:15px;">$${fmtNum(d.week52_low, 0)} – $${fmtNum(d.week52_high, 0)}</div><div class="sub">Daily band</div></div>
+          <div class="kpi"><div class="lbl">52W Range</div><div class="val tnum" style="font-size:15.5px;">$${fmtNum(d.week52_low, 0)} – $${fmtNum(d.week52_high, 0)}</div><div class="sub">Daily band</div></div>
           <div class="kpi"><div class="lbl">Dividend Yield</div><div class="val tnum">${d.dividend_yield_pct != null ? d.dividend_yield_pct + "%" : "0.00%"}</div><div class="sub">US 25% DTAA</div></div>
         </div>
 
         <div class="card">
           <div class="card-head"><h3>About Company, Strengths &amp; Risks</h3></div>
-          <p class="muted" style="font-size:13px;margin:0 0 12px;">${esc(d.summary || "Global US-listed security tracked with live USD/INR conversion, fundamentals, analyst targets, and technical levels.")}</p>
-          <div class="two-col" style="margin-bottom:0;">
+          <p class="muted" style="font-size:13.5px;margin:0 0 12px;">${esc(d.summary || "Global US-listed security tracked with live USD/INR conversion, fundamentals, multi-year financials, and technical levels.")}</p>
+          <div class="two-col">
             <div>
-              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--green);margin-bottom:6px;">Strengths</div>
-              <ul class="checklist pro">${pros}</ul>
+              <div style="font-size:11.5px;font-weight:600;color:var(--green);margin-bottom:6px;">Strengths</div>
+              <ul class="checklist">${pros}</ul>
             </div>
             <div>
-              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--red);margin-bottom:6px;">Risks</div>
-              <ul class="checklist con">${cons}</ul>
+              <div style="font-size:11.5px;font-weight:600;color:var(--red);margin-bottom:6px;">Risks</div>
+              <ul class="checklist">${cons}</ul>
             </div>
           </div>
           <div class="note">${esc(d.tax_note || "")}</div>
         </div>
       `;
 
+      renderFinancials();
       document.getElementById("chartCard").style.display = (d.candles && d.candles.length) ? "block" : "none";
       if (d.candles && d.candles.length) renderChart(d);
-      highlightBoardRow();
+      renderBoard();
     }
 
     function renderChart(d) {
@@ -277,26 +350,21 @@
       LW_CHART_INSTANCE = chart;
       window.LW_CHART = chart;
 
-      const candles = d.candles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
       const series = chart.addCandlestickSeries({
-        upColor: "#00b386", downColor: "#eb5b3c", borderVisible: false,
-        wickUpColor: "#00b386", wickDownColor: "#eb5b3c",
+        upColor: isLight ? "#008060" : "#2fbf83", downColor: isLight ? "#c93c20" : "#f4665a",
+        borderVisible: false, wickUpColor: isLight ? "#008060" : "#2fbf83", wickDownColor: isLight ? "#c93c20" : "#f4665a",
       });
-      series.setData(candles);
+      series.setData(d.candles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
 
       if (SHOW_CPR) {
-        const pLine = chart.addLineSeries({ color: "#387ed1", lineWidth: 1, title: "CPR P" });
-        const tcLine = chart.addLineSeries({ color: "#00b386", lineWidth: 1, lineStyle: 2, title: "TC" });
-        const bcLine = chart.addLineSeries({ color: "#eb5b3c", lineWidth: 1, lineStyle: 2, title: "BC" });
-        pLine.setData(d.candles.filter(c => c.cpr_p != null).map(c => ({ time: c.time, value: c.cpr_p })));
-        tcLine.setData(d.candles.filter(c => c.cpr_tc != null).map(c => ({ time: c.time, value: c.cpr_tc })));
-        bcLine.setData(d.candles.filter(c => c.cpr_bc != null).map(c => ({ time: c.time, value: c.cpr_bc })));
+        chart.addLineSeries({ color: "#86b8ea", lineWidth: 1, title: "CPR P" }).setData(d.candles.filter(c => c.cpr_p != null).map(c => ({ time: c.time, value: c.cpr_p })));
+        chart.addLineSeries({ color: "#2fbf83", lineWidth: 1, lineStyle: 2, title: "TC" }).setData(d.candles.filter(c => c.cpr_tc != null).map(c => ({ time: c.time, value: c.cpr_tc })));
+        chart.addLineSeries({ color: "#f4665a", lineWidth: 1, lineStyle: 2, title: "BC" }).setData(d.candles.filter(c => c.cpr_bc != null).map(c => ({ time: c.time, value: c.cpr_bc })));
       }
-
       if (SHOW_FIB && d.fib && d.fib.fib_0382 != null) {
-        series.createPriceLine({ price: d.fib.fib_0382, color: "#00b386", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.382" });
-        series.createPriceLine({ price: d.fib.fib_0500, color: "#f59e0b", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.500" });
-        series.createPriceLine({ price: d.fib.fib_0618, color: "#eb5b3c", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.618" });
+        series.createPriceLine({ price: d.fib.fib_0382, color: "#2fbf83", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.382" });
+        series.createPriceLine({ price: d.fib.fib_0500, color: "#e5b04c", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.500" });
+        series.createPriceLine({ price: d.fib.fib_0618, color: "#f4665a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.618" });
       }
       chart.timeScale().fitContent();
 
@@ -315,7 +383,7 @@
 
     async function loadUsStock(symbol, refresh = false) {
       const sym = (symbol || "NVDA").trim().toUpperCase();
-      document.getElementById("detailWrap").innerHTML = `<div class="card"><div class="empty">Loading ${esc(sym)}…</div></div>`;
+      document.getElementById("detailWrap").innerHTML = `<div class="card"><div class="empty">Loading ${esc(sym)} fundamentals &amp; financials…</div></div>`;
       try {
         const res = await fetch(`/api/us/analyze?symbol=${encodeURIComponent(sym)}&refresh=${refresh}`);
         const d = await res.json();
@@ -326,47 +394,65 @@
       }
     }
 
-    function openBoardIdx(idx) {
-      const r = BOARD_ROWS[idx];
-      if (!r) return;
-      loadUsStock(r.symbol);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    function setSectorFilter(sec) {
+      BOARD_SECTOR = sec;
+      renderSectorChips();
+      renderBoard();
     }
 
-    function highlightBoardRow() {
-      document.querySelectorAll("#boardBody tr[data-sym]").forEach(tr => {
-        tr.classList.toggle("active-row", tr.dataset.sym === CUR_SYM);
+    function renderSectorChips() {
+      const secs = ["All", ...Array.from(new Set(BOARD_ROWS.map(r => r.sector))).sort()];
+      document.getElementById("sectorChips").innerHTML = secs.map(s =>
+        `<button class="chip ${s === BOARD_SECTOR ? "active" : ""}" onclick="setSectorFilter('${esc(s)}')">${esc(s)}</button>`
+      ).join("");
+    }
+
+    function openBoardIdx(idx) {
+      const r = BOARD_FILTERED[idx];
+      if (!r) return;
+      selectUsSymbol(r.symbol);
+    }
+
+    function renderBoard() {
+      const q = (document.getElementById("boardFilter").value || "").trim().toLowerCase();
+      BOARD_FILTERED = BOARD_ROWS.filter(r => {
+        if (BOARD_SECTOR !== "All" && r.sector !== BOARD_SECTOR) return false;
+        if (q && !`${r.symbol} ${r.name} ${r.sector}`.toLowerCase().includes(q)) return false;
+        return true;
       });
+      document.getElementById("boardCount").textContent = `${BOARD_FILTERED.length} shown`;
+      document.getElementById("boardBody").innerHTML = BOARD_FILTERED.length
+        ? BOARD_FILTERED.map((r, i) => {
+            const chg = Number(r.change_pct || 0);
+            const up = r.upside_pct;
+            return `<tr class="click ${r.symbol === CUR_SYM ? "active-row" : ""}" onclick="openBoardIdx(${i})">
+              <td class="left tnum"><b>${esc(r.symbol)}</b></td>
+              <td class="left">${esc(r.name)}</td>
+              <td class="left muted">${esc(r.sector)}</td>
+              <td class="tnum"><b>$${fmtNum(r.price_usd)}</b></td>
+              <td class="tnum">${fmtInr(r.price_inr)}</td>
+              <td class="tnum ${chg >= 0 ? "g" : "r"}">${chg >= 0 ? "+" : "−"}${Math.abs(chg).toFixed(2)}%</td>
+              <td class="tnum">${r.market_cap_b != null ? fmtNum(r.market_cap_b, 0) : "—"}</td>
+              <td class="tnum">${r.pe ?? "—"}</td>
+              <td class="tnum">${r.forward_pe ?? "—"}</td>
+              <td class="tnum">${r.roe_pct != null ? r.roe_pct + "%" : "—"}</td>
+              <td class="tnum">${r.target_usd != null ? "$" + fmtNum(r.target_usd) : "—"}</td>
+              <td class="tnum ${up != null ? (up >= 0 ? "g" : "r") : ""}">${up != null ? (up >= 0 ? "+" : "−") + Math.abs(up) + "%" : "—"}</td>
+              <td class="tnum"><b>${r.score}</b></td>
+              <td><span class="pill ${esc(r.tag)}">${esc(r.verdict)}</span></td>
+            </tr>`;
+          }).join("")
+        : `<tr><td colspan="14" class="empty">No US stocks match this filter. Use the search box above to load any of the 10,300+ US companies.</td></tr>`;
     }
 
     async function loadUsBoard(refresh = false) {
       try {
-        const res = await fetch(`/api/us/board?refresh=${refresh}`);
-        const d = await res.json();
+        const d = await (await fetch(`/api/us/board?refresh=${refresh}`)).json();
         BOARD_ROWS = d.rows || [];
         document.getElementById("fxBadge").textContent = `USD/INR ₹${fmtNum(d.usdinr)}`;
-        document.getElementById("boardBody").innerHTML = BOARD_ROWS.length
-          ? BOARD_ROWS.map((r, i) => {
-              const chg = Number(r.change_pct || 0);
-              const up = r.upside_pct;
-              return `<tr class="click ${r.symbol === CUR_SYM ? "active-row" : ""}" data-sym="${esc(r.symbol)}" onclick="openBoardIdx(${i})">
-                <td class="tnum" style="font-weight:800;">${esc(r.symbol)}</td>
-                <td>${esc(r.name)}</td>
-                <td class="muted">${esc(r.sector)}</td>
-                <td class="tnum" style="font-weight:700;">$${fmtNum(r.price_usd)}</td>
-                <td class="tnum">${fmtInr(r.price_inr)}</td>
-                <td class="tnum ${chg >= 0 ? "g" : "r"}" style="font-weight:700;">${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%</td>
-                <td class="tnum">${r.market_cap_b != null ? fmtNum(r.market_cap_b, 0) : "—"}</td>
-                <td class="tnum">${r.pe ?? "—"}</td>
-                <td class="tnum">${r.forward_pe ?? "—"}</td>
-                <td class="tnum">${r.roe_pct != null ? r.roe_pct + "%" : "—"}</td>
-                <td class="tnum">${r.target_usd != null ? "$" + fmtNum(r.target_usd) : "—"}</td>
-                <td class="tnum ${up != null ? (up >= 0 ? "g" : "r") : ""}" style="font-weight:700;">${up != null ? (up >= 0 ? "+" : "") + up + "%" : "—"}</td>
-                <td class="tnum" style="font-weight:800;">${r.score}</td>
-                <td><span class="pill ${esc(r.tag)}">${esc(r.verdict)}</span></td>
-              </tr>`;
-            }).join("")
-          : `<tr><td colspan="14" class="empty">No US board quotes available right now.</td></tr>`;
+        if (d.directory_count) document.getElementById("dirCount").textContent = `${Number(d.directory_count).toLocaleString("en-IN")} US tickers`;
+        renderSectorChips();
+        renderBoard();
       } catch (e) {
         document.getElementById("boardBody").innerHTML = `<tr><td colspan="14" class="empty r">Failed to load US board.</td></tr>`;
       }
@@ -374,8 +460,7 @@
 
     window.addEventListener("resize", () => {
       if (LW_CHART_INSTANCE) {
-        const box = document.getElementById("usChart");
-        LW_CHART_INSTANCE.applyOptions({ width: box.clientWidth });
+        LW_CHART_INSTANCE.applyOptions({ width: document.getElementById("usChart").clientWidth });
       }
     });
 

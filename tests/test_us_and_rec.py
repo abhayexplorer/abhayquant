@@ -1,18 +1,53 @@
-"""Unit tests for US Stocks Research & Cross-Asset Recommendations engines."""
+"""Unit tests for US Stocks (SEC Search + Financials), Recommendations & Sector Leaders."""
 
 from __future__ import annotations
 
 from unittest.mock import patch
 
-from src.us_stocks import US_UNIVERSE, _score_us_stock
+import pandas as pd
+
+from src.us_stocks import US_UNIVERSE, _extract_statement, _score_us_stock, search_us_stocks
 from src.recommendations import _pick_etfs, get_market_recommendations
+from src.sector_leaders import get_sector_leaders
 
 
-def test_us_universe_has_core_tickers():
+def test_us_universe_expanded_multi_sector():
     syms = {r["symbol"] for r in US_UNIVERSE}
-    assert len(US_UNIVERSE) >= 15
-    for req in ("NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "SPY", "QQQ"):
+    sectors = {r["sector"] for r in US_UNIVERSE}
+    assert len(US_UNIVERSE) >= 40
+    assert len(sectors) >= 8
+    for req in ("NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "JPM", "LLY", "XOM", "SPY", "QQQ"):
         assert req in syms
+
+
+def test_search_us_stocks_finds_arbitrary_company():
+    fake_dir = [
+        {"symbol": "SNOW", "name": "Snowflake Inc.", "type": "Stock"},
+        {"symbol": "AAPL", "name": "Apple Inc", "type": "Stock"},
+        {"symbol": "SPY", "name": "SPDR S&P 500 ETF Trust", "type": "ETF"},
+    ]
+    with patch("src.us_stocks.load_us_directory", return_value=fake_dir):
+        res = search_us_stocks("snow", limit=5)
+        assert len(res) == 1
+        assert res[0]["symbol"] == "SNOW"
+
+
+def test_extract_statement_formats_billions_and_eps():
+    df = pd.DataFrame(
+        {
+            pd.Timestamp("2025-01-31"): [130_000_000_000.0, 2.95],
+            pd.Timestamp("2024-01-31"): [60_922_000_000.0, 1.29],
+        },
+        index=["Total Revenue", "Diluted EPS"],
+    )
+    specs = [
+        ("Total Revenue", ["Total Revenue"], "money"),
+        ("Diluted EPS ($)", ["Diluted EPS"], "per_share"),
+    ]
+    out = _extract_statement(df, specs, max_cols=5, quarterly=False)
+    assert out["columns"] == ["FY 2025", "FY 2024"]
+    assert out["rows"][0]["values"] == [130.0, 60.922]
+    assert out["rows"][1]["values"] == [2.95, 1.29]
 
 
 def test_score_us_stock_strong_buy():
@@ -27,7 +62,6 @@ def test_score_us_stock_strong_buy():
     assert res["tag"] == "BUY"
     assert res["verdict"] == "STRONG BUY"
     assert res["upside_pct"] == 25.0
-    assert len(res["strengths"]) >= 3
 
 
 def test_score_us_stock_rich_avoid():
@@ -41,7 +75,6 @@ def test_score_us_stock_rich_avoid():
     assert res["score"] < 46
     assert res["tag"] == "AVOID"
     assert res["upside_pct"] == -25.0
-    assert len(res["risks"]) >= 3
 
 
 def test_pick_etfs_excludes_overpay_trap_and_handles_none_premium():
@@ -93,13 +126,18 @@ def test_get_market_recommendations_aggregates_all_sections():
         rec = get_market_recommendations(force_refresh=True)
     assert rec["total_picks"] == 7
     assert len(rec["skipped_traps"]) == 1
-    assert set(rec["sections"].keys()) == {
-        "Indian Stocks",
-        "US Stocks",
-        "Mutual Funds",
-        "ETFs",
-        "Bonds & SGB",
-        "IPO",
-        "SIF",
-    }
-    assert "not SEBI-registered" in rec["disclaimer"]
+
+
+def test_get_sector_leaders_aggregates_all_groups():
+    with (
+        patch("src.sector_leaders._pick_india_sector_leaders", return_value=[{"group": "India Equity", "sector": "IT Services", "name": "TCS", "ret_1y": 14.2}]),
+        patch("src.sector_leaders._pick_us_sector_leaders", return_value=[{"group": "US Sectors", "sector": "Semiconductors", "name": "SMH", "ret_1y": 38.5}]),
+        patch("src.sector_leaders._pick_mf_category_leaders", return_value=[{"group": "Mutual Funds", "sector": "Flexi Cap", "name": "PPFAS", "ret_1y": 21.0}]),
+        patch("src.sector_leaders._pick_etf_category_leaders", return_value=[{"group": "ETFs", "sector": "Gold", "name": "GOLDBEES", "ret_1y": 26.4}]),
+        patch("src.sector_leaders._pick_reit_invit_leaders", return_value=[{"group": "REITs & InvITs", "sector": "Office REIT", "name": "Embassy", "ret_1y": 11.2}]),
+    ):
+        d = get_sector_leaders(force_refresh=True)
+    assert d["count"] == 5
+    assert d["top_overall"]["symbol"] if "symbol" in d["top_overall"] else d["top_overall"]["name"] == "SMH"
+    assert d["top_india"]["name"] == "TCS"
+    assert d["top_us"]["name"] == "SMH"

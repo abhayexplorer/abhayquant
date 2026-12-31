@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Sector Leaders</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #080d12; --surface: #0f161d; --soft: #18222b;
+      --line: #212d38; --line2: #364653; --border: #212d38;
+      --text: #e6edf2; --muted: #94a4b1; --link: #86b8ea;
+      --action: #e6edf2; --action-ink: #080d12;
+      --green: #2fbf83; --red: #f4665a; --amber: #e5b04c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; font-variant-numeric: tabular-nums; overflow-x: hidden; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .wrap { max-width: 1420px; margin: 0 auto; padding: 14px 18px 48px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin-bottom: 12px; min-width: 0; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 8px; padding: 12px 13px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .kpi .val { font-size: 17px; font-weight: 600; margin-top: 3px; line-height: 1.25; }
+    .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .chip { padding: 5px 12px; border-radius: 99px; font-size: 12.2px; font-weight: 500; background: var(--surface); border: 1px solid var(--line2); color: var(--muted); cursor: pointer; white-space: nowrap; }
+    .chip.active, .chip:hover { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+    .btn { padding: 7px 13px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    .btn.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+    .btn.sm { padding: 5px 10px; font-size: 11.8px; }
+    .ex-tag { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 99px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+
+    .table-wrap { overflow-x: auto; max-height: 620px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    th.left, td.left { text-align: left; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: middle; white-space: nowrap; }
+    tr.click:hover { background: var(--soft); }
+    .empty { padding: 28px; text-align: center; color: var(--muted); font-size: 13.5px; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <!-- TOP SECTOR WINNERS -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>Best Performing Products by Sector</h3>
+          <div class="muted" style="font-size:12.5px;">Top live performer in every Indian equity sector, US sector ETF, Mutual Fund category, ETF category, and REIT/InvIT.</div>
+        </div>
+        <button class="btn" onclick="loadLeaders(true)">Refresh</button>
+      </div>
+      <div class="kpis" id="slKpis"><div class="empty">Ranking sector leaders…</div></div>
+    </div>
+
+    <!-- VISUAL 1Y RETURN RANKING BAR CHART -->
+    <div class="card">
+      <div class="card-head">
+        <h3>1Y Return Ranking</h3>
+        <div class="chips" id="grpChips"></div>
+      </div>
+      <div id="slChart" style="min-height:180px;"><div class="empty">Loading sector performance chart…</div></div>
+    </div>
+
+    <!-- SECTOR LEADERS TABLE -->
+    <div class="card">
+      <div class="card-head">
+        <h3>Sector Leaderboard</h3>
+        <span id="slCount" class="ex-tag tnum">—</span>
+      </div>
+      <div class="table-wrap" id="slTable"><div class="empty">Loading leaderboard…</div></div>
+      <div class="note">Past trailing returns indicate momentum and leadership, not guaranteed future returns. Click Open on any winner to inspect full fundamentals, financials, and charts.</div>
+    </div>
+  </main>
+
+  <script>
+    const GROUPS = ["All", "India Equity", "US Sectors", "Mutual Funds", "ETFs", "REITs & InvITs"];
+    let ALL_ROWS = [];
+    let CUR_GRP = "All";
+    let FILTERED = [];
+
+    const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const fmtPct = v => v == null || isNaN(v) ? "—" : `${Number(v) >= 0 ? "+" : "−"}${Math.abs(Number(v)).toFixed(2)}%`;
+
+    function renderGroupChips() {
+      document.getElementById("grpChips").innerHTML = GROUPS.map(g => {
+        const cnt = g === "All" ? ALL_ROWS.length : ALL_ROWS.filter(r => r.group === g).length;
+        return `<button class="chip ${g === CUR_GRP ? "active" : ""}" onclick="setGroup('${g}')">${esc(g)}${ALL_ROWS.length ? ` (${cnt})` : ""}</button>`;
+      }).join("");
+    }
+
+    function setGroup(g) {
+      CUR_GRP = g;
+      renderGroupChips();
+      renderView();
+    }
+
+    function openLeaderIdx(idx) {
+      const r = FILTERED[idx];
+      if (!r) return;
+      const tab = r.jump_tab || "stocks";
+      const id = encodeURIComponent(r.jump_id || "");
+      let url = null;
+      if (tab === "stocks" && id) url = `/stock/${id}`;
+      else if (tab === "us" && id) url = `/us-stocks?symbol=${id}`;
+      else if (tab === "mf" && id) url = `/mutual-funds?code=${id}`;
+      else if (tab === "etf" && id) url = `/etf?symbol=${id}`;
+      else if (tab === "products") url = `/alt?view=products`;
+      if (window.parent && typeof window.parent.openMarketAsset === "function" && window.parent !== window) {
+        window.parent.openMarketAsset(tab, url);
+      } else if (url) {
+        window.location.href = url;
+      }
+    }
+
+    function renderView() {
+      FILTERED = (CUR_GRP === "All" ? ALL_ROWS : ALL_ROWS.filter(r => r.group === CUR_GRP)).slice();
+      FILTERED.sort((a, b) => (b.ret_1y ?? -999) - (a.ret_1y ?? -999));
+      document.getElementById("slCount").textContent = `${FILTERED.length} sectors`;
+
+      // Bar chart (top 14 by 1Y return)
+      const chartRows = FILTERED.filter(r => r.ret_1y != null).slice(0, 14);
+      const maxAbs = Math.max(...chartRows.map(r => Math.abs(r.ret_1y || 0)), 10);
+      document.getElementById("slChart").innerHTML = chartRows.length
+        ? chartRows.map((r, i) => {
+            const pct = Number(r.ret_1y || 0);
+            const w = Math.max(2, Math.round(Math.abs(pct) / maxAbs * 100));
+            const col = pct >= 0 ? "var(--green)" : "var(--red)";
+            return `<div style="margin-bottom:8px;cursor:pointer;" onclick="openLeaderIdx(${i})">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;gap:8px;">
+                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><b>${esc(r.sector)}</b> <span class="muted">· ${esc(r.name)} (${esc(r.group)})</span></span>
+                <span class="tnum" style="font-weight:600;color:${col};white-space:nowrap;">${fmtPct(pct)}</span>
+              </div>
+              <div style="height:8px;background:var(--soft);border-radius:4px;overflow:hidden;">
+                <div style="width:${w}%;height:100%;background:${col};border-radius:4px;"></div>
+              </div>
+            </div>`;
+          }).join("")
+        : `<div class="empty">No 1Y return data available for this filter.</div>`;
+
+      // Table
+      document.getElementById("slTable").innerHTML = FILTERED.length
+        ? `<table>
+            <thead><tr>
+              <th class="left">Group</th>
+              <th class="left">Sector / Category</th>
+              <th class="left">Top Performer</th>
+              <th>Price / NAV</th>
+              <th>1M %</th>
+              <th>3M %</th>
+              <th>1Y %</th>
+              <th>3Y %</th>
+              <th class="left">Details</th>
+              <th></th>
+            </tr></thead>
+            <tbody>
+              ${FILTERED.map((r, i) => `<tr class="click">
+                <td class="left"><span class="ex-tag">${esc(r.group)}</span></td>
+                <td class="left"><b>${esc(r.sector)}</b></td>
+                <td class="left"><b>${esc(r.name)}</b><div class="muted tnum" style="font-size:11px;">${esc(r.symbol)}</div></td>
+                <td class="tnum"><b>${esc(r.price_display)}</b></td>
+                <td class="tnum ${r.ret_1m != null ? (r.ret_1m >= 0 ? "g" : "r") : "muted"}">${fmtPct(r.ret_1m)}</td>
+                <td class="tnum ${r.ret_3m != null ? (r.ret_3m >= 0 ? "g" : "r") : "muted"}">${fmtPct(r.ret_3m)}</td>
+                <td class="tnum ${r.ret_1y != null ? (r.ret_1y >= 0 ? "g" : "r") : "muted"}"><b>${fmtPct(r.ret_1y)}</b></td>
+                <td class="tnum ${r.ret_3y != null ? (r.ret_3y >= 0 ? "g" : "r") : "muted"}">${fmtPct(r.ret_3y)}</td>
+                <td class="left muted tnum" style="font-size:12px;">${esc(r.metric)}</td>
+                <td><button class="btn primary sm" onclick="openLeaderIdx(${i})">Open</button></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>`
+        : `<div class="empty">No sector leaders match this filter.</div>`;
+    }
+
+    async function loadLeaders(refresh = false) {
+      document.getElementById("slKpis").innerHTML = `<div class="empty">Scanning live sector leaders…</div>`;
+      try {
+        const d = await (await fetch(`/api/sector-leaders?refresh=${refresh}`)).json();
+        ALL_ROWS = d.rows || [];
+        const kcard = (lbl, obj) => obj
+          ? `<div class="kpi"><div class="lbl">${lbl}</div><div class="val">${esc(obj.name)}</div><div class="sub tnum"><span class="${obj.ret_1y >= 0 ? "g" : "r"}">${fmtPct(obj.ret_1y)} (1Y)</span> · ${esc(obj.sector)}</div></div>`
+          : `<div class="kpi"><div class="lbl">${lbl}</div><div class="val">—</div><div class="sub">No data</div></div>`;
+        document.getElementById("slKpis").innerHTML =
+          kcard("Top Overall (1Y)", d.top_overall) +
+          kcard("India Equity Leader", d.top_india) +
+          kcard("US Sector Leader", d.top_us) +
+          kcard("Mutual Fund Leader", d.top_mf);
+        renderGroupChips();
+        renderView();
+      } catch (e) {
+        document.getElementById("slKpis").innerHTML = `<div class="empty r">Failed to load sector leaders.</div>`;
+      }
+    }
+
+    renderGroupChips();
+    loadLeaders(false);
+  </script>
+</body>
+</html>

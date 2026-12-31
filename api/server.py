@@ -76,8 +76,9 @@ from src.alt_markets import (
 )
 from src.advisor_engine import ask_abhayquant, build_portfolio_plan
 from src.ipo_engine import get_ipo_dashboard, get_ipo_detail, get_ipo_gmp_history
-from src.us_stocks import analyze_us_stock, get_us_board
+from src.us_stocks import analyze_us_stock, get_us_board, search_us_stocks
 from src.recommendations import get_market_recommendations
+from src.sector_leaders import get_sector_leaders
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -130,6 +131,7 @@ ADVISOR_PATH = Path(__file__).resolve().parent / "advisor.html"
 IPO_PATH = Path(__file__).resolve().parent / "ipo.html"
 US_PATH = Path(__file__).resolve().parent / "us_stocks.html"
 REC_PATH = Path(__file__).resolve().parent / "recommendations.html"
+SECTOR_LEADERS_PATH = Path(__file__).resolve().parent / "sector_leaders.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
@@ -561,6 +563,11 @@ def us_stocks_page() -> str:
     return US_PATH.read_text(encoding="utf-8")
 
 
+@app.get("/api/us/search")
+def api_us_search(q: str = Query(""), limit: int = Query(20, ge=1, le=50)) -> list:
+    return search_us_stocks(query=q, limit=limit)
+
+
 @app.get("/api/us/board")
 def api_us_board(refresh: bool = Query(False)) -> dict:
     return get_us_board(force_refresh=refresh)
@@ -583,6 +590,17 @@ def recommendations_page() -> str:
 @app.get("/api/recommendations")
 def api_recommendations(refresh: bool = Query(False)) -> dict:
     return get_market_recommendations(force_refresh=refresh)
+
+
+@app.get("/sector-leaders", response_class=HTMLResponse)
+def sector_leaders_page() -> str:
+    """Best performing products in each sector across India, US, MFs, ETFs & REITs/InvITs."""
+    return SECTOR_LEADERS_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/sector-leaders")
+def api_sector_leaders(refresh: bool = Query(False)) -> dict:
+    return get_sector_leaders(force_refresh=refresh)
 
 
 @app.get("/simple-view", response_class=HTMLResponse)
