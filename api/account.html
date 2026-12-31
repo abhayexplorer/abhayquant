@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Account &amp; Sign In</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #080d12; --surface: #0f161d; --soft: #18222b;
+      --line: #212d38; --line2: #364653; --border: #212d38;
+      --text: #e6edf2; --muted: #94a4b1; --link: #86b8ea;
+      --action: #e6edf2; --action-ink: #080d12;
+      --green: #2fbf83; --red: #f4665a; --amber: #e5b04c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; font-variant-numeric: tabular-nums; overflow-x: hidden; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 18px 60px; }
+    .auth-shell { max-width: 460px; margin: 18px auto 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 26px; }
+    .auth-head h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
+    .auth-head p { margin: 0 0 18px; font-size: 13.5px; color: var(--muted); }
+
+    .tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 18px; gap: 6px; }
+    .tab-btn { flex: 1; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); padding: 9px 4px; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+    .tab-btn.active { color: var(--text); font-weight: 600; border-bottom-color: var(--action); }
+
+    .field-grp { margin-bottom: 13px; }
+    .field-grp label { display: block; font-size: 12.2px; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+    .inp, .sel { width: 100%; padding: 9px 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--soft); color: var(--text); font-size: 14px; outline: none; }
+    .pw-wrap { position: relative; }
+    .pw-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+
+    .btn { width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer; }
+    .btn.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+    .btn.inline { width: auto; padding: 7px 14px; font-size: 13px; }
+    .btn.sm { width: auto; padding: 5px 10px; font-size: 12px; }
+
+    .divider { text-align: center; margin: 14px 0; color: var(--muted); font-size: 12px; position: relative; }
+    .divider::before, .divider::after { content: ""; position: absolute; top: 50%; width: 40%; height: 1px; background: var(--border); }
+    .divider::before { left: 0; } .divider::after { right: 0; }
+
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.8px; margin-bottom: 14px; }
+    .link-btn { border: 0; background: none; color: var(--link); padding: 0; font-size: 12.8px; cursor: pointer; }
+
+    .alert { padding: 10px 12px; border-radius: 8px; font-size: 12.8px; margin-bottom: 14px; border: 1px solid var(--border); background: var(--soft); }
+    .alert.err { border-color: var(--red); color: var(--red); }
+    .alert.ok { border-color: var(--green); color: var(--green); }
+    .alert.info { border-color: var(--amber); color: var(--amber); }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px; margin-bottom: 14px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+    .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+    @media (max-width: 720px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); }
+    .kpi .val { font-size: 20px; font-weight: 600; margin-top: 2px; }
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .wl-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--soft); border: 1px solid var(--line2); font-size: 12.2px; }
+    .wl-chip button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; font-size: 13px; }
+    .badge { display: inline-flex; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: var(--soft); border: 1px solid var(--border); color: var(--muted); }
+    .badge.ok { color: var(--green); border-color: var(--green); }
+    .badge.adm { color: var(--amber); border-color: var(--amber); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    .notif-item { padding: 10px 12px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.8px; }
+    .notif-item.unread { border-left: 3px solid var(--amber); }
+    .empty { padding: 20px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="wrap" id="root"><div class="empty">Loading account…</div></main>
+
+  <script>
+    const ADMIN_HINT = "Abhaythakur093@gmail.com";
+    let ME = null;
+    let AUTH_MODE = "login"; // login | register | forgot
+    let REG_STEP = 1;
+    let RESET_STEP = 1;
+    let PENDING_EMAIL = "";
+    let PREVIEW_OTP = "";
+    let ALERT = null; // { type: 'ok'|'err'|'info', text }
+
+    const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    function notifyShellAuthChanged() {
+      try {
+        if (window.parent && window.parent !== window && typeof window.parent.refreshAuthBadge === "function") {
+          window.parent.refreshAuthBadge();
+        }
+      } catch (e) {}
+    }
+
+    function setAlert(type, text) {
+      ALERT = text ? { type, text } : null;
+      render();
+    }
+
+    function switchMode(mode) {
+      AUTH_MODE = mode;
+      REG_STEP = 1;
+      RESET_STEP = 1;
+      PREVIEW_OTP = "";
+      ALERT = null;
+      render();
+    }
+
+    function togglePw(id, btn) {
+      const inp = document.getElementById(id);
+      if (!inp) return;
+      inp.type = inp.type === "password" ? "text" : "password";
+      btn.textContent = inp.type === "password" ? "Show" : "Hide";
+    }
+
+    function continueAsGuest() {
+      try { localStorage.setItem("aq_guest", "1"); } catch (e) {}
+      if (window.parent && window.parent !== window && typeof window.parent.openTop === "function") {
+        window.parent.openTop("markets");
+      } else {
+        window.location.href = "/";
+      }
+    }
+
+    async function doLogin(ev) {
+      ev.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPw").value;
+      const remember = document.getElementById("loginRem").checked;
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, remember }),
+      });
+      const d = await res.json();
+      if (!res.ok) return setAlert("err", d.detail || "Login failed.");
+      ALERT = { type: "ok", text: `Welcome back, ${d.user.name}.` };
+      await loadMe();
+      notifyShellAuthChanged();
+      if (d.user.prefs && d.user.prefs.theme && window.parent && window.parent.applyShellTheme) {
+        window.parent.applyShellTheme(d.user.prefs.theme);
+      }
+    }
+
+    async function doRegStart(ev) {
+      ev.preventDefault();
+      const name = document.getElementById("regName").value.trim();
+      const email = document.getElementById("regEmail").value.trim();
+      const pw = document.getElementById("regPw").value;
+      const pw2 = document.getElementById("regPw2").value;
+      if (pw !== pw2) return setAlert("err", "Passwords do not match.");
+      const res = await fetch("/api/auth/register/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password: pw }),
+      });
+      const d = await res.json();
+      if (!res.ok) return setAlert("err", d.detail || "Could not start registration.");
+      PENDING_EMAIL = d.email;
+      PREVIEW_OTP = d.preview_code || "";
+      REG_STEP = 2;
+      setAlert(d.email_sent ? "ok" : "info", d.message);
+    }
+
+    async function doRegVerify(ev) {
+      ev.preventDefault();
+      const otp = document.getElementById("regOtp").value.trim();
+      const res = await fetch("/api/auth/register/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: PENDING_EMAIL, otp }),
+      });
+      const d = await res.json();
+      if (!res.ok) return setAlert("err", d.detail || "Invalid OTP.");
+      PREVIEW_OTP = "";
+      ALERT = { type: "ok", text: `Account verified & saved! Welcome, ${d.user.name}.` };
+      await loadMe();
+      notifyShellAuthChanged();
+    }
+
+    async function doResetStart(ev) {
+      ev.preventDefault();
+      const email = document.getElementById("rstEmail").value.trim();
+      const res = await fetch("/api/auth/reset/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const d = await res.json();
+      if (!res.ok) return setAlert("err", d.detail || "Could not send reset OTP.");
+      PENDING_EMAIL = d.email;
+      PREVIEW_OTP = d.preview_code || "";
+      RESET_STEP = 2;
+      setAlert(d.email_sent ? "ok" : "info", d.message);
+    }
+
+    async function doResetVerify(ev) {
+      ev.preventDefault();
+      const otp = document.getElementById("rstOtp").value.trim();
+      const new_password = document.getElementById("rstPw").value;
+      const res = await fetch("/api/auth/reset/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: PENDING_EMAIL, otp, new_password }),
+      });
+      const d = await res.json();
+      if (!res.ok) return setAlert("err", d.detail || "Reset failed.");
+      PREVIEW_OTP = "";
+      ALERT = { type: "ok", text: "Password updated and signed in." };
+      await loadMe();
+      notifyShellAuthChanged();
+    }
+
+    async function doLogout() {
+      await fetch("/api/auth/logout", { method: "POST" });
+      ME = null;
+      ALERT = { type: "info", text: "Signed out successfully." };
+      await loadMe();
+      notifyShellAuthChanged();
+    }
+
+    let DRAFT_WATCHLIST = [];
+    function addWatchItem() {
+      const inp = document.getElementById("wlAdd");
+      const val = (inp.value || "").trim().toUpperCase();
+      if (!val) return;
+      if (!DRAFT_WATCHLIST.includes(val)) DRAFT_WATCHLIST.push(val);
+      inp.value = "";
+      renderWatchChips();
+    }
+    function removeWatchItem(idx) {
+      DRAFT_WATCHLIST.splice(idx, 1);
+      renderWatchChips();
+    }
+    function renderWatchChips() {
+      const el = document.getElementById("wlChips");
+      if (!el) return;
+      el.innerHTML = DRAFT_WATCHLIST.map((s, i) => `<span class="wl-chip">${esc(s)} <button type="button" onclick="removeWatchItem(${i})">&times;</button></span>`).join("");
+    }
+
+    async function savePreferences(ev) {
+      ev.preventDefault();
+      const payload = {
+        name: document.getElementById("pfName").value.trim(),
+        theme: document.getElementById("pfTheme").value,
+        home_tab: document.getElementById("pfHome").value,
+        horizon: document.getElementById("pfHorizon").value,
+        risk_profile: document.getElementById("pfRisk").value,
+        watchlist: DRAFT_WATCHLIST,
+      };
+      const res = await fetch("/api/auth/preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json();
+      if (!res.ok) return setAlert("err", d.detail || "Could not save preferences.");
+      ME.user = d.user;
+      if (window.parent && window.parent.applyShellTheme) {
+        window.parent.applyShellTheme(payload.theme);
+      }
+      setAlert("ok", "Preferences saved to your account.");
+    }
+
+    async function loadAdminData() {
+      const box = document.getElementById("adminSection");
+      if (!box) return;
+      try {
+        const res = await fetch("/api/admin/overview");
+        if (!res.ok) return;
+        const d = await res.json();
+        const cfg = d.config || {};
+        box.innerHTML = `
+          <div class="card">
+            <div class="card-head">
+              <h3>Admin Dashboard <span class="badge adm">Admin</span></h3>
+              ${d.unread_notifications > 0 ? `<button class="btn sm" onclick="markAdminRead()">Mark ${d.unread_notifications} Read</button>` : `<span class="badge ok">All caught up</span>`}
+            </div>
+            <div class="kpis">
+              <div class="kpi"><div class="lbl">Total Users</div><div class="val">${d.total_users}</div></div>
+              <div class="kpi"><div class="lbl">Verified Emails</div><div class="val" style="color:var(--green);">${d.verified_users}</div></div>
+              <div class="kpi"><div class="lbl">Unread Signups</div><div class="val" style="color:var(--amber);">${d.unread_notifications}</div></div>
+              <div class="kpi"><div class="lbl">AI Engine</div><div class="val" style="font-size:15px;">${cfg.gemini_configured ? "Gemini Active" : "Live Fallback"}</div></div>
+            </div>
+
+            <h4 style="margin:12px 0 8px;font-size:14px;">New User Signup Notifications</h4>
+            ${(d.notifications || []).length
+              ? d.notifications.slice(0, 12).map(n => `<div class="notif-item ${n.is_read ? "" : "unread"}">
+                  <div><b>${esc(n.user_name)}</b> <span style="color:var(--muted);">(${esc(n.user_email)})</span></div>
+                  <div style="color:var(--muted);font-size:11.8px;">${esc((n.created_at || "").slice(0, 16).replace("T", " "))} UTC</div>
+                </div>`).join("")
+              : `<div class="empty">No user signup alerts yet.</div>`}
+
+            <h4 style="margin:16px 0 8px;font-size:14px;">Registered Users</h4>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th>Last Login</th></tr></thead>
+              <tbody>
+                ${(d.users || []).map(u => `<tr>
+                  <td><b>${esc(u.name)}</b></td>
+                  <td>${esc(u.email)}</td>
+                  <td><span class="badge ${u.role === "admin" ? "adm" : ""}">${esc(u.role)}</span></td>
+                  <td><span class="badge ok">${u.verified ? "Verified" : "Pending"}</span></td>
+                  <td style="color:var(--muted);">${esc((u.created_at || "").slice(0, 10))}</td>
+                  <td style="color:var(--muted);">${esc((u.last_login_at || "—").slice(0, 16).replace("T", " "))}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>AI &amp; Email OTP Settings</h3>
+              <span class="badge ${cfg.telegram_configured ? "ok" : ""}">Telegram Alerts: ${cfg.telegram_configured ? "Connected" : "Off"}</span>
+            </div>
+            <form onsubmit="saveAdminSettings(event)">
+              <div class="two-col">
+                <div class="field-grp">
+                  <label>Google Gemini API Key (${cfg.gemini_configured ? esc(cfg.gemini_api_key_masked) : "Not set"})</label>
+                  <input id="admGemini" class="inp" type="password" placeholder="Paste Gemini API key to enable full AI AskBot" />
+                </div>
+                <div class="field-grp">
+                  <label>Gmail SMTP Email (${cfg.smtp_configured ? esc(cfg.smtp_email) : "Not set"})</label>
+                  <input id="admSmtpEmail" class="inp" type="email" placeholder="e.g. Abhaythakur093@gmail.com" value="${esc(cfg.smtp_email || "")}" />
+                </div>
+                <div class="field-grp">
+                  <label>Gmail App Password (${cfg.smtp_configured ? esc(cfg.smtp_app_password_masked) : "Not set"})</label>
+                  <input id="admSmtpPw" class="inp" type="password" placeholder="16-character Google App Password" />
+                </div>
+              </div>
+              <div id="admSaveMsg" style="font-size:12.5px;margin-bottom:8px;"></div>
+              <button class="btn primary inline" type="submit">Save Settings</button>
+            </form>
+          </div>
+        `;
+      } catch (e) {}
+    }
+
+    async function markAdminRead() {
+      await fetch("/api/admin/notifications/read", { method: "POST" });
+      notifyShellAuthChanged();
+      loadAdminData();
+    }
+
+    async function saveAdminSettings(ev) {
+      ev.preventDefault();
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gemini_api_key: document.getElementById("admGemini").value.trim(),
+          smtp_email: document.getElementById("admSmtpEmail").value.trim(),
+          smtp_app_password: document.getElementById("admSmtpPw").value.trim(),
+        }),
+      });
+      if (res.ok) {
+        document.getElementById("admSaveMsg").innerHTML = `<span style="color:var(--green);">Settings saved securely.</span>`;
+        loadAdminData();
+        notifyShellAuthChanged();
+      }
+    }
+
+    function renderAuth() {
+      const alertHtml = ALERT ? `<div class="alert ${ALERT.type}">${esc(ALERT.text)}</div>` : "";
+      let body = "";
+
+      if (AUTH_MODE === "login") {
+        body = `<form onsubmit="doLogin(event)">
+          <div class="field-grp">
+            <label>Email Address</label>
+            <input id="loginEmail" class="inp" type="email" value="${esc(ADMIN_HINT)}" required autocomplete="email" />
+          </div>
+          <div class="field-grp">
+            <label>Password</label>
+            <div class="pw-wrap">
+              <input id="loginPw" class="inp" type="password" placeholder="Enter your password" required autocomplete="current-password" />
+              <button type="button" class="pw-toggle" onclick="togglePw('loginPw', this)">Show</button>
+            </div>
+          </div>
+          <div class="row-between">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
+              <input id="loginRem" type="checkbox" checked /> Keep me signed in
+            </label>
+            <button type="button" class="link-btn" onclick="switchMode('forgot')">Forgot password?</button>
+          </div>
+          <button type="submit" class="btn primary">Sign In</button>
+          <div class="divider">or</div>
+          <button type="button" class="btn" onclick="continueAsGuest()">Continue as Guest</button>
+          <div style="text-align:center;margin-top:14px;font-size:13px;color:var(--muted);">
+            New to AbhayQuant? <button type="button" class="link-btn" onclick="switchMode('register')">Create account</button>
+          </div>
+        </form>`;
+      } else if (AUTH_MODE === "register") {
+        if (REG_STEP === 1) {
+          body = `<form onsubmit="doRegStart(event)">
+            <div class="field-grp"><label>Full Name</label><input id="regName" class="inp" type="text" placeholder="Your full name" required /></div>
+            <div class="field-grp"><label>Email Address</label><input id="regEmail" class="inp" type="email" placeholder="you@example.com" required /></div>
+            <div class="field-grp">
+              <label>Set Password</label>
+              <div class="pw-wrap">
+                <input id="regPw" class="inp" type="password" minlength="6" placeholder="At least 6 characters" required />
+                <button type="button" class="pw-toggle" onclick="togglePw('regPw', this)">Show</button>
+              </div>
+            </div>
+            <div class="field-grp"><label>Confirm Password</label><input id="regPw2" class="inp" type="password" minlength="6" placeholder="Re-enter password" required /></div>
+            <button type="submit" class="btn primary">Send Email OTP</button>
+            <div style="text-align:center;margin-top:12px;font-size:12.8px;color:var(--muted);">
+              Already registered? <button type="button" class="link-btn" onclick="switchMode('login')">Sign in</button>
+            </div>
+          </form>`;
+        } else {
+          body = `<form onsubmit="doRegVerify(event)">
+            <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">Enter the 6-digit OTP to verify <b>${esc(PENDING_EMAIL)}</b>.</p>
+            ${PREVIEW_OTP ? `<div class="alert info">Preview OTP (SMTP not set yet): <b style="letter-spacing:0.15em;font-size:16px;">${esc(PREVIEW_OTP)}</b></div>` : ""}
+            <div class="field-grp"><label>6-Digit Verification OTP</label><input id="regOtp" class="inp" type="text" maxlength="6" placeholder="123456" required style="letter-spacing:0.2em;font-size:18px;text-align:center;" /></div>
+            <button type="submit" class="btn primary">Verify &amp; Create Account</button>
+            <button type="button" class="btn" style="margin-top:8px;" onclick="REG_STEP=1;render();">Back</button>
+          </form>`;
+        }
+      } else {
+        if (RESET_STEP === 1) {
+          body = `<form onsubmit="doResetStart(event)">
+            <div class="field-grp"><label>Registered Email</label><input id="rstEmail" class="inp" type="email" value="${esc(ADMIN_HINT)}" required /></div>
+            <button type="submit" class="btn primary">Send Reset OTP</button>
+            <div style="text-align:center;margin-top:12px;"><button type="button" class="link-btn" onclick="switchMode('login')">Back to Sign In</button></div>
+          </form>`;
+        } else {
+          body = `<form onsubmit="doResetVerify(event)">
+            <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">Reset password for <b>${esc(PENDING_EMAIL)}</b>.</p>
+            ${PREVIEW_OTP ? `<div class="alert info">Preview OTP (SMTP not set yet): <b style="letter-spacing:0.15em;font-size:16px;">${esc(PREVIEW_OTP)}</b></div>` : ""}
+            <div class="field-grp"><label>6-Digit OTP</label><input id="rstOtp" class="inp" type="text" maxlength="6" required style="letter-spacing:0.2em;font-size:18px;text-align:center;" /></div>
+            <div class="field-grp"><label>New Password</label><input id="rstPw" class="inp" type="password" minlength="6" placeholder="At least 6 characters" required /></div>
+            <button type="submit" class="btn primary">Verify &amp; Save Password</button>
+          </form>`;
+        }
+      }
+
+      document.getElementById("root").innerHTML = `
+        <div class="auth-shell">
+          <div class="auth-head">
+            <h2>AbhayQuant Account</h2>
+            <p>Sign in to save your watchlist, custom preferences, and AI AskBot history.</p>
+          </div>
+          <div class="tabs">
+            <button class="tab-btn ${AUTH_MODE === "login" ? "active" : ""}" onclick="switchMode('login')">Login</button>
+            <button class="tab-btn ${AUTH_MODE === "register" ? "active" : ""}" onclick="switchMode('register')">New Registration</button>
+            <button class="tab-btn ${AUTH_MODE === "forgot" ? "active" : ""}" onclick="switchMode('forgot')">Forgot Password</button>
+          </div>
+          ${alertHtml}
+          ${body}
+        </div>`;
+    }
+
+    function renderProfile() {
+      const u = ME.user;
+      const p = u.prefs || {};
+      DRAFT_WATCHLIST = (p.watchlist || []).slice();
+      const alertHtml = ALERT ? `<div class="alert ${ALERT.type}">${esc(ALERT.text)}</div>` : "";
+      document.getElementById("root").innerHTML = `
+        ${alertHtml}
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 style="font-size:20px;">${esc(u.name)} <span class="badge ok">Verified</span> ${u.role === "admin" ? `<span class="badge adm">Admin</span>` : ""}</h3>
+              <div style="color:var(--muted);font-size:13px;">${esc(u.email)}</div>
+            </div>
+            <button class="btn inline" onclick="doLogout()">Sign Out</button>
+          </div>
+          <form onsubmit="savePreferences(event)">
+            <div class="two-col">
+              <div class="field-grp"><label>Display Name</label><input id="pfName" class="inp" type="text" value="${esc(u.name)}" /></div>
+              <div class="field-grp"><label>Preferred Theme</label>
+                <select id="pfTheme" class="sel">
+                  <option value="dark" ${p.theme === "dark" ? "selected" : ""}>Dark (Slate-Obsidian)</option>
+                  <option value="light" ${p.theme === "light" ? "selected" : ""}>Light (Crisp Slate)</option>
+                </select>
+              </div>
+              <div class="field-grp"><label>Default Home Tab</label>
+                <select id="pfHome" class="sel">
+                  ${["stocks", "us", "mf", "etf", "bonds", "ipo", "recommendations", "sectors", "outlook", "algo", "advisor"].map(k =>
+                    `<option value="${k}" ${p.home_tab === k ? "selected" : ""}>${k.toUpperCase()}</option>`
+                  ).join("")}
+                </select>
+              </div>
+              <div class="field-grp"><label>Default Trading Horizon</label>
+                <select id="pfHorizon" class="sel">
+                  ${["Intraday", "Swing", "Positional", "6 Months", "12 Months+"].map(h =>
+                    `<option value="${h}" ${p.horizon === h ? "selected" : ""}>${h}</option>`
+                  ).join("")}
+                </select>
+              </div>
+              <div class="field-grp"><label>Risk Profile (Used by AI AskBot)</label>
+                <select id="pfRisk" class="sel">
+                  <option value="conservative" ${p.risk_profile === "conservative" ? "selected" : ""}>Conservative</option>
+                  <option value="moderate" ${p.risk_profile === "moderate" ? "selected" : ""}>Moderate</option>
+                  <option value="aggressive" ${p.risk_profile === "aggressive" ? "selected" : ""}>Aggressive</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-grp">
+              <label>My Custom Watchlist</label>
+              <div style="display:flex;gap:8px;margin-bottom:6px;">
+                <input id="wlAdd" class="inp" type="text" placeholder="Add Indian or US ticker (e.g. INFY.NS, AAPL, NVDA)" onkeydown="if(event.key==='Enter'){event.preventDefault();addWatchItem();}" />
+                <button type="button" class="btn inline" onclick="addWatchItem()">Add</button>
+              </div>
+              <div class="chip-row" id="wlChips"></div>
+            </div>
+            <button type="submit" class="btn primary inline">Save Customization</button>
+          </form>
+        </div>
+        ${u.role === "admin" ? `<div id="adminSection"></div>` : ""}
+      `;
+      renderWatchChips();
+      if (u.role === "admin") loadAdminData();
+    }
+
+    function render() {
+      if (ME && ME.authenticated) renderProfile();
+      else renderAuth();
+    }
+
+    async function loadMe() {
+      try {
+        ME = await (await fetch("/api/auth/me")).json();
+      } catch (e) {
+        ME = { authenticated: false };
+      }
+      render();
+    }
+
+    const qMode = new URLSearchParams(window.location.search).get("mode");
+    if (qMode === "register" || qMode === "forgot") AUTH_MODE = qMode;
+    loadMe();
+  </script>
+</body>
+</html>

@@ -18,8 +18,8 @@ import json
 import uuid
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -79,6 +79,25 @@ from src.ipo_engine import get_ipo_dashboard, get_ipo_detail, get_ipo_gmp_histor
 from src.us_stocks import analyze_us_stock, get_us_board, search_us_stocks
 from src.recommendations import get_market_recommendations
 from src.sector_leaders import get_sector_leaders
+from src.auth_store import (
+    ADMIN_EMAIL,
+    clear_chat_history,
+    complete_password_reset,
+    get_admin_config_status,
+    get_admin_overview,
+    get_chat_history,
+    get_setting,
+    get_user_by_token,
+    login_user,
+    logout_token,
+    mark_notifications_read,
+    set_setting,
+    start_password_reset,
+    start_registration,
+    update_user_prefs,
+    verify_registration,
+)
+from src.ai_assistant import ask_ai_assistant
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
 from src.fundamentals import get_stock_fundamentals
@@ -132,6 +151,7 @@ IPO_PATH = Path(__file__).resolve().parent / "ipo.html"
 US_PATH = Path(__file__).resolve().parent / "us_stocks.html"
 REC_PATH = Path(__file__).resolve().parent / "recommendations.html"
 SECTOR_LEADERS_PATH = Path(__file__).resolve().parent / "sector_leaders.html"
+ACCOUNT_PATH = Path(__file__).resolve().parent / "account.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
@@ -521,10 +541,213 @@ def api_advisor_portfolio(req: PortfolioPlanRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.post("/api/advisor/ask")
-def api_advisor_ask(req: AskBotRequest) -> dict:
+def _extract_token(request: Request) -> Optional[str]:
+    tok = request.cookies.get("aq_session")
+    if tok:
+        return tok
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return None
+
+
+def _current_user(request: Request) -> Optional[dict]:
+    return get_user_by_token(_extract_token(request))
+
+
+def _require_user(request: Request) -> dict:
+    u = _current_user(request)
+    if not u:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    return u
+
+
+def _require_admin(request: Request) -> dict:
+    u = _require_user(request)
+    if u.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    return u
+
+
+class RegisterStartReq(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class RegisterVerifyReq(BaseModel):
+    email: str
+    otp: str
+
+
+class LoginReq(BaseModel):
+    email: str
+    password: str
+    remember: bool = True
+
+
+class ResetStartReq(BaseModel):
+    email: str
+
+
+class ResetVerifyReq(BaseModel):
+    email: str
+    otp: str
+    new_password: str
+
+
+class PrefsUpdateReq(BaseModel):
+    name: Optional[str] = None
+    theme: Optional[str] = None
+    home_tab: Optional[str] = None
+    horizon: Optional[str] = None
+    risk_profile: Optional[str] = None
+    watchlist: Optional[List[str]] = None
+
+
+class AdminSettingsReq(BaseModel):
+    gemini_api_key: Optional[str] = None
+    smtp_email: Optional[str] = None
+    smtp_app_password: Optional[str] = None
+
+
+@app.get("/account", response_class=HTMLResponse)
+def account_page() -> str:
+    """Login, New Registration (Email OTP), Guest, Forgot Password, Profile & Admin Dashboard."""
+    return ACCOUNT_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/auth/me")
+def api_auth_me(request: Request) -> dict:
+    u = _current_user(request)
+    unread = 0
+    if u and u.get("role") == "admin":
+        try:
+            unread = get_admin_overview()["unread_notifications"]
+        except Exception:
+            unread = 0
+    return {
+        "authenticated": bool(u),
+        "user": u,
+        "admin_email_hint": "Abhaythakur093@gmail.com",
+        "unread_admin_notifications": unread,
+        "ai_configured": bool(get_setting("gemini_api_key", "GEMINI_API_KEY")),
+        "smtp_configured": bool(get_setting("smtp_email", "SMTP_EMAIL") and get_setting("smtp_app_password", "SMTP_APP_PASSWORD")),
+    }
+
+
+@app.post("/api/auth/register/start")
+def api_register_start(req: RegisterStartReq) -> dict:
     try:
-        return ask_abhayquant(req.question)
+        return start_registration(req.name, req.email, req.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/auth/register/verify")
+def api_register_verify(req: RegisterVerifyReq) -> JSONResponse:
+    try:
+        res = verify_registration(req.email, req.otp)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    resp = JSONResponse(res)
+    resp.set_cookie("aq_session", res["token"], httponly=True, samesite="lax", max_age=86400 * 30)
+    return resp
+
+
+@app.post("/api/auth/login")
+def api_login(req: LoginReq) -> JSONResponse:
+    try:
+        res = login_user(req.email, req.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    resp = JSONResponse(res)
+    max_age = 86400 * 30 if req.remember else 86400
+    resp.set_cookie("aq_session", res["token"], httponly=True, samesite="lax", max_age=max_age)
+    return resp
+
+
+@app.post("/api/auth/logout")
+def api_logout(request: Request) -> JSONResponse:
+    logout_token(_extract_token(request))
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie("aq_session")
+    return resp
+
+
+@app.post("/api/auth/reset/start")
+def api_reset_start(req: ResetStartReq) -> dict:
+    try:
+        return start_password_reset(req.email)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/auth/reset/verify")
+def api_reset_verify(req: ResetVerifyReq) -> JSONResponse:
+    try:
+        res = complete_password_reset(req.email, req.otp, req.new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    resp = JSONResponse(res)
+    resp.set_cookie("aq_session", res["token"], httponly=True, samesite="lax", max_age=86400 * 30)
+    return resp
+
+
+@app.post("/api/auth/preferences")
+def api_update_prefs(req: PrefsUpdateReq, request: Request) -> dict:
+    u = _require_user(request)
+    try:
+        updated = update_user_prefs(u["id"], req.model_dump(exclude_none=True))
+        return {"ok": True, "user": updated}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/admin/overview")
+def api_admin_overview(request: Request) -> dict:
+    _require_admin(request)
+    return get_admin_overview()
+
+
+@app.post("/api/admin/notifications/read")
+def api_admin_mark_read(request: Request) -> dict:
+    _require_admin(request)
+    mark_notifications_read()
+    return {"ok": True}
+
+
+@app.post("/api/admin/settings")
+def api_admin_save_settings(req: AdminSettingsReq, request: Request) -> dict:
+    _require_admin(request)
+    if req.gemini_api_key is not None and req.gemini_api_key.strip():
+        set_setting("gemini_api_key", req.gemini_api_key.strip())
+    if req.smtp_email is not None and req.smtp_email.strip():
+        set_setting("smtp_email", req.smtp_email.strip())
+    if req.smtp_app_password is not None and req.smtp_app_password.strip():
+        set_setting("smtp_app_password", req.smtp_app_password.strip())
+    return {"ok": True, "config": get_admin_config_status()}
+
+
+@app.get("/api/advisor/history")
+def api_advisor_history(request: Request) -> dict:
+    u = _current_user(request)
+    if not u:
+        return {"authenticated": False, "messages": []}
+    return {"authenticated": True, "messages": get_chat_history(u["id"], limit=30)}
+
+
+@app.delete("/api/advisor/history")
+def api_advisor_clear_history(request: Request) -> dict:
+    u = _require_user(request)
+    clear_chat_history(u["id"])
+    return {"ok": True}
+
+
+@app.post("/api/advisor/ask")
+def api_advisor_ask(req: AskBotRequest, request: Request) -> dict:
+    try:
+        return ask_ai_assistant(req.question, user=_current_user(request))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
