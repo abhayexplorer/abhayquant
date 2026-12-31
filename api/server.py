@@ -80,6 +80,8 @@ from src.us_stocks import analyze_us_stock, get_us_board, search_us_stocks
 from src.recommendations import get_market_recommendations
 from src.sector_leaders import get_sector_leaders
 from src.analyst_hub import analyze_stock_analysts, get_analyst_dashboard
+from src.fii_dii import get_fii_dii_dashboard
+from src.screener_engine import filter_screener_rows, get_screener_dataset
 from src.ai_assistant import ask_ai_assistant
 from src.outlook import compute_index_xray, compute_market_outlook
 from src.indian_stocks import get_master_stats, resolve_symbol_alias, search_stocks, sync_nse_master
@@ -135,6 +137,8 @@ US_PATH = Path(__file__).resolve().parent / "us_stocks.html"
 REC_PATH = Path(__file__).resolve().parent / "recommendations.html"
 SECTOR_LEADERS_PATH = Path(__file__).resolve().parent / "sector_leaders.html"
 ANALYST_PATH = Path(__file__).resolve().parent / "analyst_calls.html"
+FII_DII_PATH = Path(__file__).resolve().parent / "fii_dii.html"
+SCREENER_PATH = Path(__file__).resolve().parent / "screener.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
 ALERTS_PATH = Path(__file__).resolve().parent.parent / "data" / "alerts.json"
 WATCHLIST = [
@@ -623,6 +627,54 @@ def api_analysts_stock(symbol: str = Query("RELIANCE.NS"), refresh: bool = Query
         return analyze_stock_analysts(symbol=symbol, force_refresh=refresh)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/fii-dii", response_class=HTMLResponse)
+def fii_dii_page() -> str:
+    """Daily FII / DII institutional cash market activity tracker."""
+    return FII_DII_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/fii-dii")
+def api_fii_dii(refresh: bool = Query(False)) -> dict:
+    return get_fii_dii_dashboard(force_refresh=refresh)
+
+
+@app.get("/screener", response_class=HTMLResponse)
+def screener_page() -> str:
+    """Custom multi-filter stock screener (Fundamentals + Analyst Targets + CPR/Fib)."""
+    return SCREENER_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/screener")
+def api_screener(
+    refresh: bool = Query(False),
+    market: str = Query("ALL"),
+    max_pe: Optional[float] = Query(None),
+    min_roe: Optional[float] = Query(None),
+    max_de: Optional[float] = Query(None),
+    min_upside: Optional[float] = Query(None),
+    min_buy_pct: Optional[float] = Query(None),
+    cpr_position: str = Query("ALL"),
+    cpr_width: str = Query("ALL"),
+    trend: str = Query("ALL"),
+) -> dict:
+    data = get_screener_dataset(force_refresh=refresh)
+    rows = filter_screener_rows(
+        data.get("rows") or [],
+        {
+            "market": market,
+            "max_pe": max_pe,
+            "min_roe": min_roe,
+            "max_de": max_de,
+            "min_upside": min_upside,
+            "min_buy_pct": min_buy_pct,
+            "cpr_position": cpr_position,
+            "cpr_width": cpr_width,
+            "trend": trend,
+        },
+    )
+    return {**data, "filtered_count": len(rows), "rows": rows}
 
 
 @app.get("/simple-view", response_class=HTMLResponse)

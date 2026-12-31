@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Multi-Filter Screener</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #080d12; --surface: #0f161d; --soft: #18222b;
+      --line: #212d38; --line2: #364653; --border: #212d38;
+      --text: #e6edf2; --muted: #94a4b1; --link: #86b8ea;
+      --action: #e6edf2; --action-ink: #080d12;
+      --green: #2fbf83; --red: #f4665a; --amber: #e5b04c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; font-variant-numeric: tabular-nums; overflow-x: hidden; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .wrap { max-width: 1460px; margin: 0 auto; padding: 14px 18px 48px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin-bottom: 12px; min-width: 0; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .chip { padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 500; background: var(--surface); border: 1px solid var(--line2); color: var(--muted); cursor: pointer; white-space: nowrap; }
+    .chip.active, .chip:hover { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+    .btn { padding: 7px 13px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--text); font-size: 12.6px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    .btn.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+    .btn.sm { padding: 4px 9px; font-size: 11.5px; }
+
+    .filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 1040px) { .filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 620px) { .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .fg label { display: block; font-size: 11px; color: var(--muted); font-weight: 500; margin-bottom: 4px; }
+    .fg input, .fg select { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line2); background: var(--soft); color: var(--text); font-size: 13px; outline: none; }
+
+    .pill { display: inline-flex; padding: 2px 8px; border-radius: 99px; font-size: 10.6px; font-weight: 600; white-space: nowrap; }
+    .ex-tag { font-size: 10.8px; font-weight: 500; padding: 2px 7px; border-radius: 99px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+
+    .table-wrap { overflow-x: auto; max-height: 600px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 11.4px; font-weight: 500; padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; cursor: pointer; }
+    th:hover { color: var(--text); }
+    th.left, td.left { text-align: left; }
+    td { padding: 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    tr.click:hover { background: var(--soft); }
+    .empty { padding: 28px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <!-- PRESETS & FILTERS -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>Custom Multi-Filter Screener</h3>
+          <div class="muted" style="font-size:12.5px;">Combine Fundamentals, Analyst Targets, and CPR / Fibonacci / EMA 200 technicals across Indian &amp; US leaders.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" onclick="resetFilters()">Reset</button>
+          <button class="btn" onclick="exportCsv()">Export CSV</button>
+          <button class="btn" onclick="loadDataset(true)">Refresh</button>
+        </div>
+      </div>
+
+      <div class="chips" style="margin-bottom:12px;" id="presetChips">
+        <button class="chip active" data-p="all" onclick="applyPreset('all')">All Stocks</button>
+        <button class="chip" data-p="value_buy" onclick="applyPreset('value_buy')">Value + Analyst Buy</button>
+        <button class="chip" data-p="roe_comp" onclick="applyPreset('roe_comp')">High ROE Compounders</button>
+        <button class="chip" data-p="narrow_cpr" onclick="applyPreset('narrow_cpr')">Narrow CPR Breakout</button>
+        <button class="chip" data-p="bull_combo" onclick="applyPreset('bull_combo')">Bullish Tech + Quality</button>
+        <button class="chip" data-p="low_pe" onclick="applyPreset('low_pe')">Low P/E (&le; 20x)</button>
+      </div>
+
+      <div class="filter-grid">
+        <div class="fg"><label>Market</label>
+          <select id="fMkt" onchange="runFilters()"><option value="ALL">All (India + US)</option><option value="IN">Indian Stocks</option><option value="US">US Stocks</option></select>
+        </div>
+        <div class="fg"><label>Search Ticker / Name</label><input id="fSearch" type="text" placeholder="e.g. NVDA, TCS..." oninput="runFilters()" /></div>
+        <div class="fg"><label>Max P/E Ratio</label><input id="fMaxPe" type="number" step="1" placeholder="e.g. 25" oninput="runFilters()" /></div>
+        <div class="fg"><label>Min ROE %</label><input id="fMinRoe" type="number" step="1" placeholder="e.g. 15" oninput="runFilters()" /></div>
+        <div class="fg"><label>Max Debt / Equity</label><input id="fMaxDe" type="number" step="0.1" placeholder="e.g. 0.8" oninput="runFilters()" /></div>
+        <div class="fg"><label>Min Analyst Upside %</label><input id="fMinUp" type="number" step="1" placeholder="e.g. 10" oninput="runFilters()" /></div>
+        <div class="fg"><label>Min Buy Consensus %</label><input id="fMinBuy" type="number" step="5" placeholder="e.g. 70" oninput="runFilters()" /></div>
+        <div class="fg"><label>CPR Position</label>
+          <select id="fCprPos" onchange="runFilters()"><option value="ALL">Any</option><option value="ABOVE CPR">Above CPR</option><option value="INSIDE CPR">Inside CPR</option><option value="BELOW CPR">Below CPR</option></select>
+        </div>
+        <div class="fg"><label>CPR Width</label>
+          <select id="fCprW" onchange="runFilters()"><option value="ALL">Any</option><option value="NARROW">Narrow (Trending)</option><option value="NORMAL">Normal</option><option value="WIDE">Wide</option></select>
+        </div>
+        <div class="fg"><label>EMA 200 Trend</label>
+          <select id="fTrend" onchange="runFilters()"><option value="ALL">Any</option><option value="ABOVE">Above EMA 200</option><option value="BELOW">Below EMA 200</option></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- RESULTS TABLE -->
+    <div class="card">
+      <div class="card-head">
+        <h3>Screener Results</h3>
+        <span id="scCount" class="ex-tag tnum">Loading…</span>
+      </div>
+      <div class="table-wrap" id="scTable"><div class="empty">Building multi-factor dataset (Fundamentals + Analysts + CPR/Fib)…</div></div>
+    </div>
+  </main>
+
+  <script>
+    let ALL_ROWS = [];
+    let CUR_ROWS = [];
+    let SORT_COL = "quality_score";
+    let SORT_DIR = -1;
+
+    const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const fmtP = (v, cur) => v == null || isNaN(v) ? "—" : (cur === "INR" ? "₹" : "$") + Number(v).toLocaleString(cur === "INR" ? "en-IN" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtPct = v => v == null || isNaN(v) ? "—" : `${Number(v) >= 0 ? "+" : "−"}${Math.abs(Number(v)).toFixed(1)}%`;
+
+    function clearInputs() {
+      ["fSearch", "fMaxPe", "fMinRoe", "fMaxDe", "fMinUp", "fMinBuy"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("fMkt").value = "ALL";
+      document.getElementById("fCprPos").value = "ALL";
+      document.getElementById("fCprW").value = "ALL";
+      document.getElementById("fTrend").value = "ALL";
+    }
+
+    function resetFilters() {
+      clearInputs();
+      document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("active", b.dataset.p === "all"));
+      runFilters();
+    }
+
+    function applyPreset(key) {
+      clearInputs();
+      document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("active", b.dataset.p === key));
+      if (key === "value_buy") {
+        document.getElementById("fMinBuy").value = "70";
+        document.getElementById("fMinUp").value = "12";
+      } else if (key === "roe_comp") {
+        document.getElementById("fMinRoe").value = "18";
+        document.getElementById("fMaxDe").value = "0.8";
+      } else if (key === "narrow_cpr") {
+        document.getElementById("fCprW").value = "NARROW";
+      } else if (key === "bull_combo") {
+        document.getElementById("fCprPos").value = "ABOVE CPR";
+        document.getElementById("fTrend").value = "ABOVE";
+        document.getElementById("fMinBuy").value = "60";
+      } else if (key === "low_pe") {
+        document.getElementById("fMaxPe").value = "20";
+      }
+      runFilters();
+    }
+
+    function sortBy(col) {
+      if (SORT_COL === col) SORT_DIR *= -1;
+      else { SORT_COL = col; SORT_DIR = -1; }
+      renderTable();
+    }
+
+    function openIdx(i) {
+      const r = CUR_ROWS[i];
+      if (!r) return;
+      const tab = r.market === "US" ? "us" : "stocks";
+      const url = r.market === "US" ? `/us-stocks?symbol=${encodeURIComponent(r.symbol)}` : `/stock/${encodeURIComponent(r.symbol)}`;
+      if (window.parent && window.parent !== window && typeof window.parent.openMarketAsset === "function") {
+        window.parent.openMarketAsset(tab, url);
+      } else {
+        window.location.href = url;
+      }
+    }
+
+    function runFilters() {
+      const mkt = document.getElementById("fMkt").value;
+      const q = document.getElementById("fSearch").value.trim().toLowerCase();
+      const maxPe = parseFloat(document.getElementById("fMaxPe").value);
+      const minRoe = parseFloat(document.getElementById("fMinRoe").value);
+      const maxDe = parseFloat(document.getElementById("fMaxDe").value);
+      const minUp = parseFloat(document.getElementById("fMinUp").value);
+      const minBuy = parseFloat(document.getElementById("fMinBuy").value);
+      const cprPos = document.getElementById("fCprPos").value;
+      const cprW = document.getElementById("fCprW").value;
+      const trend = document.getElementById("fTrend").value;
+
+      CUR_ROWS = ALL_ROWS.filter(r => {
+        if (mkt !== "ALL" && r.market !== mkt) return false;
+        if (q && !`${r.symbol} ${r.name} ${r.sector}`.toLowerCase().includes(q)) return false;
+        if (!isNaN(maxPe) && (r.pe == null || r.pe <= 0 || r.pe > maxPe)) return false;
+        if (!isNaN(minRoe) && (r.roe_pct == null || r.roe_pct < minRoe)) return false;
+        if (!isNaN(maxDe) && (r.debt_to_equity == null || r.debt_to_equity > maxDe)) return false;
+        if (!isNaN(minUp) && (r.analyst_upside_pct == null || r.analyst_upside_pct < minUp)) return false;
+        if (!isNaN(minBuy) && (r.analyst_buy_pct == null || r.analyst_buy_pct < minBuy)) return false;
+        if (cprPos !== "ALL" && r.cpr_position !== cprPos) return false;
+        if (cprW !== "ALL" && r.cpr_width_type !== cprW) return false;
+        if (trend === "ABOVE" && r.above_ema200 !== true) return false;
+        if (trend === "BELOW" && r.above_ema200 !== false) return false;
+        return true;
+      });
+      renderTable();
+    }
+
+    function renderTable() {
+      const sorted = CUR_ROWS.slice().sort((a, b) => {
+        const av = a[SORT_COL], bv = b[SORT_COL];
+        if (av == null && bv == null) return 0;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        if (typeof av === "string") return av.localeCompare(bv) * SORT_DIR;
+        return (av - bv) * SORT_DIR;
+      });
+      CUR_ROWS = sorted;
+      document.getElementById("scCount").textContent = `${CUR_ROWS.length} of ${ALL_ROWS.length} matched`;
+      const el = document.getElementById("scTable");
+      if (!CUR_ROWS.length) {
+        el.innerHTML = `<div class="empty">No stocks match these filters. Try relaxing one condition or click Reset.</div>`;
+        return;
+      }
+      const rTag = r => (r === "STRONG BUY" || r === "BUY") ? "BUY" : (r === "SELL" ? "AVOID" : "HOLD");
+      el.innerHTML = `<table>
+        <thead><tr>
+          <th class="left" onclick="sortBy('symbol')">Stock</th>
+          <th class="left" onclick="sortBy('market')">Mkt</th>
+          <th onclick="sortBy('price')">Price</th>
+          <th onclick="sortBy('pe')">P/E</th>
+          <th onclick="sortBy('roe_pct')">ROE %</th>
+          <th onclick="sortBy('debt_to_equity')">D/E</th>
+          <th onclick="sortBy('quality_score')">Score</th>
+          <th onclick="sortBy('target_mean')">Target</th>
+          <th onclick="sortBy('analyst_upside_pct')">Upside %</th>
+          <th onclick="sortBy('analyst_buy_pct')">Buy %</th>
+          <th class="left" onclick="sortBy('analyst_rating')">Rating</th>
+          <th class="left" onclick="sortBy('cpr_position')">CPR</th>
+          <th class="left" onclick="sortBy('cpr_width_type')">Width</th>
+          <th class="left" onclick="sortBy('fib_zone')">Fib Zone</th>
+          <th onclick="sortBy('rsi14')">RSI</th>
+          <th></th>
+        </tr></thead>
+        <tbody>
+          ${CUR_ROWS.map((r, i) => `<tr class="click">
+            <td class="left"><b>${esc(r.name)}</b><div class="muted tnum" style="font-size:10.8px;">${esc(r.symbol)}</div></td>
+            <td class="left"><span class="ex-tag">${esc(r.market)}</span></td>
+            <td class="tnum"><b>${fmtP(r.price, r.currency)}</b></td>
+            <td class="tnum">${r.pe ?? "—"}</td>
+            <td class="tnum ${r.roe_pct != null && r.roe_pct >= 18 ? "g" : ""}">${r.roe_pct != null ? r.roe_pct + "%" : "—"}</td>
+            <td class="tnum">${r.debt_to_equity ?? "—"}</td>
+            <td class="tnum"><b>${r.quality_score}</b></td>
+            <td class="tnum muted">${fmtP(r.target_mean, r.currency)}</td>
+            <td class="tnum ${r.analyst_upside_pct != null ? (r.analyst_upside_pct >= 0 ? "g" : "r") : ""}"><b>${fmtPct(r.analyst_upside_pct)}</b></td>
+            <td class="tnum">${r.analyst_buy_pct != null ? r.analyst_buy_pct + "%" : "—"}</td>
+            <td class="left"><span class="pill ${rTag(r.analyst_rating)}">${esc(r.analyst_rating)}</span></td>
+            <td class="left"><span class="ex-tag ${r.cpr_position === "ABOVE CPR" ? "g" : (r.cpr_position === "BELOW CPR" ? "r" : "")}">${esc(r.cpr_position)}</span></td>
+            <td class="left muted">${esc(r.cpr_width_type)}</td>
+            <td class="left muted">${esc(r.fib_zone)}</td>
+            <td class="tnum">${r.rsi14 ?? "—"}</td>
+            <td><button class="btn primary sm" onclick="openIdx(${i})">Open</button></td>
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
+    }
+
+    function exportCsv() {
+      if (!CUR_ROWS.length) return;
+      const cols = ["symbol", "name", "market", "price", "pe", "roe_pct", "debt_to_equity", "quality_score", "target_mean", "analyst_upside_pct", "analyst_buy_pct", "analyst_rating", "cpr_position", "cpr_width_type", "fib_zone", "above_ema200", "rsi14"];
+      const csv = [cols.join(",")].concat(CUR_ROWS.map(r => cols.map(c => JSON.stringify(r[c] ?? "")).join(","))).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "abhayquant_screener.csv";
+      a.click();
+    }
+
+    async function loadDataset(refresh = false) {
+      document.getElementById("scCount").textContent = "Loading…";
+      try {
+        const d = await (await fetch(`/api/screener?refresh=${refresh}`)).json();
+        ALL_ROWS = d.rows || [];
+        runFilters();
+      } catch (e) {
+        document.getElementById("scTable").innerHTML = `<div class="empty r">Failed to load screener dataset.</div>`;
+      }
+    }
+
+    loadDataset(false);
+  </script>
+</body>
+</html>

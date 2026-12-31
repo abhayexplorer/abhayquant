@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — FII / DII Daily Activity</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #080d12; --surface: #0f161d; --soft: #18222b;
+      --line: #212d38; --line2: #364653; --border: #212d38;
+      --text: #e6edf2; --muted: #94a4b1; --link: #86b8ea;
+      --action: #e6edf2; --action-ink: #080d12;
+      --green: #2fbf83; --red: #f4665a; --amber: #e5b04c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; font-variant-numeric: tabular-nums; overflow-x: hidden; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .wrap { max-width: 1420px; margin: 0 auto; padding: 14px 18px 48px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin-bottom: 12px; min-width: 0; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 780px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 8px; padding: 12px 13px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .kpi .val { font-size: 20px; font-weight: 600; margin-top: 3px; }
+    .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--text); font-size: 12.8px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    .pill { display: inline-flex; padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .ex-tag { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 99px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+
+    .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+    @media (max-width: 820px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
+    .p-cell { background: var(--soft); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; min-width: 0; overflow-x: hidden; }
+    .pl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; margin-bottom: 8px; }
+
+    .table-wrap { overflow-x: auto; max-height: 520px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 11.8px; font-weight: 500; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    th.left, td.left { text-align: left; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <!-- LATEST SUMMARY -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>FII / DII Daily Cash Market Flows</h3>
+          <div class="muted" style="font-size:12.5px;" id="fdSubtitle">Institutional buying and selling activity across NSE/BSE cash segment (₹ Crore).</div>
+        </div>
+        <button class="btn" onclick="loadData(true)">Refresh</button>
+      </div>
+      <div class="kpis" id="fdKpis"><div class="empty">Loading daily institutional flows…</div></div>
+      <div id="fdRegime" style="margin-top:10px;"></div>
+    </div>
+
+    <!-- PERIOD TOTALS -->
+    <div class="card">
+      <div class="card-head"><h3>Multi-Session Totals &amp; Streaks</h3></div>
+      <div class="kpis" id="fdTotals"><div class="empty">—</div></div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="card">
+      <div class="card-head"><h3>Flow Charts</h3></div>
+      <div class="two-col">
+        <div class="p-cell">
+          <div class="pl">Daily Net Flow (₹ Cr) — FII vs DII</div>
+          <div id="barChart" style="min-height:210px;"><div class="empty">Loading chart…</div></div>
+          <div style="display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:6px;">
+            <span><span style="display:inline-block;width:9px;height:9px;background:var(--link);border-radius:2px;margin-right:4px;"></span>FII / FPI Net</span>
+            <span><span style="display:inline-block;width:9px;height:9px;background:var(--green);border-radius:2px;margin-right:4px;"></span>DII Net</span>
+          </div>
+        </div>
+        <div class="p-cell">
+          <div class="pl">Cumulative Net Flow (₹ Cr)</div>
+          <div id="cumChart" style="min-height:210px;"><div class="empty">Loading chart…</div></div>
+          <div style="display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:6px;">
+            <span><span style="display:inline-block;width:9px;height:2px;background:var(--link);vertical-align:middle;margin-right:4px;"></span>FII Cumulative</span>
+            <span><span style="display:inline-block;width:9px;height:2px;background:var(--green);vertical-align:middle;margin-right:4px;"></span>DII Cumulative</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DAILY TABLE -->
+    <div class="card">
+      <div class="card-head">
+        <h3>Daily Cash Activity Table</h3>
+        <span id="fdCount" class="ex-tag tnum">—</span>
+      </div>
+      <div class="table-wrap" id="fdTable"><div class="empty">Loading table…</div></div>
+      <div class="note">Provisional daily cash-market figures in ₹ Crore. Daily history accumulates automatically across sessions.</div>
+    </div>
+  </main>
+
+  <script>
+    const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const fmtCr = v => v == null || isNaN(v) ? "—" : `${Number(v) >= 0 ? "+" : "−"}₹${Math.abs(Number(v)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Cr`;
+    const fmtPlain = v => v == null || isNaN(v) ? "—" : `₹${Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    function renderBarChart(series) {
+      const box = document.getElementById("barChart");
+      if (!series || !series.length) { box.innerHTML = `<div class="empty">No series data.</div>`; return; }
+      const W = 560, H = 220, PL = 52, PR = 12, PT = 14, PB = 28;
+      const vals = series.flatMap(s => [s.fii_net, s.dii_net]);
+      const maxAbs = Math.max(...vals.map(Math.abs), 500);
+      const yMid = PT + (H - PT - PB) / 2;
+      const half = (H - PT - PB) / 2 - 4;
+      const yAt = v => yMid - (v / maxAbs) * half;
+      const step = (W - PL - PR) / series.length;
+      const bw = Math.max(4, Math.min(18, step * 0.34));
+
+      const grid = [-maxAbs, 0, maxAbs].map(v => {
+        const y = yAt(v);
+        return `<line x1="${PL}" x2="${W - PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${v === 0 ? "var(--line2)" : "var(--border)"}" stroke-width="${v === 0 ? 1.2 : 1}"/>
+                <text x="${PL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--muted)">${v >= 0 ? "" : "−"}${Math.round(Math.abs(v) / 1000 * 10) / 10}k</text>`;
+      }).join("");
+
+      const bars = series.map((s, i) => {
+        const cx = PL + (i + 0.5) * step;
+        const fy = yAt(Math.max(0, s.fii_net)), fh = Math.max(1, Math.abs(yAt(s.fii_net) - yMid));
+        const dy = yAt(Math.max(0, s.dii_net)), dh = Math.max(1, Math.abs(yAt(s.dii_net) - yMid));
+        const showLbl = series.length <= 12 || i % Math.ceil(series.length / 8) === 0 || i === series.length - 1;
+        return `
+          <rect x="${(cx - bw - 1).toFixed(1)}" y="${fy.toFixed(1)}" width="${bw}" height="${fh.toFixed(1)}" rx="2" fill="var(--link)"><title>${esc(s.date)} FII: ${fmtCr(s.fii_net)}</title></rect>
+          <rect x="${(cx + 1).toFixed(1)}" y="${dy.toFixed(1)}" width="${bw}" height="${dh.toFixed(1)}" rx="2" fill="var(--green)"><title>${esc(s.date)} DII: ${fmtCr(s.dii_net)}</title></rect>
+          ${showLbl ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(s.short_date)}</text>` : ""}
+        `;
+      }).join("");
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${grid}${bars}</svg>`;
+    }
+
+    function renderCumChart(series) {
+      const box = document.getElementById("cumChart");
+      if (!series || !series.length) { box.innerHTML = `<div class="empty">No series data.</div>`; return; }
+      const W = 560, H = 220, PL = 52, PR = 14, PT = 14, PB = 28;
+      const all = series.flatMap(s => [s.cum_fii, s.cum_dii, 0]);
+      let lo = Math.min(...all), hi = Math.max(...all);
+      if (lo === hi) { lo -= 500; hi += 500; }
+      const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
+      const xAt = i => series.length === 1 ? (W - PL - PR) / 2 + PL : PL + (i / (series.length - 1)) * (W - PL - PR);
+      const yAt = v => PT + (hi - v) / (hi - lo) * (H - PT - PB);
+      const grid = [lo, (lo + hi) / 2, hi].map(v => {
+        const y = yAt(v);
+        return `<line x1="${PL}" x2="${W - PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)"/>
+                <text x="${PL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--muted)">${v >= 0 ? "" : "−"}${Math.round(Math.abs(v) / 1000 * 10) / 10}k</text>`;
+      }).join("");
+      const fPts = series.map((s, i) => `${xAt(i).toFixed(1)},${yAt(s.cum_fii).toFixed(1)}`).join(" ");
+      const dPts = series.map((s, i) => `${xAt(i).toFixed(1)},${yAt(s.cum_dii).toFixed(1)}`).join(" ");
+      const lbls = series.map((s, i) => (series.length <= 12 || i === 0 || i === series.length - 1 || i === Math.floor(series.length / 2))
+        ? `<text x="${xAt(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(s.short_date)}</text>` : "").join("");
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+        ${grid}
+        <polyline points="${fPts}" fill="none" stroke="var(--link)" stroke-width="2.2" stroke-linejoin="round"/>
+        <polyline points="${dPts}" fill="none" stroke="var(--green)" stroke-width="2.2" stroke-linejoin="round"/>
+        ${lbls}
+      </svg>`;
+    }
+
+    async function loadData(refresh = false) {
+      try {
+        const d = await (await fetch(`/api/fii-dii?refresh=${refresh}`)).json();
+        if (!d.latest) {
+          document.getElementById("fdKpis").innerHTML = `<div class="empty">No FII/DII data available right now.</div>`;
+          return;
+        }
+        const L = d.latest, l5 = d.last_5d || {}, pd = d.period || {};
+        document.getElementById("fdSubtitle").textContent = `Latest provisional session: ${L.date} · ${d.count} trading sessions tracked.`;
+        document.getElementById("fdKpis").innerHTML = `
+          <div class="kpi"><div class="lbl">FII / FPI Net (${esc(L.date)})</div><div class="val tnum ${L.fii_net >= 0 ? "g" : "r"}">${fmtCr(L.fii_net)}</div><div class="sub tnum">Buy ${fmtPlain(L.fii_buy)} · Sell ${fmtPlain(L.fii_sell)}</div></div>
+          <div class="kpi"><div class="lbl">DII Net (${esc(L.date)})</div><div class="val tnum ${L.dii_net >= 0 ? "g" : "r"}">${fmtCr(L.dii_net)}</div><div class="sub tnum">Buy ${fmtPlain(L.dii_buy)} · Sell ${fmtPlain(L.dii_sell)}</div></div>
+          <div class="kpi"><div class="lbl">Combined Net Flow</div><div class="val tnum ${L.combined_net >= 0 ? "g" : "r"}">${fmtCr(L.combined_net)}</div><div class="sub">FII + DII liquidity</div></div>
+          <div class="kpi"><div class="lbl">Institutional Regime</div><div class="val"><span class="pill ${esc(d.regime_tag)}" style="font-size:12.5px;padding:4px 10px;">${esc(d.regime)}</span></div><div class="sub">Daily cash flow bias</div></div>
+        `;
+        document.getElementById("fdRegime").innerHTML = `<div class="note" style="margin:0;">${esc(d.regime_note)}</div>`;
+
+        const st = d.fii_streak || {}, dst = d.dii_streak || {};
+        document.getElementById("fdTotals").innerHTML = `
+          <div class="kpi"><div class="lbl">FII (${l5.sessions || 0}D Net)</div><div class="val tnum ${(l5.fii_net || 0) >= 0 ? "g" : "r"}">${fmtCr(l5.fii_net)}</div><div class="sub">Streak: ${st.days || 0}d ${esc(st.direction || "")}</div></div>
+          <div class="kpi"><div class="lbl">DII (${l5.sessions || 0}D Net)</div><div class="val tnum ${(l5.dii_net || 0) >= 0 ? "g" : "r"}">${fmtCr(l5.dii_net)}</div><div class="sub">Streak: ${dst.days || 0}d ${esc(dst.direction || "")}</div></div>
+          <div class="kpi"><div class="lbl">FII (${pd.sessions || 0}D Period Net)</div><div class="val tnum ${(pd.fii_net || 0) >= 0 ? "g" : "r"}">${fmtCr(pd.fii_net)}</div><div class="sub">Tracked window</div></div>
+          <div class="kpi"><div class="lbl">DII (${pd.sessions || 0}D Period Net)</div><div class="val tnum ${(pd.dii_net || 0) >= 0 ? "g" : "r"}">${fmtCr(pd.dii_net)}</div><div class="sub">Tracked window</div></div>
+        `;
+
+        renderBarChart(d.chart_series || []);
+        renderCumChart(d.chart_series || []);
+
+        const rows = d.rows || [];
+        document.getElementById("fdCount").textContent = `${rows.length} sessions`;
+        document.getElementById("fdTable").innerHTML = `<table>
+          <thead><tr>
+            <th class="left">Date</th><th>FII Buy</th><th>FII Sell</th><th>FII Net</th>
+            <th>DII Buy</th><th>DII Sell</th><th>DII Net</th><th>Combined Net</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(r => {
+              const comb = Number(r.fii_net) + Number(r.dii_net);
+              return `<tr>
+                <td class="left"><b>${esc(r.date)}</b></td>
+                <td class="tnum muted">${fmtPlain(r.fii_buy)}</td>
+                <td class="tnum muted">${fmtPlain(r.fii_sell)}</td>
+                <td class="tnum ${r.fii_net >= 0 ? "g" : "r"}"><b>${fmtCr(r.fii_net)}</b></td>
+                <td class="tnum muted">${fmtPlain(r.dii_buy)}</td>
+                <td class="tnum muted">${fmtPlain(r.dii_sell)}</td>
+                <td class="tnum ${r.dii_net >= 0 ? "g" : "r"}"><b>${fmtCr(r.dii_net)}</b></td>
+                <td class="tnum ${comb >= 0 ? "g" : "r"}"><b>${fmtCr(comb)}</b></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+      } catch (e) {
+        document.getElementById("fdKpis").innerHTML = `<div class="empty r">Failed to load FII/DII data.</div>`;
+      }
+    }
+    loadData(false);
+  </script>
+</body>
+</html>
