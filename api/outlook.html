@@ -189,6 +189,15 @@
     <!-- INDEX CHIPS -->
     <div class="chips" id="indexChips"></div>
 
+    <!-- ACTIVE ENGINE SIGNAL STRIP (syncs silently with global S1/S2 toggle in header) -->
+    <div class="card" id="engineStrip" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em;" id="engLabel">Active Engine: S2</div>
+        <div style="font-size:15px;font-weight:700;margin-top:2px;" id="engSummary">Loading active setup…</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;" id="engMetrics"></div>
+    </div>
+
     <!-- INDEX HEADER + RETURNS STRIP -->
     <div class="card">
       <div class="card-head">
@@ -448,6 +457,54 @@
 
     renderChips();
     loadAll(false);
+    let OUTLOOK_STRAT = "S2";
+    try { OUTLOOK_STRAT = localStorage.getItem("aq_global_strategy") === "S1" ? "S1" : "S2"; } catch (e) {}
+    let CUR_OUTLOOK_SYM = "^NSEI";
+
+    async function refreshEngineStrip(sym) {
+      CUR_OUTLOOK_SYM = sym || CUR_OUTLOOK_SYM || "^NSEI";
+      const lbl = document.getElementById("engLabel");
+      const sum = document.getElementById("engSummary");
+      const met = document.getElementById("engMetrics");
+      if (!lbl || !sum || !met) return;
+      lbl.textContent = `Active Engine: ${OUTLOOK_STRAT}`;
+      try {
+        if (OUTLOOK_STRAT === "S2") {
+          const d = await (await fetch(`/api/cpr/backtest?symbol=${encodeURIComponent(CUR_OUTLOOK_SYM)}&interval=1d&strategy=all_pivot_boss`)).json();
+          const L = d.live || {};
+          const sig = L.signal === "LONG" ? "BUY" : (L.signal === "SHORT" ? "SELL" : "WAIT");
+          const bias = (L.bias || "").startsWith("BULLISH") ? "BULLISH" : ((L.bias || "").startsWith("BEARISH") ? "BEARISH" : "NEUTRAL");
+          sum.innerHTML = `${CUR_OUTLOOK_SYM} · Bias: <span class="${bias === 'BULLISH' ? 'g' : (bias === 'BEARISH' ? 'r' : 'w')}">${bias}</span>`;
+          met.innerHTML = `<span class="pill ${sig === 'BUY' ? 'BULLISH' : (sig === 'SELL' ? 'BEARISH' : 'SIDEWAYS')}">${sig}</span>
+            <span class="pill WAIT tnum">Sup: ${L.pdl != null ? Number(L.pdl).toLocaleString("en-IN") : "—"}</span>
+            <span class="pill WAIT tnum">Key: ${L.p != null ? Number(L.p).toLocaleString("en-IN") : "—"}</span>
+            <span class="pill WAIT tnum">Res: ${L.pdh != null ? Number(L.pdh).toLocaleString("en-IN") : "—"}</span>`;
+        } else {
+          const d = await (await fetch(`/api/thesis?symbol=${encodeURIComponent(CUR_OUTLOOK_SYM)}&interval=1d`)).json();
+          const sig = d.action === "LONG" ? "BUY" : (d.action === "SHORT" ? "SELL" : "WAIT");
+          sum.innerHTML = `${CUR_OUTLOOK_SYM} · Regime: <span>${d.regime || "NEUTRAL"}</span>`;
+          met.innerHTML = `<span class="pill ${sig === 'BUY' ? 'BULLISH' : (sig === 'SELL' ? 'BEARISH' : 'SIDEWAYS')}">${sig}</span>
+            <span class="pill WAIT tnum">Close: ${d.last_close != null ? Number(d.last_close).toLocaleString("en-IN") : "—"}</span>`;
+        }
+      } catch (e) {}
+    }
+
+    window.addEventListener("message", ev => {
+      if (ev && ev.data && ev.data.type === "AQ_STRATEGY") {
+        OUTLOOK_STRAT = ev.data.strategy === "S1" ? "S1" : "S2";
+        refreshEngineStrip(CUR_OUTLOOK_SYM);
+      }
+    });
+
+    const _origLoadOutlook = typeof loadOutlook === "function" ? loadOutlook : null;
+    if (_origLoadOutlook) {
+      window.loadOutlook = async function (sym, ...rest) {
+        refreshEngineStrip(sym);
+        return _origLoadOutlook(sym, ...rest);
+      };
+    }
+    refreshEngineStrip("^NSEI");
+
   </script>
 </body>
 </html>

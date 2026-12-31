@@ -145,6 +145,11 @@
       border-radius: 8px; padding: 7px 14px; font-size: 14px; font-weight: 500; white-space: nowrap;
     }
     .theme-btn:hover { background: var(--soft); }
+    .strat-btn {
+      border: 1px solid var(--action); background: var(--action); color: var(--action-ink);
+      border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; white-space: nowrap;
+    }
+    .strat-btn:hover { opacity: 0.9; }
 
     /* Asset Sub-Bar */
     .markets-subbar {
@@ -267,6 +272,7 @@
                  oninput="onGlobalSearch()" onkeydown="if(event.key==='Enter'){jumpToStock(this.value.trim());}" />
           <div id="gDrop" class="gdrop"></div>
         </div>
+        <button class="strat-btn" id="stratBtn" onclick="toggleGlobalStrategy()" title="Switch active strategy mode">S2</button>
         <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">Light</button>
       </div>
     </div>
@@ -366,7 +372,27 @@
       const sv = localStorage.getItem("aq_theme_v2");
       THEME = sv === "light" ? "light" : "dark";
     } catch (e) {}
+    let GLOBAL_STRAT = "S2"; // S2 = active default (background engine), S1 = alternate
+    try {
+      const sg = localStorage.getItem("aq_global_strategy");
+      GLOBAL_STRAT = sg === "S1" ? "S1" : "S2";
+    } catch (e) {}
     let LAST_MARKET_ASSET = "stocks";
+
+    function applyGlobalStrategy(mode) {
+      GLOBAL_STRAT = mode === "S1" ? "S1" : "S2";
+      try { localStorage.setItem("aq_global_strategy", GLOBAL_STRAT); } catch (e) {}
+      const sb = document.getElementById("stratBtn");
+      if (sb) sb.textContent = GLOBAL_STRAT;
+      document.querySelectorAll(".tab-frame").forEach(fr => {
+        try { if (fr.contentWindow) fr.contentWindow.postMessage({ type: "AQ_STRATEGY", strategy: GLOBAL_STRAT }, "*"); } catch (e) {}
+      });
+    }
+    function toggleGlobalStrategy() {
+      applyGlobalStrategy(GLOBAL_STRAT === "S2" ? "S1" : "S2");
+    }
+    window.applyGlobalStrategy = applyGlobalStrategy;
+    window.getGlobalStrategy = () => GLOBAL_STRAT;
     let TAPE_PAUSED = false;
 
     function toggleTape() {
@@ -454,7 +480,10 @@
 
     document.querySelectorAll(".tab-frame").forEach(fr => {
       fr.addEventListener("load", () => {
-        try { fr.contentWindow.postMessage({ type: "AT_THEME", theme: THEME }, "*"); } catch (e) {}
+        try {
+          fr.contentWindow.postMessage({ type: "AT_THEME", theme: THEME }, "*");
+          fr.contentWindow.postMessage({ type: "AQ_STRATEGY", strategy: GLOBAL_STRAT }, "*");
+        } catch (e) {}
       });
     });
 
@@ -504,6 +533,7 @@
 
     // Boot & deep-link routing
     applyShellTheme(THEME);
+    applyGlobalStrategy(GLOBAL_STRAT);
     loadTicker();
     setInterval(loadTicker, 25000);
     const h = (window.location.hash || "").replace("#", "").toLowerCase();

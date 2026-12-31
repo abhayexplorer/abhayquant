@@ -243,21 +243,115 @@
       <div class="tabs">
         <a class="tab" href="/valuation" style="text-decoration:none;border:1px solid var(--border);">Stock Hub</a>
         <a class="tab" href="/outlook" style="text-decoration:none;border:1px solid var(--border);">Market Outlook</a>
-        <button class="tab active" onclick="showTab('mtf', this)">MTF Conviction</button>
+        <button class="tab active" onclick="showTab('desk', this)">Trade Desk</button>
+        <button class="tab" onclick="showTab('mtf', this)">MTF Conviction</button>
         <button class="tab" onclick="showTab('signal', this)">Live Signal</button>
         <button class="tab" onclick="showTab('scanner', this)">Market Scanner</button>
         <button class="tab" onclick="showTab('backtest', this)">Backtest Lab</button>
         <button class="tab" onclick="showTab('paper', this)">Paper Journal</button>
         <button class="tab" onclick="showTab('alerts', this)">Notifications<span id="alertBadge" class="nbadge" style="display:none;">0</span></button>
         <button class="tab" onclick="showTab('broker', this)">Broker &amp; Live Feed</button>
-        <button class="tab" onclick="showTab('strategies', this)">Strategies: Fibo vs CPR</button>
       </div>
     </div>
   </div>
 
   <div class="wrap">
+    <!-- TAB: CLEAN PROPRIETARY TRADE DESK (follows global S1 / S2 toggle silently in background) -->
+    <div id="tab-desk" class="panel active">
+      <div class="card">
+        <div class="btn-row" style="justify-content:space-between; margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;">Trade Setup &amp; Backtest</h3>
+            <span class="muted">Choose your investment style and symbol — your active engine runs automatically in the background.</span>
+          </div>
+          <span id="deskModeBadge" class="pill LONG">ENGINE: S2</span>
+        </div>
+
+        <div class="controls">
+          <div>
+            <label>Investment Style</label>
+            <select id="deskStyle" onchange="runDesk()">
+              <option value="intraday">Intraday (Same Day)</option>
+              <option value="swing">Swing (Days to Weeks)</option>
+              <option value="longterm" selected>Long-Term (Positional)</option>
+            </select>
+          </div>
+          <div>
+            <label>Symbol</label>
+            <select id="deskSymbol" onchange="runDesk()">
+              <option value="^NSEI" selected>NIFTY 50 (^NSEI)</option>
+              <option value="^NSEBANK">BANK NIFTY (^NSEBANK)</option>
+              <option value="RELIANCE.NS">Reliance Industries</option>
+              <option value="TCS.NS">TCS</option>
+              <option value="HDFCBANK.NS">HDFC Bank</option>
+              <option value="INFY.NS">Infosys</option>
+              <option value="ICICIBANK.NS">ICICI Bank</option>
+              <option value="SBIN.NS">State Bank of India</option>
+              <option value="ITC.NS">ITC</option>
+              <option value="LT.NS">Larsen &amp; Toubro</option>
+              <option value="SUNPHARMA.NS">Sun Pharma</option>
+              <option value="M&M.NS">Mahindra &amp; Mahindra</option>
+              <option value="NTPC.NS">NTPC</option>
+              <option value="NVDA">NVIDIA (US)</option>
+              <option value="AAPL">Apple (US)</option>
+              <option value="MSFT">Microsoft (US)</option>
+              <option value="AMZN">Amazon (US)</option>
+              <option value="GOOGL">Alphabet (US)</option>
+              <option value="META">Meta Platforms (US)</option>
+              <option value="TSLA">Tesla (US)</option>
+            </select>
+          </div>
+          <div><label>Capital (₹)</label><input id="deskCap" type="number" value="100000" min="1000" step="1000" /></div>
+          <div><label>Risk per Trade (%)</label><input id="deskRisk" type="number" value="1.0" min="0.25" max="5" step="0.25" /></div>
+          <div><button class="btn primary" style="width:100%" onclick="runDesk()">Run Setup</button></div>
+        </div>
+      </div>
+
+      <div id="deskBanner" class="banner HOLD">
+        <div>
+          <div class="btn-row">
+            <span id="deskSigBadge" class="badge HOLD">LOADING</span>
+            <span id="deskBiasPill" class="pill HOLD">—</span>
+          </div>
+          <h2 id="deskTitle">Analyzing setup…</h2>
+          <p id="deskSub" class="muted"></p>
+        </div>
+        <div id="deskPriceBox" style="text-align:right;font-size:22px;font-weight:700;">—</div>
+      </div>
+
+      <div class="grid2" style="margin-bottom:14px;">
+        <div class="card" style="margin:0;">
+          <h3>Key Zones &amp; Plan</h3>
+          <div id="deskLevels" class="kv"></div>
+        </div>
+        <div class="card" style="margin:0;">
+          <h3>Backtest Performance</h3>
+          <div id="deskStats" class="kv"></div>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-bottom:14px;">
+        <div class="card" style="margin:0;">
+          <h3>Equity Curve</h3>
+          <svg id="deskEqSvg" viewBox="0 0 600 220"></svg>
+        </div>
+        <div class="card" style="margin:0;">
+          <h3>Chart</h3>
+          <svg id="deskPriceSvg" viewBox="0 0 600 220"></svg>
+        </div>
+      </div>
+
+      <div class="card table-wrap">
+        <h3>Trade History</h3>
+        <table>
+          <thead><tr><th>Entry Date</th><th>Exit Date</th><th>Side</th><th>Entry</th><th>Exit</th><th>SL</th><th>Target</th><th>Net P&amp;L (₹)</th><th>Outcome</th></tr></thead>
+          <tbody id="deskTradesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- TAB 0: MTF CONVICTION (LOW-LOSS MULTI-TIMEFRAME ENGINE) -->
-    <div id="tab-mtf" class="panel active">
+    <div id="tab-mtf" class="panel">
       <div class="card">
         <h3>
           <span>Multi-Timeframe Low-Loss Conviction Engine (Zero Lookahead)</span>
@@ -795,92 +889,6 @@
 
       <div id="brokerGrid" class="grid3"></div>
     </div>
-
-    <!-- TAB 7: STRATEGY 1 (FIBO) vs STRATEGY 2 (CPR — SECRETS OF A PIVOT BOSS) -->
-    <div id="tab-strategies" class="panel">
-      <div class="card">
-        <div class="btn-row" style="justify-content:space-between; margin-bottom:10px;">
-          <div>
-            <h3 style="margin:0;">Strategy Lab — Fibonacci vs CPR (Secrets of a Pivot Boss)</h3>
-            <span class="muted">Intraday (5m–4h) uses <b>Daily CPR + PDH/PDL</b> · Daily candle uses <b>Monthly CPR + PMH/PML</b> · Weekly uses <b>Yearly CPR + PYH/PYL</b>. Above 3-line Pivot = Bullish · Below = Bearish.</span>
-          </div>
-          <span id="activeStratBadge" class="pill LONG">ACTIVE: FIBONACCI</span>
-        </div>
-
-        <div class="btn-row" style="margin-bottom:12px;">
-          <button class="btn" id="applyFibBtn" onclick="applyChosenStrategy('FIBONACCI')">Apply Strategy 1: Fibonacci (0.382/0.618)</button>
-          <button class="btn primary" id="applyCprBtn" onclick="applyChosenStrategy('CPR_PIVOT_BOSS')">Apply Strategy 2: CPR (Pivot Boss)</button>
-        </div>
-
-        <div class="controls">
-          <div><label>Symbol</label><input id="pbSymbol" value="^NSEI" placeholder="e.g. ^NSEI, RELIANCE.NS, NVDA" /></div>
-          <div>
-            <label>Timeframe (Auto CPR Rule)</label>
-            <select id="pbInterval">
-              <option value="15m">Intraday 15m (Daily CPR + PDH/PDL)</option>
-              <option value="1h">Intraday 1h (Daily CPR + PDH/PDL)</option>
-              <option value="4h">4-Hour (Daily CPR + PDH/PDL)</option>
-              <option value="1d" selected>Daily (Monthly CPR + PMH/PML)</option>
-              <option value="1wk">Weekly (Yearly CPR + PYH/PYL)</option>
-            </select>
-          </div>
-          <div>
-            <label>Pivot Boss Setup</label>
-            <select id="pbStrategy">
-              <option value="all_pivot_boss" selected>All Pivot Boss Combined</option>
-              <option value="narrow_cpr_breakout">Narrow CPR Breakout</option>
-              <option value="pivot_trend_pullback">Two-Day Value Pullback</option>
-              <option value="pdh_pdl_breakout">Prev High / Low Breakout</option>
-              <option value="virgin_cpr_reversal">Virgin CPR Reversal</option>
-            </select>
-          </div>
-          <div><label>Capital (₹)</label><input id="pbCap" type="number" value="100000" min="1000" step="1000" /></div>
-          <div><label>Risk (%)</label><input id="pbRisk" type="number" value="1.0" min="0.25" max="5" step="0.25" /></div>
-          <div><label>R:R Target</label><input id="pbRR" type="number" value="2.0" min="1.0" max="5.0" step="0.5" /></div>
-          <div><button class="btn primary" style="width:100%" onclick="runStrategyCompare()">Compare &amp; Backtest</button></div>
-        </div>
-      </div>
-
-      <!-- SIDE BY SIDE WINNER COMPARISON -->
-      <div class="grid2" style="margin-bottom:14px;">
-        <div class="card" style="margin:0;" id="cmpFibCard">
-          <h3>Strategy 1: Fibonacci (0.382 / 0.618)</h3>
-          <div id="cmpFibStats" class="kv"><div class="muted">Click Compare &amp; Backtest to run.</div></div>
-        </div>
-        <div class="card" style="margin:0;" id="cmpCprCard">
-          <h3>Strategy 2: CPR (Pivot Boss)</h3>
-          <div id="cmpCprStats" class="kv"><div class="muted">Click Compare &amp; Backtest to run.</div></div>
-        </div>
-      </div>
-
-      <!-- LIVE 3-LINE PIVOT LEVELS + EQUITY CURVE -->
-      <div class="grid2" style="margin-bottom:14px;">
-        <div class="card" style="margin:0;">
-          <h3 id="pbLevelsTitle">Live 3-Line CPR &amp; Previous High/Low</h3>
-          <div id="pbLiveGrid" class="kv"></div>
-        </div>
-        <div class="card" style="margin:0;">
-          <h3>CPR (Pivot Boss) Equity Curve</h3>
-          <svg id="pbEqSvg" viewBox="0 0 600 220"></svg>
-        </div>
-      </div>
-
-      <!-- CPR PRICE CHART (3-LINE PIVOT + PDH/PDL) -->
-      <div class="card">
-        <h3>Price Chart with 3-Line CPR (TC / P / BC) &amp; Prev High/Low</h3>
-        <svg id="pbPriceSvg" viewBox="0 0 900 260"></svg>
-        <div class="muted" style="margin-top:6px;">TC/BC dashed = <b>3-line Pivot Zone</b> · Center blue = <b>Pivot (P)</b> · Green/Red outer = <b>PDH/PMH &amp; PDL/PML</b></div>
-      </div>
-
-      <!-- TRADE LOG -->
-      <div class="card table-wrap">
-        <h3>CPR (Pivot Boss) Trade Log</h3>
-        <table>
-          <thead><tr><th>Entry Date</th><th>Exit Date</th><th>Side</th><th>Setup Rule</th><th>Entry</th><th>Exit</th><th>SL</th><th>Target</th><th>Net P&amp;L (₹)</th><th>Result</th></tr></thead>
-          <tbody id="pbTradesBody"></tbody>
-        </table>
-      </div>
-    </div>
   </div>
 
   <footer style="border-top:1px solid var(--border);background:#090e14;padding:16px 20px;margin-top:20px;font-size:12.5px;color:var(--muted);">
@@ -927,10 +935,7 @@
       }
       if (name === "alerts") { loadAlerts(); loadWhatsApp(); }
       if (name === "broker") loadBrokerConfig();
-      if (name === "strategies") {
-        refreshActiveStratBadge();
-        if (!document.getElementById("pbLiveGrid").innerHTML) runStrategyCompare();
-      }
+      if (name === "desk") runDesk();
       if (name === "backtest" && !document.getElementById("btStats").innerHTML) runBacktestLab();
     }
 
@@ -1717,25 +1722,26 @@
       loadThesis();
     }
 
-    function refreshActiveStratBadge() {
-      const cur = localStorage.getItem("aq_active_strategy") || "FIBONACCI";
-      const b = document.getElementById("activeStratBadge");
-      if (!b) return;
-      b.textContent = cur === "CPR_PIVOT_BOSS" ? "ACTIVE: CPR (PIVOT BOSS)" : "ACTIVE: FIBONACCI";
-      document.getElementById("applyFibBtn").classList.toggle("primary", cur !== "CPR_PIVOT_BOSS");
-      document.getElementById("applyCprBtn").classList.toggle("primary", cur === "CPR_PIVOT_BOSS");
-    }
-    function applyChosenStrategy(key) {
-      localStorage.setItem("aq_active_strategy", key);
-      refreshActiveStratBadge();
-      toast(key === "CPR_PIVOT_BOSS" ? "Applied Strategy 2: CPR (Pivot Boss)" : "Applied Strategy 1: Fibonacci (0.382/0.618)");
-    }
+    let DESK_MODE = "S2";
+    try {
+      const sg = localStorage.getItem("aq_global_strategy");
+      DESK_MODE = sg === "S1" ? "S1" : "S2";
+    } catch (e) {}
 
-    function drawPbEquity(curve) {
-      const svg = document.getElementById("pbEqSvg");
+    window.addEventListener("message", ev => {
+      if (ev && ev.data && ev.data.type === "AQ_STRATEGY") {
+        DESK_MODE = ev.data.strategy === "S1" ? "S1" : "S2";
+        const b = document.getElementById("deskModeBadge");
+        if (b) b.textContent = `ENGINE: ${DESK_MODE}`;
+        runDesk();
+      }
+    });
+
+    function drawDeskEquity(curve) {
+      const svg = document.getElementById("deskEqSvg");
       if (!svg || !curve || curve.length < 2) { if (svg) svg.innerHTML = ""; return; }
       const W = 600, H = 220, P = 34;
-      const vals = curve.map(x => x.equity);
+      const vals = curve.map(x => Number(x.equity || 0));
       let lo = Math.min(...vals), hi = Math.max(...vals);
       if (lo === hi) { lo -= 1000; hi += 1000; }
       const xAt = i => P + (i / (curve.length - 1)) * (W - 2 * P);
@@ -1746,106 +1752,131 @@
       svg.innerHTML = `<line x1="${P}" x2="${W-P}" y1="${yAt(vals[0]).toFixed(1)}" y2="${yAt(vals[0]).toFixed(1)}" stroke="var(--border)" stroke-dasharray="4 4"/>
         <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.2"/>
         <text x="${P}" y="14" font-size="11" fill="var(--muted)">Max ₹${fmt(hi,0)}</text>
-        <text x="${P}" y="${H-6}" font-size="11" fill="var(--muted)">Min ₹${fmt(lo,0)} · ${curve[0].time} → ${curve[curve.length-1].time}</text>`;
+        <text x="${P}" y="${H-6}" font-size="11" fill="var(--muted)">Min ₹${fmt(lo,0)}</text>`;
     }
 
-    function drawPbPrice(candles, hiLbl, loLbl) {
-      const svg = document.getElementById("pbPriceSvg");
+    function drawDeskPrice(candles) {
+      const svg = document.getElementById("deskPriceSvg");
       if (!svg || !candles || candles.length < 5) { if (svg) svg.innerHTML = ""; return; }
-      const W = 900, H = 260, PL = 16, PR = 58, PT = 16, PB = 22;
+      const W = 600, H = 220, PL = 12, PR = 12, PT = 14, PB = 16;
+      const sl = candles.slice(-90);
       const all = [];
-      candles.forEach(c => { all.push(c.high, c.low); if (c.pdh) all.push(c.pdh); if (c.pdl) all.push(c.pdl); });
+      sl.forEach(c => { all.push(c.high, c.low); if (c.pdh) all.push(c.pdh); if (c.pdl) all.push(c.pdl); });
       const lo = Math.min(...all), hi = Math.max(...all);
-      const step = (W - PL - PR) / candles.length;
+      const step = (W - PL - PR) / sl.length;
       const xAt = i => PL + (i + 0.5) * step;
       const yAt = v => PT + (hi - v) / (hi - lo || 1) * (H - PT - PB);
-      const linePath = (key) => candles.map((c, i) => c[key] != null ? `${xAt(i).toFixed(1)},${yAt(c[key]).toFixed(1)}` : null).filter(Boolean).join(" ");
-      const bars = candles.map((c, i) => {
+      const lp = k => sl.map((c, i) => c[k] != null ? `${xAt(i).toFixed(1)},${yAt(c[k]).toFixed(1)}` : null).filter(Boolean).join(" ");
+      const bars = sl.map((c, i) => {
         const col = c.close >= c.open ? "var(--green)" : "var(--red)";
         const x = xAt(i), w = Math.max(1.5, step * 0.62);
         return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${yAt(c.high).toFixed(1)}" y2="${yAt(c.low).toFixed(1)}" stroke="${col}" stroke-width="1"/>
                 <rect x="${(x-w/2).toFixed(1)}" y="${yAt(Math.max(c.open,c.close)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1,Math.abs(yAt(c.open)-yAt(c.close))).toFixed(1)}" fill="${col}"/>`;
       }).join("");
-      const last = candles[candles.length - 1];
       svg.innerHTML = `
-        <polyline points="${linePath('pdh')}" fill="none" stroke="var(--green)" stroke-width="1.2" opacity="0.65"/>
-        <polyline points="${linePath('pdl')}" fill="none" stroke="var(--red)" stroke-width="1.2" opacity="0.65"/>
-        <polyline points="${linePath('tc')}" fill="none" stroke="var(--amber)" stroke-width="1.1" stroke-dasharray="3 3"/>
-        <polyline points="${linePath('p')}" fill="none" stroke="var(--blue)" stroke-width="1.4"/>
-        <polyline points="${linePath('bc')}" fill="none" stroke="var(--amber)" stroke-width="1.1" stroke-dasharray="3 3"/>
-        ${bars}
-        ${last.pdh ? `<text x="${W-PR+4}" y="${yAt(last.pdh)+4}" font-size="10" fill="var(--green)">${hiLbl}</text>` : ""}
-        ${last.p ? `<text x="${W-PR+4}" y="${yAt(last.p)+4}" font-size="10" fill="var(--blue)">P</text>` : ""}
-        ${last.pdl ? `<text x="${W-PR+4}" y="${yAt(last.pdl)+4}" font-size="10" fill="var(--red)">${loLbl}</text>` : ""}
-      `;
+        <polyline points="${lp('pdh')}" fill="none" stroke="var(--green)" stroke-width="1" opacity="0.55"/>
+        <polyline points="${lp('pdl')}" fill="none" stroke="var(--red)" stroke-width="1" opacity="0.55"/>
+        <polyline points="${lp('p')}" fill="none" stroke="var(--blue)" stroke-width="1.3"/>
+        ${bars}`;
     }
 
-    async function runStrategyCompare() {
-      const sym = document.getElementById("pbSymbol").value.trim().toUpperCase() || "^NSEI";
-      const iv = document.getElementById("pbInterval").value;
-      const st = document.getElementById("pbStrategy").value;
-      const cap = document.getElementById("pbCap").value || 100000;
-      const risk = document.getElementById("pbRisk").value || 1;
-      const rr = document.getElementById("pbRR").value || 2;
-      document.getElementById("cmpFibStats").innerHTML = `<div class="muted">Running Fibonacci backtest…</div>`;
-      document.getElementById("cmpCprStats").innerHTML = `<div class="muted">Running Pivot Boss CPR backtest…</div>`;
+    async function runDesk() {
+      const style = document.getElementById("deskStyle").value;
+      const sym = document.getElementById("deskSymbol").value;
+      const cap = document.getElementById("deskCap").value || 100000;
+      const risk = document.getElementById("deskRisk").value || 1;
+      const iv = style === "intraday" ? "15m" : (style === "swing" ? "4h" : "1d");
+      const badge = document.getElementById("deskModeBadge");
+      if (badge) badge.textContent = `ENGINE: ${DESK_MODE}`;
+      const sbox = (k, v, cls="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
+      const banner = document.getElementById("deskBanner");
+      document.getElementById("deskTitle").textContent = `Running ${style.toUpperCase()} analysis on ${sym}…`;
+
       try {
-        const d = await (await fetch(`/api/strategy/compare?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}&cpr_strategy=${encodeURIComponent(st)}&capital=${cap}&risk_pct=${risk}&rr_target=${rr}`)).json();
-        const f = d.fibonacci, cr = d.cpr, m = cr.metrics, L = cr.live;
-        const statBox = (k, v, cls="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
-        const fWin = d.winner.includes("Fibonacci") ? ` <span class="pill LONG">WINNER</span>` : "";
-        const cWin = d.winner.includes("CPR") ? ` <span class="pill LONG">WINNER</span>` : "";
-        document.querySelector("#cmpFibCard h3").innerHTML = `Strategy 1: Fibonacci (0.382 / 0.618)${fWin}`;
-        document.querySelector("#cmpCprCard h3").innerHTML = `Strategy 2: CPR — ${cr.strategy_label}${cWin}`;
+        if (DESK_MODE === "S2") {
+          const d = await (await fetch(`/api/cpr/backtest?symbol=${encodeURIComponent(sym)}&interval=${iv}&strategy=all_pivot_boss&capital=${cap}&risk_pct=${risk}&rr_target=2.0`)).json();
+          const L = d.live, m = d.metrics;
+          const sig = L.signal === "LONG" ? "BUY" : (L.signal === "SHORT" ? "SELL" : "WAIT");
+          const biasShort = L.bias.startsWith("BULLISH") ? "BULLISH" : (L.bias.startsWith("BEARISH") ? "BEARISH" : "NEUTRAL");
+          banner.className = `banner ${L.signal === "LONG" ? "LONG" : (L.signal === "SHORT" ? "SHORT" : "HOLD")}`;
+          document.getElementById("deskSigBadge").className = `badge ${L.signal === "LONG" ? "LONG" : (L.signal === "SHORT" ? "SHORT" : "HOLD")}`;
+          document.getElementById("deskSigBadge").textContent = sig;
+          document.getElementById("deskBiasPill").className = `pill ${biasShort === "BULLISH" ? "LONG" : (biasShort === "BEARISH" ? "SHORT" : "HOLD")}`;
+          document.getElementById("deskBiasPill").textContent = `BIAS: ${biasShort}`;
+          document.getElementById("deskTitle").textContent = `${sym} — ${sig === "WAIT" ? "No Active Entry Yet" : sig + " Signal Active"}`;
+          document.getElementById("deskSub").textContent = `Mode: ${style.toUpperCase()} · Capital ₹${fmt(cap, 0)} · Risk ${risk}%`;
+          document.getElementById("deskPriceBox").textContent = fmt(L.close);
 
-        document.getElementById("cmpFibStats").innerHTML =
-          statBox("Total Return", `${f.total_return_pct >= 0 ? "+" : ""}${f.total_return_pct}%`, f.total_return_pct >= 0 ? "g" : "r") +
-          statBox("Net P&L", `₹${fmt(f.net_pnl, 0)}`, f.net_pnl >= 0 ? "g" : "r") +
-          statBox("Win Rate", `${f.win_rate_pct}%`) +
-          statBox("Profit Factor", `${f.profit_factor}`) +
-          statBox("Max Drawdown", `-${f.max_drawdown_pct}%`, "r") +
-          statBox("Trades", `${f.trades}`);
+          document.getElementById("deskLevels").innerHTML =
+            sbox("Resistance Zone", fmt(L.pdh), "g") +
+            sbox("Support Zone", fmt(L.pdl), "r") +
+            sbox("Upper Band", fmt(L.tc)) +
+            sbox("Key Center", fmt(L.p)) +
+            sbox("Lower Band", fmt(L.bc)) +
+            sbox("Target 1", fmt(L.r1)) +
+            sbox("Stop / Ref", fmt(L.s1)) +
+            sbox("Entry", L.entry ? fmt(L.entry) : "Wait");
 
-        document.getElementById("cmpCprStats").innerHTML =
-          statBox("Total Return", `${m.total_return_pct >= 0 ? "+" : ""}${m.total_return_pct}%`, m.total_return_pct >= 0 ? "g" : "r") +
-          statBox("Net P&L", `₹${fmt(m.net_pnl, 0)}`, m.net_pnl >= 0 ? "g" : "r") +
-          statBox("Win Rate", `${m.win_rate_pct}%`) +
-          statBox("Profit Factor", `${m.profit_factor}`) +
-          statBox("Max Drawdown", `-${m.max_drawdown_pct}%`, "r") +
-          statBox("Trades", `${m.trades}`);
+          document.getElementById("deskStats").innerHTML =
+            sbox("Total Return", `${m.total_return_pct >= 0 ? "+" : ""}${m.total_return_pct}%`, m.total_return_pct >= 0 ? "g" : "r") +
+            sbox("Net P&L", `₹${fmt(m.net_pnl, 0)}`, m.net_pnl >= 0 ? "g" : "r") +
+            sbox("Win Rate", `${m.win_rate_pct}%`) +
+            sbox("Profit Factor", `${m.profit_factor}`) +
+            sbox("Max Drawdown", `-${m.max_drawdown_pct}%`, "r") +
+            sbox("Trades", `${m.trades}`);
 
-        document.getElementById("pbLevelsTitle").textContent = `Live ${cr.cpr_period} CPR & ${cr.high_label}/${cr.low_label} (${sym})`;
-        document.getElementById("pbLiveGrid").innerHTML =
-          statBox("Close", fmt(L.close)) +
-          statBox("Bias", L.bias.split(" ")[0], L.bias.startsWith("BULLISH") ? "g" : (L.bias.startsWith("BEARISH") ? "r" : "w")) +
-          statBox("Signal", L.signal, L.signal === "LONG" ? "g" : (L.signal === "SHORT" ? "r" : "muted")) +
-          statBox("TC (Top)", fmt(L.tc)) +
-          statBox("Pivot (P)", fmt(L.p)) +
-          statBox("BC (Bottom)", fmt(L.bc)) +
-          statBox(cr.high_label, fmt(L.pdh), "g") +
-          statBox(cr.low_label, fmt(L.pdl), "r") +
-          statBox("Value Rel.", L.value_rel) +
-          statBox("Setup", L.signal_rule);
+          drawDeskEquity(d.equity_curve);
+          drawDeskPrice(d.candles);
+          document.getElementById("deskTradesBody").innerHTML = (d.trades || []).length
+            ? d.trades.map(t => `<tr>
+                <td>${t.entry_date}</td><td>${t.exit_date}</td>
+                <td><span class="pill ${t.side}">${t.side === "LONG" ? "BUY" : "SELL"}</span></td>
+                <td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td><td>${fmt(t.sl)}</td><td>${fmt(t.tp)}</td>
+                <td class="${t.net_pnl >= 0 ? "g" : "r"}"><b>${t.net_pnl >= 0 ? "+" : ""}₹${fmt(t.net_pnl, 0)}</b></td>
+                <td><span class="pill ${t.result === "TP" ? "PASS" : "FAIL"}">${t.result}</span></td>
+              </tr>`).join("")
+            : `<tr><td colspan="9" class="muted">No historical trades for this window yet.</td></tr>`;
+        } else {
+          // S1 silent background engine
+          const d = await (await fetch(`/api/strategy/compare?symbol=${encodeURIComponent(sym)}&interval=${iv}&capital=${cap}&risk_pct=${risk}`)).json();
+          const f = d.fibonacci;
+          const th = await (await fetch(`/api/thesis?symbol=${encodeURIComponent(sym)}&interval=${iv}&capital=${cap}&risk_pct=${risk}`)).json();
+          const sig = th.action === "LONG" ? "BUY" : (th.action === "SHORT" ? "SELL" : "WAIT");
+          banner.className = `banner ${th.action === "LONG" ? "LONG" : (th.action === "SHORT" ? "SHORT" : "HOLD")}`;
+          document.getElementById("deskSigBadge").className = `badge ${th.action === "LONG" ? "LONG" : (th.action === "SHORT" ? "SHORT" : "HOLD")}`;
+          document.getElementById("deskSigBadge").textContent = sig;
+          document.getElementById("deskBiasPill").textContent = `BIAS: ${th.regime || "NEUTRAL"}`;
+          document.getElementById("deskTitle").textContent = `${sym} — ${sig === "WAIT" ? "No Active Entry Yet" : sig + " Signal Active"}`;
+          document.getElementById("deskSub").textContent = `Mode: ${style.toUpperCase()} · Capital ₹${fmt(cap, 0)} · Risk ${risk}%`;
+          document.getElementById("deskPriceBox").textContent = fmt(th.last_close);
 
-        drawPbEquity(cr.equity_curve);
-        drawPbPrice(cr.candles, cr.high_label, cr.low_label);
-        document.getElementById("pbTradesBody").innerHTML = (cr.trades || []).length
-          ? cr.trades.map(t => `<tr>
-              <td>${t.entry_date}</td><td>${t.exit_date}</td>
-              <td><span class="pill ${t.side}">${t.side}</span></td>
-              <td>${t.rule}</td><td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td>
-              <td>${fmt(t.sl)}</td><td>${fmt(t.tp)}</td>
-              <td class="${t.net_pnl >= 0 ? 'g' : 'r'}"><b>${t.net_pnl >= 0 ? '+' : ''}₹${fmt(t.net_pnl, 0)}</b></td>
-              <td><span class="pill ${t.result === 'TP' ? 'PASS' : 'FAIL'}">${t.result}</span></td>
-            </tr>`).join("")
-          : `<tr><td colspan="10" class="muted">No trades triggered with this setup/timeframe.</td></tr>`;
+          const p = th.trade_plan || {};
+          document.getElementById("deskLevels").innerHTML =
+            sbox("Entry", fmt(p.entry)) +
+            sbox("Stop Loss", fmt(p.stop_loss), "r") +
+            sbox("Target 1", fmt(p.tp1), "g") +
+            sbox("Target 2", fmt(p.tp2), "g") +
+            sbox("Qty", fmt(p.qty, 2)) +
+            sbox("Exp. Gain", `₹${fmt(p.expected_profit_rs, 0)}`, "g");
+
+          document.getElementById("deskStats").innerHTML =
+            sbox("Total Return", `${f.total_return_pct >= 0 ? "+" : ""}${f.total_return_pct}%`, f.total_return_pct >= 0 ? "g" : "r") +
+            sbox("Net P&L", `₹${fmt(f.net_pnl, 0)}`, f.net_pnl >= 0 ? "g" : "r") +
+            sbox("Win Rate", `${f.win_rate_pct}%`) +
+            sbox("Profit Factor", `${f.profit_factor}`) +
+            sbox("Trades", `${f.trades}`);
+          document.getElementById("deskEqSvg").innerHTML = "";
+          document.getElementById("deskPriceSvg").innerHTML = "";
+          document.getElementById("deskTradesBody").innerHTML = `<tr><td colspan="9" class="muted">Switch to Engine S2 for full bar-by-bar chart &amp; trade log view.</td></tr>`;
+        }
       } catch (e) {
-        toast("Strategy compare error: " + e.message, true);
+        toast("Trade Desk error: " + e.message, true);
       }
     }
 
     (async function boot() {
       await initUniverses();
+      runDesk();
       loadMtf();
       loadMtfScan();
       loadThesis();
