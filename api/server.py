@@ -770,9 +770,211 @@ def api_strategy_compare(
             "trades": int(fib_stats.get("trades") or 0),
             "win_rate_pct": round(float(fib_stats.get("win_rate_pct") or fib_stats.get("win_rate") or 0.0), 2),
             "profit_factor": round(float(fib_stats.get("profit_factor") or 0.0), 2),
-            "max_drawdown_pct": round(abs(float(fib_stats.get("max_drawdown_pct") or 0.0)), 2),
+            "max_drawdown_pct": round(abs(float(fib_stats.get("max_dd_pct") or fib_stats.get("max_drawdown_pct") or 0.0)), 2),
         },
         "cpr": cpr_res,
+    }
+
+
+@app.get("/api/auto-best-strategy")
+def api_auto_best_strategy(
+    symbol: str = Query("^NSEI"),
+    style: str = Query("longterm"),  # intraday | swing | longterm
+    capital: float = Query(100_000.0, gt=0),
+) -> dict:
+    """Silently backtest all internal engines (Fib + Pivot Boss variants, Long-Only & Long/Short)
+    and automatically apply the single highest-return / lowest-risk setup for this symbol & style.
+    Returns clean, jargon-free output with ZERO strategy names exposed."""
+    sym = symbol.strip()
+    st = (style or "longterm").strip().lower()
+    if st == "intraday":
+        iv, hold_lbl, risk_pct = "15m", "Same Day", 0.75
+    elif st == "swing":
+        iv, hold_lbl, risk_pct = "4h", "Days to Weeks", 0.75
+    else:
+        st, iv, hold_lbl, risk_pct = "longterm", "1d", "Positional / Long-Term", 1.0
+
+    period = PERIOD_MAP.get(iv, "10y")
+    try:
+        raw = fetch_ohlcv(symbol=sym, interval=iv, period=period, use_cache=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if raw is None or raw.empty or len(raw) < 35:
+        raise HTTPException(status_code=400, detail=f"Not enough historical data for {sym} ({st}).")
+
+    def _risk_adj_score(ret_pct: float, dd_pct: float, pf: float, trades: int) -> float:
+        if trades < 5:
+            return -999.0 + trades
+        eff_dd = max(abs(dd_pct), 2.5)
+        return (ret_pct / eff_dd) * 10.0 + (min(pf, 4.0) - 1.0) * 12.0 - max(0.0, dd_pct - 12.0) * 1.5
+
+    candidates = []
+
+    # Candidate Group A: Pivot Boss CPR variants (Long-Only & Long+Short)
+    for pb_mode in ("all_pivot_boss", "pivot_trend_pullback", "narrow_cpr_breakout", "pdh_pdl_breakout"):
+        for allow_s in (False, True):
+            try:
+                res = run_pivot_boss_backtest(
+                    raw,
+                    interval=iv,
+                    cfg=PivotBossConfig(
+                        strategy=pb_mode,
+                        allow_short=allow_s,
+                        rr_target=2.0,
+                        initial_capital=capital,
+                        risk_per_trade_pct=risk_pct,
+                    ),
+                )
+                m = res["metrics"]
+                score = _risk_adj_score(m["total_return_pct"], m["max_dd_pct"] if "max_dd_pct" in m else m["max_drawdown_pct"], m["profit_factor"], m["trades"])
+                candidates.append(("B", score, res, m))
+            except Exception:
+                continue
+
+    # Candidate Group B: Retracement Trend Engine (Long-Only & Long+Short)
+    for allow_s in (False, True):
+        try:
+            fcfg = StrategyConfig(
+                anchor=AnchorConfig(method="swing_pivot", pivot_left=5, pivot_right=5),
+                entry_mode="close_cross",
+                allow_short=allow_s,
+                sl_mode="fib_outer",
+                tp_mode="scale_be",
+                use_trend_filter=True,
+                use_rsi_filter=True,
+                eod_squareoff=(iv in ("5m", "15m")),
+                risk=RiskConfig(initial_capital=capital, risk_per_trade_pct=risk_pct),
+            )
+            f_trades, f_eq, f_prep = run_backtest(raw, fcfg)
+            fs = compute_metrics(f_trades, f_eq, raw, capital, ANNUAL_MAP.get(iv, 252))
+            f_final = float(f_eq["equity"].iloc[-1]) if len(f_eq) else capital
+            f_ret = round(((f_final - capital) / capital) * 100.0, 2)
+            f_dd = round(abs(float(fs.get("max_dd_pct") or 0.0)), 2)
+            f_pf = round(float(fs.get("profit_factor") or 0.0), 2)
+            f_n = int(fs.get("trades") or 0)
+            score = _risk_adj_score(f_ret, f_dd, f_pf, f_n)
+
+            # Build normalized equity curve, chart candles, live plan & trade log
+            eq_vals = f_eq["equity"].astype(float).tolist() if len(f_eq) else [capital]
+            eq_idx = [str(pd.to_datetime(ts).date()) for ts in f_eq.index] if len(f_eq) else [""]
+            step = max(1, len(eq_vals) // 160)
+            eq_slim = [{"time": eq_idx[i], "equity": round(eq_vals[i], 2)} for i in range(0, len(eq_vals), step)]
+
+            last_r = f_prep.iloc[-1]
+            sig_obj = evaluate_signal_at_bar(f_prep, len(f_prep) - 1, fcfg)
+            lc = float(last_r["Close"])
+            e200 = float(last_r["ema_slow"]) if pd.notna(last_r.get("ema_slow")) else lc
+            sup_z = float(last_r["fib_1"]) if pd.notna(last_r.get("fib_1")) else round(lc * 0.96, 2)
+            res_z = float(last_r["fib_0"]) if pd.notna(last_r.get("fib_0")) else round(lc * 1.04, 2)
+            mid_z = float(last_r["fib_500"]) if pd.notna(last_r.get("fib_500")) else lc
+
+            candles = []
+            for ts, row in f_prep.tail(120).iterrows():
+                candles.append(
+                    {
+                        "time": str(pd.to_datetime(ts).date()),
+                        "open": round(float(row["Open"]), 2),
+                        "high": round(float(row["High"]), 2),
+                        "low": round(float(row["Low"]), 2),
+                        "close": round(float(row["Close"]), 2),
+                        "pdh": round(float(row["fib_0"]), 2) if pd.notna(row.get("fib_0")) else None,
+                        "pdl": round(float(row["fib_1"]), 2) if pd.notna(row.get("fib_1")) else None,
+                        "p": round(float(row["ema_slow"]), 2) if pd.notna(row.get("ema_slow")) else None,
+                    }
+                )
+            t_log = [
+                {
+                    "entry_date": str(getattr(t, "entry_time", ""))[:10],
+                    "exit_date": str(getattr(t, "exit_time", ""))[:10],
+                    "side": str(getattr(t, "direction", "LONG")),
+                    "entry": round(float(getattr(t, "entry_price", 0)), 2),
+                    "exit": round(float(getattr(t, "exit_price", 0)), 2),
+                    "sl": round(float(getattr(t, "initial_sl", 0)), 2),
+                    "tp": round(float(getattr(t, "initial_tp", 0)), 2),
+                    "net_pnl": round(float(getattr(t, "net_pnl", 0)), 2),
+                    "result": "TP" if float(getattr(t, "net_pnl", 0)) > 0 else "SL",
+                }
+                for t in reversed(f_trades[-60:])
+            ]
+            norm_res = {
+                "live": {
+                    "close": round(lc, 2),
+                    "bias": "BULLISH" if lc > e200 else "BEARISH",
+                    "signal": sig_obj.direction or "HOLD",
+                    "entry": round(sig_obj.ref_entry, 2) if sig_obj.ref_entry else None,
+                    "sl": round(sig_obj.sl, 2) if sig_obj.sl else None,
+                    "tp": round(sig_obj.tp, 2) if sig_obj.tp else None,
+                    "pdh": round(res_z, 2),
+                    "pdl": round(sup_z, 2),
+                    "p": round(mid_z, 2),
+                },
+                "metrics": {
+                    "initial_capital": round(capital, 2),
+                    "final_equity": round(f_final, 2),
+                    "net_pnl": round(f_final - capital, 2),
+                    "total_return_pct": f_ret,
+                    "trades": f_n,
+                    "win_rate_pct": round(float(fs.get("win_rate_pct") or 0.0), 2),
+                    "profit_factor": f_pf,
+                    "max_drawdown_pct": f_dd,
+                },
+                "equity_curve": eq_slim,
+                "candles": candles,
+                "trades": t_log,
+            }
+            candidates.append(("A", score, norm_res, norm_res["metrics"]))
+        except Exception:
+            continue
+
+    if not candidates:
+        raise HTTPException(status_code=400, detail=f"Could not optimize strategy for {sym}.")
+
+    candidates.sort(key=lambda x: x[1], reverse=True)
+    _, best_score, best_res, bm = candidates[0]
+    L = best_res["live"]
+    raw_sig = L.get("signal") or "HOLD"
+    action = "BUY NOW" if raw_sig == "LONG" else ("SELL NOW" if raw_sig == "SHORT" else "WAIT (Safe Hold)")
+    bias_raw = str(L.get("bias") or "NEUTRAL")
+    bias = "BULLISH" if bias_raw.startswith("BULLISH") else ("BEARISH" if bias_raw.startswith("BEARISH") else "NEUTRAL")
+
+    entry_p = L.get("entry")
+    sl_p = L.get("sl")
+    tp_p = L.get("tp")
+    qty = 0.0
+    max_risk_rs = round(capital * (risk_pct / 100.0), 0)
+    exp_profit_rs = 0.0
+    if entry_p and sl_p and abs(entry_p - sl_p) > 0:
+        qty = min(max_risk_rs / abs(entry_p - sl_p), capital / max(entry_p, 0.01))
+        if tp_p:
+            exp_profit_rs = round(abs(tp_p - entry_p) * qty, 0)
+
+    return {
+        "symbol": sym,
+        "style": st,
+        "holding_label": hold_lbl,
+        "capital": round(capital, 0),
+        "risk_pct": risk_pct,
+        "models_tested": len(candidates),
+        "action": action,
+        "raw_signal": raw_sig,
+        "bias": bias,
+        "reason": f"Best risk-adjusted setup auto-applied from {len(candidates)} tested models: {bm['total_return_pct']:+.2f}% return with -{bm['max_drawdown_pct']:.2f}% max drawdown.",
+        "close": L.get("close"),
+        "plan": {
+            "entry": entry_p,
+            "stop_loss": sl_p,
+            "target": tp_p,
+            "qty": round(qty, 2),
+            "max_risk_rs": max_risk_rs,
+            "exp_profit_rs": exp_profit_rs,
+            "resistance": L.get("pdh"),
+            "support": L.get("pdl"),
+            "center": L.get("p"),
+        },
+        "metrics": bm,
+        "equity_curve": best_res["equity_curve"],
+        "candles": best_res["candles"],
+        "trades": best_res["trades"],
     }
 
 

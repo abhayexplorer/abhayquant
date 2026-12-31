@@ -241,46 +241,32 @@
         <span>AbhayQuant <small style="display:block;font-size:10px;color:var(--muted);font-weight:500;">Algo Terminal · by Abhay Thakur</small></span>
       </div>
       <div class="tabs">
-        <a class="tab" href="/valuation" style="text-decoration:none;border:1px solid var(--border);">Stock Hub</a>
-        <a class="tab" href="/outlook" style="text-decoration:none;border:1px solid var(--border);">Market Outlook</a>
         <button class="tab active" onclick="showTab('desk', this)">Trade Desk</button>
-        <button class="tab" onclick="showTab('mtf', this)">MTF Conviction</button>
-        <button class="tab" onclick="showTab('signal', this)">Live Signal</button>
-        <button class="tab" onclick="showTab('scanner', this)">Market Scanner</button>
-        <button class="tab" onclick="showTab('backtest', this)">Backtest Lab</button>
         <button class="tab" onclick="showTab('paper', this)">Paper Journal</button>
-        <button class="tab" onclick="showTab('alerts', this)">Notifications<span id="alertBadge" class="nbadge" style="display:none;">0</span></button>
-        <button class="tab" onclick="showTab('broker', this)">Broker &amp; Live Feed</button>
+        <button class="tab" onclick="showTab('alerts', this)">Alerts<span id="alertBadge" class="nbadge" style="display:none;">0</span></button>
+        <button class="tab" onclick="showTab('broker', this)">Broker Feed</button>
       </div>
     </div>
   </div>
 
   <div class="wrap">
-    <!-- TAB: CLEAN PROPRIETARY TRADE DESK (follows global S1 / S2 toggle silently in background) -->
+    <!-- TAB: ULTRA-SIMPLE AUTO-OPTIMIZED TRADE DESK -->
     <div id="tab-desk" class="panel active">
       <div class="card">
         <div class="btn-row" style="justify-content:space-between; margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">Trade Setup &amp; Backtest</h3>
-            <span class="muted">Choose your investment style and symbol — your active engine runs automatically in the background.</span>
+            <h3 style="margin:0;">Which investment do you want to analyze?</h3>
+            <span class="muted">We automatically test our engines in the background and apply the highest-return, lowest-risk setup for you.</span>
           </div>
-          <span id="deskModeBadge" class="pill LONG">ENGINE: S2</span>
+          <span id="deskModeBadge" class="pill LONG">AUTO-OPTIMIZED</span>
         </div>
 
         <div class="controls">
           <div>
-            <label>Investment Style</label>
-            <select id="deskStyle" onchange="runDesk()">
-              <option value="intraday">Intraday (Same Day)</option>
-              <option value="swing">Swing (Days to Weeks)</option>
-              <option value="longterm" selected>Long-Term (Positional)</option>
-            </select>
-          </div>
-          <div>
-            <label>Symbol</label>
+            <label>Investment / Stock</label>
             <select id="deskSymbol" onchange="runDesk()">
-              <option value="^NSEI" selected>NIFTY 50 (^NSEI)</option>
-              <option value="^NSEBANK">BANK NIFTY (^NSEBANK)</option>
+              <option value="^NSEI" selected>NIFTY 50</option>
+              <option value="^NSEBANK">BANK NIFTY</option>
               <option value="RELIANCE.NS">Reliance Industries</option>
               <option value="TCS.NS">TCS</option>
               <option value="HDFCBANK.NS">HDFC Bank</option>
@@ -301,31 +287,41 @@
               <option value="TSLA">Tesla (US)</option>
             </select>
           </div>
+          <div>
+            <label>Horizon</label>
+            <select id="deskStyle" onchange="runDesk()">
+              <option value="intraday">Intraday (Same Day)</option>
+              <option value="swing">Swing (Days to Weeks)</option>
+              <option value="longterm" selected>Long-Term (Positional)</option>
+            </select>
+          </div>
           <div><label>Capital (₹)</label><input id="deskCap" type="number" value="100000" min="1000" step="1000" /></div>
-          <div><label>Risk per Trade (%)</label><input id="deskRisk" type="number" value="1.0" min="0.25" max="5" step="0.25" /></div>
-          <div><button class="btn primary" style="width:100%" onclick="runDesk()">Run Setup</button></div>
+          <div><button class="btn primary" style="width:100%" onclick="runDesk()">Analyze</button></div>
         </div>
       </div>
 
       <div id="deskBanner" class="banner HOLD">
         <div>
           <div class="btn-row">
-            <span id="deskSigBadge" class="badge HOLD">LOADING</span>
+            <span id="deskSigBadge" class="badge HOLD">ANALYZING</span>
             <span id="deskBiasPill" class="pill HOLD">—</span>
           </div>
-          <h2 id="deskTitle">Analyzing setup…</h2>
+          <h2 id="deskTitle">Finding best risk-adjusted setup…</h2>
           <p id="deskSub" class="muted"></p>
         </div>
-        <div id="deskPriceBox" style="text-align:right;font-size:22px;font-weight:700;">—</div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div id="deskPriceBox" style="text-align:right;font-size:22px;font-weight:700;">—</div>
+          <button class="btn green sm" id="deskPaperBtn" onclick="paperFromDesk()" style="display:none;">Take Paper Trade</button>
+        </div>
       </div>
 
       <div class="grid2" style="margin-bottom:14px;">
         <div class="card" style="margin:0;">
-          <h3>Key Zones &amp; Plan</h3>
+          <h3>Action Plan</h3>
           <div id="deskLevels" class="kv"></div>
         </div>
         <div class="card" style="margin:0;">
-          <h3>Backtest Performance</h3>
+          <h3>Backtest Proof (Best Risk-Adjusted)</h3>
           <div id="deskStats" class="kv"></div>
         </div>
       </div>
@@ -894,7 +890,7 @@
   <footer style="border-top:1px solid var(--border);background:#090e14;padding:16px 20px;margin-top:20px;font-size:12.5px;color:var(--muted);">
     <div style="max-width:1260px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <div><strong style="color:var(--text);">AbhayQuant</strong> · Engineered by <strong style="color:var(--text);">Abhay Thakur</strong></div>
-      <div>Multi-Timeframe Fibonacci 0.382 / 0.618 Platform · <a href="/" style="color:var(--blue);text-decoration:none;">Simple View</a> · <a href="/docs" target="_blank" style="color:var(--blue);text-decoration:none;">API Docs</a></div>
+      <div>Automated Risk-Adjusted Equity Research Platform · <a href="/docs" target="_blank" style="color:var(--blue);text-decoration:none;">API Docs</a></div>
     </div>
   </footer>
 
@@ -1722,20 +1718,7 @@
       loadThesis();
     }
 
-    let DESK_MODE = "S2";
-    try {
-      const sg = localStorage.getItem("aq_global_strategy");
-      DESK_MODE = sg === "S1" ? "S1" : "S2";
-    } catch (e) {}
-
-    window.addEventListener("message", ev => {
-      if (ev && ev.data && ev.data.type === "AQ_STRATEGY") {
-        DESK_MODE = ev.data.strategy === "S1" ? "S1" : "S2";
-        const b = document.getElementById("deskModeBadge");
-        if (b) b.textContent = `ENGINE: ${DESK_MODE}`;
-        runDesk();
-      }
-    });
+    let LAST_DESK = null;
 
     function drawDeskEquity(curve) {
       const svg = document.getElementById("deskEqSvg");
@@ -1752,7 +1735,7 @@
       svg.innerHTML = `<line x1="${P}" x2="${W-P}" y1="${yAt(vals[0]).toFixed(1)}" y2="${yAt(vals[0]).toFixed(1)}" stroke="var(--border)" stroke-dasharray="4 4"/>
         <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.2"/>
         <text x="${P}" y="14" font-size="11" fill="var(--muted)">Max ₹${fmt(hi,0)}</text>
-        <text x="${P}" y="${H-6}" font-size="11" fill="var(--muted)">Min ₹${fmt(lo,0)}</text>`;
+        <text x="${P}" y="${H-6}" font-size="11" fill="var(--muted)">Min ₹${fmt(lo,0)} · ${curve[0].time} → ${curve[curve.length-1].time}</text>`;
     }
 
     function drawDeskPrice(candles) {
@@ -1784,109 +1767,94 @@
       const style = document.getElementById("deskStyle").value;
       const sym = document.getElementById("deskSymbol").value;
       const cap = document.getElementById("deskCap").value || 100000;
-      const risk = document.getElementById("deskRisk").value || 1;
-      const iv = style === "intraday" ? "15m" : (style === "swing" ? "4h" : "1d");
-      const badge = document.getElementById("deskModeBadge");
-      if (badge) badge.textContent = `ENGINE: ${DESK_MODE}`;
       const sbox = (k, v, cls="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
       const banner = document.getElementById("deskBanner");
-      document.getElementById("deskTitle").textContent = `Running ${style.toUpperCase()} analysis on ${sym}…`;
+      document.getElementById("deskTitle").textContent = `Optimizing best setup for ${sym}…`;
+      document.getElementById("deskSub").textContent = "Testing all internal risk-adjusted models in the background…";
+      document.getElementById("deskPaperBtn").style.display = "none";
 
       try {
-        if (DESK_MODE === "S2") {
-          const d = await (await fetch(`/api/cpr/backtest?symbol=${encodeURIComponent(sym)}&interval=${iv}&strategy=all_pivot_boss&capital=${cap}&risk_pct=${risk}&rr_target=2.0`)).json();
-          const L = d.live, m = d.metrics;
-          const sig = L.signal === "LONG" ? "BUY" : (L.signal === "SHORT" ? "SELL" : "WAIT");
-          const biasShort = L.bias.startsWith("BULLISH") ? "BULLISH" : (L.bias.startsWith("BEARISH") ? "BEARISH" : "NEUTRAL");
-          banner.className = `banner ${L.signal === "LONG" ? "LONG" : (L.signal === "SHORT" ? "SHORT" : "HOLD")}`;
-          document.getElementById("deskSigBadge").className = `badge ${L.signal === "LONG" ? "LONG" : (L.signal === "SHORT" ? "SHORT" : "HOLD")}`;
-          document.getElementById("deskSigBadge").textContent = sig;
-          document.getElementById("deskBiasPill").className = `pill ${biasShort === "BULLISH" ? "LONG" : (biasShort === "BEARISH" ? "SHORT" : "HOLD")}`;
-          document.getElementById("deskBiasPill").textContent = `BIAS: ${biasShort}`;
-          document.getElementById("deskTitle").textContent = `${sym} — ${sig === "WAIT" ? "No Active Entry Yet" : sig + " Signal Active"}`;
-          document.getElementById("deskSub").textContent = `Mode: ${style.toUpperCase()} · Capital ₹${fmt(cap, 0)} · Risk ${risk}%`;
-          document.getElementById("deskPriceBox").textContent = fmt(L.close);
+        const res = await fetch(`/api/auto-best-strategy?symbol=${encodeURIComponent(sym)}&style=${encodeURIComponent(style)}&capital=${cap}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Optimization failed");
+        LAST_DESK = d;
 
-          document.getElementById("deskLevels").innerHTML =
-            sbox("Resistance Zone", fmt(L.pdh), "g") +
-            sbox("Support Zone", fmt(L.pdl), "r") +
-            sbox("Upper Band", fmt(L.tc)) +
-            sbox("Key Center", fmt(L.p)) +
-            sbox("Lower Band", fmt(L.bc)) +
-            sbox("Target 1", fmt(L.r1)) +
-            sbox("Stop / Ref", fmt(L.s1)) +
-            sbox("Entry", L.entry ? fmt(L.entry) : "Wait");
+        const isBuy = d.raw_signal === "LONG";
+        const isSell = d.raw_signal === "SHORT";
+        banner.className = `banner ${isBuy ? "LONG" : (isSell ? "SHORT" : "HOLD")}`;
+        document.getElementById("deskSigBadge").className = `badge ${isBuy ? "LONG" : (isSell ? "SHORT" : "HOLD")}`;
+        document.getElementById("deskSigBadge").textContent = d.action;
+        document.getElementById("deskBiasPill").className = `pill ${d.bias === "BULLISH" ? "LONG" : (d.bias === "BEARISH" ? "SHORT" : "HOLD")}`;
+        document.getElementById("deskBiasPill").textContent = `TREND: ${d.bias}`;
+        document.getElementById("deskTitle").textContent = `${sym} — ${d.holding_label}`;
+        document.getElementById("deskSub").textContent = d.reason;
+        document.getElementById("deskPriceBox").textContent = fmt(d.close);
+        if (isBuy || isSell) document.getElementById("deskPaperBtn").style.display = "inline-flex";
 
-          document.getElementById("deskStats").innerHTML =
-            sbox("Total Return", `${m.total_return_pct >= 0 ? "+" : ""}${m.total_return_pct}%`, m.total_return_pct >= 0 ? "g" : "r") +
-            sbox("Net P&L", `₹${fmt(m.net_pnl, 0)}`, m.net_pnl >= 0 ? "g" : "r") +
-            sbox("Win Rate", `${m.win_rate_pct}%`) +
-            sbox("Profit Factor", `${m.profit_factor}`) +
-            sbox("Max Drawdown", `-${m.max_drawdown_pct}%`, "r") +
-            sbox("Trades", `${m.trades}`);
+        const p = d.plan || {};
+        document.getElementById("deskLevels").innerHTML =
+          sbox("Entry", p.entry ? fmt(p.entry) : "Wait") +
+          sbox("Stop Loss", p.stop_loss ? fmt(p.stop_loss) : "—", "r") +
+          sbox("Target", p.target ? fmt(p.target) : "—", "g") +
+          sbox("Max Risk", `₹${fmt(p.max_risk_rs, 0)}`, "r") +
+          sbox("Exp. Profit", p.exp_profit_rs ? `₹${fmt(p.exp_profit_rs, 0)}` : "—", "g") +
+          sbox("Support", fmt(p.support)) +
+          sbox("Resistance", fmt(p.resistance)) +
+          sbox("Qty", p.qty ? fmt(p.qty, 2) : "—");
 
-          drawDeskEquity(d.equity_curve);
-          drawDeskPrice(d.candles);
-          document.getElementById("deskTradesBody").innerHTML = (d.trades || []).length
-            ? d.trades.map(t => `<tr>
-                <td>${t.entry_date}</td><td>${t.exit_date}</td>
-                <td><span class="pill ${t.side}">${t.side === "LONG" ? "BUY" : "SELL"}</span></td>
-                <td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td><td>${fmt(t.sl)}</td><td>${fmt(t.tp)}</td>
-                <td class="${t.net_pnl >= 0 ? "g" : "r"}"><b>${t.net_pnl >= 0 ? "+" : ""}₹${fmt(t.net_pnl, 0)}</b></td>
-                <td><span class="pill ${t.result === "TP" ? "PASS" : "FAIL"}">${t.result}</span></td>
-              </tr>`).join("")
-            : `<tr><td colspan="9" class="muted">No historical trades for this window yet.</td></tr>`;
-        } else {
-          // S1 silent background engine
-          const d = await (await fetch(`/api/strategy/compare?symbol=${encodeURIComponent(sym)}&interval=${iv}&capital=${cap}&risk_pct=${risk}`)).json();
-          const f = d.fibonacci;
-          const th = await (await fetch(`/api/thesis?symbol=${encodeURIComponent(sym)}&interval=${iv}&capital=${cap}&risk_pct=${risk}`)).json();
-          const sig = th.action === "LONG" ? "BUY" : (th.action === "SHORT" ? "SELL" : "WAIT");
-          banner.className = `banner ${th.action === "LONG" ? "LONG" : (th.action === "SHORT" ? "SHORT" : "HOLD")}`;
-          document.getElementById("deskSigBadge").className = `badge ${th.action === "LONG" ? "LONG" : (th.action === "SHORT" ? "SHORT" : "HOLD")}`;
-          document.getElementById("deskSigBadge").textContent = sig;
-          document.getElementById("deskBiasPill").textContent = `BIAS: ${th.regime || "NEUTRAL"}`;
-          document.getElementById("deskTitle").textContent = `${sym} — ${sig === "WAIT" ? "No Active Entry Yet" : sig + " Signal Active"}`;
-          document.getElementById("deskSub").textContent = `Mode: ${style.toUpperCase()} · Capital ₹${fmt(cap, 0)} · Risk ${risk}%`;
-          document.getElementById("deskPriceBox").textContent = fmt(th.last_close);
+        const m = d.metrics || {};
+        document.getElementById("deskStats").innerHTML =
+          sbox("Total Return", `${m.total_return_pct >= 0 ? "+" : ""}${m.total_return_pct}%`, m.total_return_pct >= 0 ? "g" : "r") +
+          sbox("Net P&L", `₹${fmt(m.net_pnl, 0)}`, m.net_pnl >= 0 ? "g" : "r") +
+          sbox("Max Risk (DD)", `-${m.max_drawdown_pct}%`, "r") +
+          sbox("Win Rate", `${m.win_rate_pct}%`) +
+          sbox("Profit Factor", `${m.profit_factor}`) +
+          sbox("Trades", `${m.trades}`);
 
-          const p = th.trade_plan || {};
-          document.getElementById("deskLevels").innerHTML =
-            sbox("Entry", fmt(p.entry)) +
-            sbox("Stop Loss", fmt(p.stop_loss), "r") +
-            sbox("Target 1", fmt(p.tp1), "g") +
-            sbox("Target 2", fmt(p.tp2), "g") +
-            sbox("Qty", fmt(p.qty, 2)) +
-            sbox("Exp. Gain", `₹${fmt(p.expected_profit_rs, 0)}`, "g");
-
-          document.getElementById("deskStats").innerHTML =
-            sbox("Total Return", `${f.total_return_pct >= 0 ? "+" : ""}${f.total_return_pct}%`, f.total_return_pct >= 0 ? "g" : "r") +
-            sbox("Net P&L", `₹${fmt(f.net_pnl, 0)}`, f.net_pnl >= 0 ? "g" : "r") +
-            sbox("Win Rate", `${f.win_rate_pct}%`) +
-            sbox("Profit Factor", `${f.profit_factor}`) +
-            sbox("Trades", `${f.trades}`);
-          document.getElementById("deskEqSvg").innerHTML = "";
-          document.getElementById("deskPriceSvg").innerHTML = "";
-          document.getElementById("deskTradesBody").innerHTML = `<tr><td colspan="9" class="muted">Switch to Engine S2 for full bar-by-bar chart &amp; trade log view.</td></tr>`;
-        }
+        drawDeskEquity(d.equity_curve);
+        drawDeskPrice(d.candles);
+        document.getElementById("deskTradesBody").innerHTML = (d.trades || []).length
+          ? d.trades.map(t => `<tr>
+              <td>${t.entry_date}</td><td>${t.exit_date}</td>
+              <td><span class="pill ${t.side}">${t.side === "LONG" ? "BUY" : "SELL"}</span></td>
+              <td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td><td>${fmt(t.sl)}</td><td>${fmt(t.tp)}</td>
+              <td class="${t.net_pnl >= 0 ? "g" : "r"}"><b>${t.net_pnl >= 0 ? "+" : ""}₹${fmt(t.net_pnl, 0)}</b></td>
+              <td><span class="pill ${t.result === "TP" ? "PASS" : "FAIL"}">${t.result}</span></td>
+            </tr>`).join("")
+          : `<tr><td colspan="9" class="muted">No historical trades for this window yet.</td></tr>`;
       } catch (e) {
-        toast("Trade Desk error: " + e.message, true);
+        document.getElementById("deskTitle").textContent = "Could not load setup";
+        document.getElementById("deskSub").textContent = e.message;
+        toast("Analyze error: " + e.message, true);
       }
+    }
+
+    async function paperFromDesk() {
+      if (!LAST_DESK || !LAST_DESK.plan || !LAST_DESK.plan.entry) return;
+      const d = LAST_DESK, p = d.plan;
+      const side = d.raw_signal === "SHORT" ? "SELL" : "BUY";
+      const res = await fetch("/api/paper/order", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          symbol: d.symbol, side, quantity: p.qty, lot_size: 1,
+          price: p.entry, stop_loss: p.stop_loss, take_profit: p.target,
+          trade_type: d.holding_label, holding_time: d.holding_label,
+          reason: d.reason, tag: "auto_best",
+        })
+      });
+      if (res.ok) toast(`Paper ${side} logged for ${d.symbol}!`);
     }
 
     (async function boot() {
       await initUniverses();
       runDesk();
-      loadMtf();
-      loadMtfScan();
-      loadThesis();
       loadTickerStrip();
       setupTickerTimer();
       loadAlerts();
       setupAlertTimer();
       if ("Notification" in window && Notification.permission === "granted") {
         const b = document.getElementById("btnBrowserNotif");
-        b.textContent = "Pop-ups Enabled"; b.classList.add("green");
+        if (b) { b.textContent = "Pop-ups Enabled"; b.classList.add("green"); }
       }
     })();
   </script>
