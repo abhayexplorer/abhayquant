@@ -1719,6 +1719,15 @@
     }
 
     let LAST_DESK = null;
+    let ACTIVE_STRAT = (new URLSearchParams(window.location.search).get("strat") === "S1") ? "S1" : "S2";
+    window.addEventListener("message", ev => {
+      if (ev.data && ev.data.type === "AQ_STRATEGY" && (ev.data.strategy === "S1" || ev.data.strategy === "S2")) {
+        if (ev.data.strategy !== ACTIVE_STRAT) {
+          ACTIVE_STRAT = ev.data.strategy;
+          runDesk();
+        }
+      }
+    });
 
     function drawDeskEquity(curve) {
       const svg = document.getElementById("deskEqSvg");
@@ -1774,7 +1783,7 @@
       document.getElementById("deskPaperBtn").style.display = "none";
 
       try {
-        const res = await fetch(`/api/auto-best-strategy?symbol=${encodeURIComponent(sym)}&style=${encodeURIComponent(style)}&capital=${cap}`);
+        const res = await fetch(`/api/auto-best-strategy?symbol=${encodeURIComponent(sym)}&style=${encodeURIComponent(style)}&capital=${cap}&engine=${encodeURIComponent(ACTIVE_STRAT)}`);
         const d = await res.json();
         if (!res.ok) throw new Error(d.detail || "Optimization failed");
         LAST_DESK = d;
@@ -1786,6 +1795,7 @@
         document.getElementById("deskSigBadge").textContent = d.action;
         document.getElementById("deskBiasPill").className = `pill ${d.bias === "BULLISH" ? "LONG" : (d.bias === "BEARISH" ? "SHORT" : "HOLD")}`;
         document.getElementById("deskBiasPill").textContent = `TREND: ${d.bias}`;
+        document.getElementById("deskModeBadge").textContent = ACTIVE_STRAT + " · AUTO";
         document.getElementById("deskTitle").textContent = `${sym} — ${d.holding_label}`;
         document.getElementById("deskSub").textContent = d.reason;
         document.getElementById("deskPriceBox").textContent = fmt(d.close);

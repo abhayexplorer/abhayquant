@@ -622,6 +622,15 @@
     let CURRENT_SYMBOL = "RELIANCE.NS";
     let CHART_MODE = "tv";
     let SHOW_CPR = true;
+    let ACTIVE_STRAT = (new URLSearchParams(window.location.search).get("strat") === "S1") ? "S1" : "S2";
+    window.addEventListener("message", ev => {
+      if (ev.data && ev.data.type === "AQ_STRATEGY" && (ev.data.strategy === "S1" || ev.data.strategy === "S2")) {
+        if (ev.data.strategy !== ACTIVE_STRAT) {
+          ACTIVE_STRAT = ev.data.strategy;
+          if (LAST_HUB) renderHub(LAST_HUB);
+        }
+      }
+    });
     let LAST_TV_SYMBOL = "";
     let LAST_HUB = null;
     let ACTIVE_FIN_TAB = "quarters";
@@ -736,34 +745,37 @@
         emaLine.setData(emaData);
       }
 
-      // Crisp Fibonacci Price Lines right on the TradingView Lightweight chart!
-      const fColors = {
-        "0.000": ["#38bdf8", "0.0 High / TP1"],
-        "0.382": ["#00e696", "0.382 BUY"],
-        "0.500": ["#94a3b8", "0.500 Mid"],
-        "0.618": ["#ff4d6d", "0.618 SELL"],
-        "1.000": ["#ffb703", "1.0 Low / SL"],
-      };
-      (fibLevels || []).forEach(lv => {
-        if (fColors[lv.ratio]) {
-          cSeries.createPriceLine({
-            price: lv.price,
-            color: fColors[lv.ratio][0],
-            lineWidth: (lv.ratio === "0.382" || lv.ratio === "0.618") ? 2 : 1,
-            lineStyle: (lv.ratio === "0.382" || lv.ratio === "0.618") ? 0 : 2,
-            axisLabelVisible: true,
-            title: fColors[lv.ratio][1],
-          });
-        }
-      });
-
-      // Crisp CPR (Central Pivot Range) Price Lines when toggled ON
-      const cprData = (LAST_HUB && LAST_HUB.technical && LAST_HUB.technical.cpr) || null;
-      if (SHOW_CPR && cprData && cprData.available) {
+      // Active Strategy Price Lines (ONLY the selected global strategy — zero clutter!)
+      const cprData = (LAST_HUB && LAST_HUB.technical && (LAST_HUB.technical.cpr_5gates || LAST_HUB.technical.cpr)) || null;
+      if (ACTIVE_STRAT === "S1") {
+        const fColors = {
+          "0.000": ["#38bdf8", "High / TP1"],
+          "0.382": ["#00e696", "Buy Trigger"],
+          "0.500": ["#94a3b8", "Mid"],
+          "0.618": ["#ff4d6d", "Sell Trigger"],
+          "1.000": ["#ffb703", "Low / SL"],
+        };
+        (fibLevels || []).forEach(lv => {
+          if (fColors[lv.ratio]) {
+            cSeries.createPriceLine({
+              price: lv.price,
+              color: fColors[lv.ratio][0],
+              lineWidth: (lv.ratio === "0.382" || lv.ratio === "0.618") ? 2 : 1,
+              lineStyle: (lv.ratio === "0.382" || lv.ratio === "0.618") ? 0 : 2,
+              axisLabelVisible: true,
+              title: fColors[lv.ratio][1],
+            });
+          }
+        });
+      } else if (cprData && cprData.available) {
         [
-          [cprData.tc, "#a855f7", "CPR TC", 1, 1],
-          [cprData.pivot, "#f59e0b", "CPR P", 1, 2],
-          [cprData.bc, "#a855f7", "CPR BC", 1, 1],
+          [cprData.tc, "#a855f7", "TC", 1, 1],
+          [cprData.pivot, "#f59e0b", "P", 2, 2],
+          [cprData.bc, "#a855f7", "BC", 1, 1],
+          [cprData.pdh, "#22c55e", cprData.high_label || "Prev H", 1, 3],
+          [cprData.pdl, "#ef4444", cprData.low_label || "Prev L", 1, 3],
+          [cprData.r1, "#38bdf8", "R1", 1, 2],
+          [cprData.s1, "#fb7185", "S1", 1, 2],
         ].forEach(([pr, col, ttl, lw, ls]) => {
           if (pr != null) {
             cSeries.createPriceLine({
@@ -996,10 +1008,17 @@
           <div class="kpi"><div class="lbl">Median Fair Value</div><div class="val tnum">${fmtPrice(v.median_fair_value ?? v.composite_fair_value, cur)}</div><div class="sub">${(v.models || []).length} valuation models</div></div>
           <div class="kpi"><div class="lbl">Margin of Safety</div><div class="val tnum ${upCol}">${fmtPct(upside, true)}</div><div class="sub">${esc(v.consensus_label || "")}</div></div>
           <div class="kpi"><div class="lbl">Quality Score</div><div class="val tnum">${v.quality_score ?? "—"}<span style="font-size:12px;color:var(--muted);">/100</span></div><div class="sub">ROE ${fmtPct(f.roe_pct)} · D/E ${f.debt_to_equity != null ? Number(f.debt_to_equity).toFixed(2) + "×" : "—"}</div></div>
-          <div class="kpi"><div class="lbl">Fib MTF Gates</div><div class="val tnum ${mtf && mtf.score >= 4 ? 'g' : 'a'}">${mtf ? `${mtf.score}/5` : "—"}</div><div class="sub">${mtf ? esc(mtf.trade_type) : "N/A"}</div></div>
+          <div class="kpi"><div class="lbl">${ACTIVE_STRAT} Setup Gates</div><div class="val tnum ${(ACTIVE_STRAT === 'S2' ? (tech && tech.cpr_5gates && tech.cpr_5gates.score >= 4) : (mtf && mtf.score >= 4)) ? 'g' : 'a'}">${ACTIVE_STRAT === 'S2' ? (tech && tech.cpr_5gates && tech.cpr_5gates.available ? `${tech.cpr_5gates.score}/5` : "—") : (mtf ? `${mtf.score}/5` : "—")}</div><div class="sub">${ACTIVE_STRAT === 'S2' ? (tech && tech.cpr_5gates ? esc(tech.cpr_5gates.verdict || "WAIT") : "N/A") : (mtf ? esc(mtf.trade_type) : "N/A")}</div></div>
         </div>
         ${v.composite_fair_value ? `<div class="gauge-box"><div class="gauge-labels"><span class="g">Undervalued (≥ +15%)</span><span class="a">Fair Zone (−15% to +15%)</span><span class="r">Overvalued (≤ −15%)</span></div><div class="gauge-track"><div class="gauge-pin" style="left:${pinLeft}%;"></div></div></div>` : ""}
       `;
+
+      // Show ONLY chart controls matching active strategy (zero clutter)
+      const btnCpr = document.getElementById("btnToggleCPR");
+      const btnFibMap = document.getElementById("btnModeFib");
+      if (btnCpr) btnCpr.style.display = "none";
+      if (btnFibMap) btnFibMap.style.display = ACTIVE_STRAT === "S1" ? "" : "none";
+      if (ACTIVE_STRAT === "S2" && CHART_MODE !== "tv") setChartMode("tv");
 
       // CHART (TradingView Lightweight Charts engine — zero NSE embed blocks!)
       if (CHART_MODE === "tv" && tech) {
@@ -1007,27 +1026,45 @@
       } else if (CHART_MODE === "tv") {
         document.getElementById("tvContainer").innerHTML = `<div class="empty">Candles unavailable for this ticker.</div>`;
       }
-      document.getElementById("fibContainer").innerHTML = tech ? buildCandleSVG(tech.candles, tech.fib_levels) : `<div class="empty">Fib chart unavailable.</div>`;
+      document.getElementById("fibContainer").innerHTML = tech ? buildCandleSVG(tech.candles, tech.fib_levels) : `<div class="empty">Chart unavailable.</div>`;
 
-      // TRADE PLAN + BACKTEST PROOF
+      // TRADE PLAN (shows ONLY active strategy's clean levels — never mixes S1 & S2!)
+      const c5 = (tech && tech.cpr_5gates && tech.cpr_5gates.available) ? tech.cpr_5gates : null;
       const p = mtf ? (mtf.plan || {}) : {};
       const fullP = mtf ? (mtf.full_proof || {}) : {};
       const oosP = mtf ? (mtf.oos_proof || {}) : {};
-      document.getElementById("tradePlanBox").innerHTML = mtf ? `
-        <div class="plan-grid">
-          <div class="p-cell"><div class="pl">Entry Trigger</div><div class="pv tnum">${fmtPrice(p.entry, cur)}</div></div>
-          <div class="p-cell"><div class="pl">Stop Loss</div><div class="pv tnum r">${fmtPrice(p.stop_loss, cur)}</div></div>
-          <div class="p-cell"><div class="pl">TP1 / TP2</div><div class="pv tnum g">${fmtNum(p.tp1, 1)} / ${fmtNum(p.tp2, 1)}</div></div>
-          <div class="p-cell"><div class="pl">Max Risk</div><div class="pv tnum r">${fmtPrice(p.expected_loss, cur)}</div></div>
-          <div class="p-cell"><div class="pl">Exp. Return</div><div class="pv tnum g">${fmtPrice(p.expected_profit_total, cur)} (${fmtPct(p.expected_return_pct, true)})</div></div>
-          <div class="p-cell"><div class="pl">Hold / R:R</div><div class="pv tnum">${esc(mtf.holding_time)} · ${p.rr_ratio ? p.rr_ratio + "R" : "—"}</div></div>
-          <div class="p-cell"><div class="pl">Full Win Rate</div><div class="pv tnum">${fmtPct(fullP.wr)} (PF ${fmtNum(fullP.pf, 2)})</div></div>
-          <div class="p-cell"><div class="pl">OOS Win Rate</div><div class="pv tnum">${fmtPct(oosP.wr)} (PF ${fmtNum(oosP.pf, 2)})</div></div>
-          <div class="p-cell"><div class="pl">OOS Max DD</div><div class="pv tnum r">${fmtPct(oosP.max_dd)}</div></div>
-        </div>
-      ` : "";
+      if (ACTIVE_STRAT === "S2" && c5) {
+        const bPlan = (c5.trade_plan && c5.trade_plan.buy) || {};
+        const sPlan = (c5.trade_plan && c5.trade_plan.sell) || {};
+        const isBear = c5.bias === "BEARISH";
+        const actPlan = isBear ? sPlan : bPlan;
+        document.getElementById("tradePlanBox").innerHTML = `
+          <div class="plan-grid">
+            <div class="p-cell"><div class="pl">${isBear ? "Sell Trigger" : "Buy Trigger"}</div><div class="pv tnum">${fmtPrice(actPlan.entry, cur)}</div></div>
+            <div class="p-cell"><div class="pl">Stop Loss</div><div class="pv tnum r">${fmtPrice(actPlan.stop_loss, cur)}</div></div>
+            <div class="p-cell"><div class="pl">TP1 / TP2</div><div class="pv tnum g">${fmtNum(actPlan.tp1, 1)} / ${fmtNum(actPlan.tp2, 1)}</div></div>
+            <div class="p-cell"><div class="pl">R:R (TP1)</div><div class="pv tnum">${actPlan.rr_tp1 ?? "—"}R</div></div>
+            <div class="p-cell"><div class="pl">${esc(c5.high_label)} / ${esc(c5.low_label)}</div><div class="pv tnum">${fmtNum(c5.pdh, 1)} / ${fmtNum(c5.pdl, 1)}</div></div>
+            <div class="p-cell"><div class="pl">Value Shift</div><div class="pv tnum" style="font-size:12px;">${esc(c5.value_rel)}</div></div>
+          </div>
+        `;
+      } else {
+        document.getElementById("tradePlanBox").innerHTML = mtf ? `
+          <div class="plan-grid">
+            <div class="p-cell"><div class="pl">Entry Trigger</div><div class="pv tnum">${fmtPrice(p.entry, cur)}</div></div>
+            <div class="p-cell"><div class="pl">Stop Loss</div><div class="pv tnum r">${fmtPrice(p.stop_loss, cur)}</div></div>
+            <div class="p-cell"><div class="pl">TP1 / TP2</div><div class="pv tnum g">${fmtNum(p.tp1, 1)} / ${fmtNum(p.tp2, 1)}</div></div>
+            <div class="p-cell"><div class="pl">Max Risk</div><div class="pv tnum r">${fmtPrice(p.expected_loss, cur)}</div></div>
+            <div class="p-cell"><div class="pl">Exp. Return</div><div class="pv tnum g">${fmtPrice(p.expected_profit_total, cur)} (${fmtPct(p.expected_return_pct, true)})</div></div>
+            <div class="p-cell"><div class="pl">Hold / R:R</div><div class="pv tnum">${esc(mtf.holding_time)} · ${p.rr_ratio ? p.rr_ratio + "R" : "—"}</div></div>
+            <div class="p-cell"><div class="pl">Full Win Rate</div><div class="pv tnum">${fmtPct(fullP.wr)} (PF ${fmtNum(fullP.pf, 2)})</div></div>
+            <div class="p-cell"><div class="pl">OOS Win Rate</div><div class="pv tnum">${fmtPct(oosP.wr)} (PF ${fmtNum(oosP.pf, 2)})</div></div>
+            <div class="p-cell"><div class="pl">OOS Max DD</div><div class="pv tnum r">${fmtPct(oosP.max_dd)}</div></div>
+          </div>
+        ` : "";
+      }
 
-      // DECISION CARD + 5 GATES
+      // DECISION CARD + 5 GATES (strictly synced to active global strategy S1/S2!)
       const rCls = verdictCls(s.rating);
       const rCol = rCls === "UNDERVALUED" ? "g" : (rCls === "OVERVALUED" ? "r" : "a");
       document.getElementById("decisionCard").innerHTML = `
@@ -1035,60 +1072,62 @@
         <div style="font-size:21px;font-weight:900;margin-bottom:8px;" class="${rCol}">${esc(s.rating || "HOLD / WATCH")}</div>
         <ul class="checklist">${(s.summary_lines || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
       `;
-      document.getElementById("gatesCard").innerHTML = `
-        <div class="card-head"><h3>5-Gate Fib Check</h3><span class="pill ${techCls}">${esc(techVerdict)} · ${mtf ? mtf.score : 0}/5</span></div>
-        ${mtf ? (mtf.gates || []).map(g => `<div class="gate-row ${g.status}"><div><b>${esc(g.label)}</b><div class="muted" style="font-size:11px;">${esc(g.detail)}</div></div><span class="pill ${g.status === 'PASS' ? 'BUY' : (g.status === 'FAIL' ? 'AVOID' : 'HOLD')}">${esc(g.status)}</span></div>`).join("") : `<div class="empty">No technical gates available.</div>`}
-      `;
 
-      // CPR (Central Pivot Range) Live Card
-      const cpr = (tech && tech.cpr) || null;
+      const gatesEl = document.getElementById("gatesCard");
       const cprCard = document.getElementById("cprCard");
-      if (cprCard) {
-        if (cpr && cpr.available) {
-          const wCls = cpr.width_type === "NARROW" ? "BUY" : (cpr.width_type === "WIDE" ? "AVOID" : "FAIR");
-          const pCls = cpr.position === "ABOVE CPR" ? "BUY" : (cpr.position === "BELOW CPR" ? "AVOID" : "HOLD");
-          const pairNow = document.getElementById("pairSel").value;
-          const tip = (pairNow === "1h_to_15m" || pairNow === "D_to_4h")
-            ? "Backtest tip: Narrow CPR flipped Intraday/Swing OOS expectancy positive."
-            : (pairNow === "W_to_D" ? "Backtest tip: Skipping entries INSIDE CPR improved Positional OOS expectancy." : "Backtest tip: On weekly/monthly horizons use CPR as support/resistance only.");
-          const cprSig = cpr.signal || "WAIT";
-          const cprSigCls = cprSig === "BUY" ? "BUY" : (cprSig === "SELL" || cprSig === "SKIP" ? "AVOID" : "HOLD");
-          const cprBuy = (cpr.trade_plan && cpr.trade_plan.buy) || {};
-          const cprSell = (cpr.trade_plan && cpr.trade_plan.sell) || {};
+      if (ACTIVE_STRAT === "S2" && c5) {
+        const cVer = c5.verdict || "WAIT";
+        const cCls = cVer === "BUY" ? "BUY" : (cVer === "SELL" || cVer === "SKIP" ? "AVOID" : "HOLD");
+        gatesEl.innerHTML = `
+          <div class="card-head"><h3>5-Gate Setup Check (${ACTIVE_STRAT})</h3><span class="pill ${cCls}">${esc(cVer)} · ${c5.score}/5</span></div>
+          ${(c5.gates || []).map(g => `<div class="gate-row ${g.status}"><div><b>${esc(g.label)}</b><div class="muted" style="font-size:11px;">${esc(g.detail)}</div></div><span class="pill ${g.status === 'PASS' ? 'BUY' : (g.status === 'FAIL' ? 'AVOID' : 'HOLD')}">${esc(g.status)}</span></div>`).join("")}
+        `;
+        const wCls = c5.width_type === "NARROW" ? "BUY" : (c5.width_type === "WIDE" ? "AVOID" : "FAIR");
+        const pCls = c5.position === "ABOVE ZONE" ? "BUY" : (c5.position === "BELOW ZONE" ? "AVOID" : "HOLD");
+        const bPlan = (c5.trade_plan && c5.trade_plan.buy) || {};
+        const sPlan = (c5.trade_plan && c5.trade_plan.sell) || {};
+        if (cprCard) {
+          cprCard.style.display = "block";
           cprCard.innerHTML = `
             <div class="card-head" style="margin-bottom:8px;">
-              <h3>${esc(cpr.period_label)} CPR Trade Plan</h3>
+              <h3>${esc(c5.period_label)} Key Levels &amp; Plan</h3>
               <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                <span class="pill ${cprSigCls}">CPR: ${esc(cprSig)}</span>
-                <span class="pill ${wCls}">${esc(cpr.width_type)} (${cpr.width_pct}%)</span>
-                <span class="pill ${pCls}">${esc(cpr.position)}</span>
+                <span class="pill ${wCls}">${esc(c5.width_type)} (${c5.width_pct}%)</span>
+                <span class="pill ${pCls}">${esc(c5.position)}</span>
               </div>
             </div>
             <div class="plan-grid" style="margin-top:0;">
-              <div class="p-cell"><div class="pl">Top (TC)</div><div class="pv tnum">${fmtPrice(cpr.tc, cur)}</div></div>
-              <div class="p-cell"><div class="pl">Pivot (P)</div><div class="pv tnum a">${fmtPrice(cpr.pivot, cur)}</div></div>
-              <div class="p-cell"><div class="pl">Bottom (BC)</div><div class="pv tnum">${fmtPrice(cpr.bc, cur)}</div></div>
-              <div class="p-cell"><div class="pl">R1 / R2</div><div class="pv tnum g">${fmtNum(cpr.r1, 1)} / ${fmtNum(cpr.r2, 1)}</div></div>
-              <div class="p-cell"><div class="pl">S1 / S2</div><div class="pv tnum r">${fmtNum(cpr.s1, 1)} / ${fmtNum(cpr.s2, 1)}</div></div>
-              <div class="p-cell"><div class="pl">Width Ratio</div><div class="pv tnum">${cpr.width_ratio != null ? cpr.width_ratio.toFixed(2) + "×" : "—"}</div></div>
+              <div class="p-cell"><div class="pl">Top Band (TC)</div><div class="pv tnum">${fmtPrice(c5.tc, cur)}</div></div>
+              <div class="p-cell"><div class="pl">Center (P)</div><div class="pv tnum a">${fmtPrice(c5.pivot, cur)}</div></div>
+              <div class="p-cell"><div class="pl">Bottom Band (BC)</div><div class="pv tnum">${fmtPrice(c5.bc, cur)}</div></div>
+              <div class="p-cell"><div class="pl">R1 / R2</div><div class="pv tnum g">${fmtNum(c5.r1, 1)} / ${fmtNum(c5.r2, 1)}</div></div>
+              <div class="p-cell"><div class="pl">S1 / S2</div><div class="pv tnum r">${fmtNum(c5.s1, 1)} / ${fmtNum(c5.s2, 1)}</div></div>
+              <div class="p-cell"><div class="pl">H3 / H4</div><div class="pv tnum">${fmtNum(c5.h3, 1)} / ${fmtNum(c5.h4, 1)}</div></div>
+              <div class="p-cell"><div class="pl">L3 / L4</div><div class="pv tnum">${fmtNum(c5.l3, 1)} / ${fmtNum(c5.l4, 1)}</div></div>
+              <div class="p-cell"><div class="pl">Two-Day Shift</div><div class="pv tnum" style="font-size:11.5px;">${esc(c5.value_rel)}</div></div>
+              <div class="p-cell"><div class="pl">Width Ratio</div><div class="pv tnum">${c5.width_ratio != null ? c5.width_ratio.toFixed(2) + "×" : "—"}</div></div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;font-size:11.5px;">
               <div class="p-cell" style="border-left:3px solid var(--green);">
-                <div class="pl g">CPR BUY (&gt; TC)</div>
-                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(cprBuy.entry, 2)}</b> · SL: <span class="r">${fmtNum(cprBuy.stop_loss, 2)}</span></div>
-                <div class="tnum muted">TP1: ${fmtNum(cprBuy.tp1, 2)} · TP2: ${fmtNum(cprBuy.tp2, 2)} (${cprBuy.rr_tp1 ?? "—"}R)</div>
+                <div class="pl g">BUY (&gt; Top Band)</div>
+                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(bPlan.entry, 2)}</b> · SL: <span class="r">${fmtNum(bPlan.stop_loss, 2)}</span></div>
+                <div class="tnum muted">TP1: ${fmtNum(bPlan.tp1, 2)} · TP2: ${fmtNum(bPlan.tp2, 2)} (${bPlan.rr_tp1 ?? "—"}R)</div>
               </div>
               <div class="p-cell" style="border-left:3px solid var(--red);">
-                <div class="pl r">CPR SELL (&lt; BC)</div>
-                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(cprSell.entry, 2)}</b> · SL: <span class="r">${fmtNum(cprSell.stop_loss, 2)}</span></div>
-                <div class="tnum muted">TP1: ${fmtNum(cprSell.tp1, 2)} · TP2: ${fmtNum(cprSell.tp2, 2)} (${cprSell.rr_tp1 ?? "—"}R)</div>
+                <div class="pl r">SELL (&lt; Bottom Band)</div>
+                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(sPlan.entry, 2)}</b> · SL: <span class="r">${fmtNum(sPlan.stop_loss, 2)}</span></div>
+                <div class="tnum muted">TP1: ${fmtNum(sPlan.tp1, 2)} · TP2: ${fmtNum(sPlan.tp2, 2)} (${sPlan.rr_tp1 ?? "—"}R)</div>
               </div>
             </div>
-            <div class="muted" style="font-size:11.5px;margin-top:8px;"><b>Status:</b> ${esc(cpr.signal_reason || cpr.note)}<br/><b>${esc(tip)}</b></div>
+            <div class="muted" style="font-size:11.5px;margin-top:8px;"><b>Status:</b> ${esc(c5.reason)}${c5.golden_zone != null ? ` · <b>Golden Zone:</b> ${fmtPrice(c5.golden_zone, cur)}` : ""}${c5.virgin_top != null ? ` · <b>Untouched Zone:</b> ${fmtNum(c5.virgin_bot, 1)}–${fmtNum(c5.virgin_top, 1)}` : ""}</div>
           `;
-        } else {
-          cprCard.innerHTML = `<div class="card-head"><h3>CPR Levels</h3></div><div class="empty">Not enough bars for CPR.</div>`;
         }
+      } else {
+        gatesEl.innerHTML = `
+          <div class="card-head"><h3>5-Gate Setup Check (${ACTIVE_STRAT})</h3><span class="pill ${techCls}">${esc(techVerdict)} · ${mtf ? mtf.score : 0}/5</span></div>
+          ${mtf ? (mtf.gates || []).map(g => `<div class="gate-row ${g.status}"><div><b>${esc(g.label)}</b><div class="muted" style="font-size:11px;">${esc(g.detail)}</div></div><span class="pill ${g.status === 'PASS' ? 'BUY' : (g.status === 'FAIL' ? 'AVOID' : 'HOLD')}">${esc(g.status)}</span></div>`).join("") : `<div class="empty">No technical gates available.</div>`}
+        `;
+        if (cprCard) cprCard.style.display = "none";
       }
 
       // KNOW THIS COMPANY IN 30 SECONDS (Beginner-Friendly Business Decoder)

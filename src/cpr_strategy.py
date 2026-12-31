@@ -1,26 +1,29 @@
-"""Secrets of a Pivot Boss (Frank Ochoa) — Strictly Zero-Lookahead CPR Strategy & Backtester.
+"""Institutional Multi-Framework CPR Strategy Engine (Strictly Zero-Lookahead).
 
-Exact Higher-Timeframe Rules:
-  - Intraday bars (5m, 15m, 30m, 1h, 4h) -> DAILY CPR (TC, P, BC) + Previous Day High/Low (PDH/PDL)
-  - Daily bars (1d)                      -> MONTHLY CPR (TC, P, BC) + Previous Month High/Low (PMH/PML)
-  - Weekly bars (1wk)                    -> YEARLY CPR (TC, P, BC) + Previous Year High/Low (PYH/PYL)
-
-Core Pivot Boss Bias:
-  - Above 3-line CPR (Close > TC)  -> BULLISH
-  - Below 3-line CPR (Close < BC)  -> BEARISH
-  - Inside 3-line CPR (BC..TC)     -> NEUTRAL / CHOP
-
-5 Selectable Pivot Boss Setups:
-  - all_pivot_boss       : Combines Narrow CPR Breakout + Higher/Lower Value Pullback + PDH/PDL Breakout
-  - narrow_cpr_breakout  : Narrow CPR (width <= 0.75x median) decisive close above TC or below BC
-  - pivot_trend_pullback : Higher-Value CPR (P > prev P) bounce off TC/P | Lower-Value rejection off BC/P
-  - pdh_pdl_breakout     : Close breaks above PDH/PMH (while above P) | below PDL/PML (while below P)
-  - virgin_cpr_reversal  : Untouched prior-period CPR magnet rejection bounce
+Combines the strongest proven Central Pivot Range methodologies:
+  1. Frank Ochoa — Secrets of a Pivot Boss:
+       - Higher-timeframe CPR (Intraday -> Daily CPR + PDH/PDL, Daily -> Monthly CPR + PMH/PML, Weekly -> Yearly CPR + PYH/PYL)
+       - Full 7-state Two-Day Value Relationship (HIGHER, OVERLAPPING HIGHER, LOWER, OVERLAPPING LOWER,
+         INSIDE VALUE coil, OUTSIDE VALUE range, UNCHANGED)
+       - Floor Pivots (R1/S1/R2/S2/R3/S3)
+  2. Gomathi Shankar (CPR by KGS):
+       - Narrow vs Wide CPR width filter (width_ratio <= 0.78 trending vs >= 1.25 choppy/range-bound)
+       - Multi-period Virgin CPR magnet tracking (last 3 untouched prior CPR zones)
+       - PDH/PDL Opening Breakout & Rejection confirmation
+       - EMA 20 / 50 / 200 trend stack alignment
+  3. Camarilla Equations (H3/H4/L3/L4) & Golden Pivot Zone:
+       - Causal Camarilla levels computed strictly from completed prior period H/L/C
+       - Golden Pivot Zone detector when Camarilla H3/L3/H4/L4 overlaps CPR TC/P/BC (<= 0.35%)
+       - H4/L4 breakout momentum & H3/L3 range fade on Wide CPR days
+  4. Institutional Flow & Price-Action Filters:
+       - Causal Session VWAP (reset per calendar session on intraday bars)
+       - Causal Opening Range High/Low (ORH/ORL) on intraday bars
+       - Volume surge ratio (Vol / SMA20) + Candle body ratio (skips weak doji whipsaws) + RSI(14) anti-exhaustion
+  5. Live 5-Gate Confluence Evaluator (`evaluate_cpr_5_gates`) for UI & decision clarity.
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
@@ -35,7 +38,11 @@ PERIOD_RULES = {
 }
 
 STRATEGIES = {
-    "all_pivot_boss": "All Pivot Boss Combined",
+    "all_pivot_boss": "Master CPR Confluence",
+    "kgs_narrow_pdh": "Narrow CPR + PDH/PDL + EMA",
+    "inside_value_breakout": "Two-Day Inside Value Breakout",
+    "camarilla_cpr_confluence": "Camarilla H3/H4/L3/L4 + CPR",
+    "wide_cpr_reversion": "Wide CPR Range Reversion",
     "narrow_cpr_breakout": "Narrow CPR Breakout",
     "pivot_trend_pullback": "Two-Day Value Pullback",
     "pdh_pdl_breakout": "Prev High / Low Breakout",
@@ -52,17 +59,62 @@ def cpr_rule_for_interval(interval: str) -> str:
     return "YE"
 
 
+def _compute_rsi(close: pd.Series, length: int = 14) -> pd.Series:
+    delta = close.diff()
+    gain = delta.clip(lower=0.0).ewm(alpha=1.0 / length, min_periods=length, adjust=False).mean()
+    loss = (-delta.clip(upper=0.0)).ewm(alpha=1.0 / length, min_periods=length, adjust=False).mean()
+    rs = gain / loss.replace(0.0, np.nan)
+    return 100.0 - (100.0 / (1.0 + rs))
+
+
 def attach_pivot_boss_levels(df: pd.DataFrame, interval: str = "1d") -> pd.DataFrame:
-    """Attach strictly causal CPR (TC, P, BC), Prev Period High/Low (PDH/PMH, PDL/PML),
-    R1/S1/R2/S2, Two-Day Pivot Relationship, and Virgin CPR flag with ZERO lookahead."""
+    """Attach strictly causal CPR (TC, P, BC), PDH/PDL (or PMH/PML/PYH/PYL), Floor Pivots (R1-R3/S1-S3),
+    Camarilla (H3/H4/L3/L4), 7-state Two-Day Value Relationship, up to 3 Virgin CPR zones,
+    Golden Pivot Zone flags, EMAs, RSI, VWAP (intraday), ORH/ORL (intraday), and Volume Ratio."""
     if df is None or df.empty:
         return df
 
     rule = cpr_rule_for_interval(interval)
+    is_intraday = rule == "D"
     out = df.copy()
     if not isinstance(out.index, pd.DatetimeIndex):
         out.index = pd.to_datetime(out.index)
     out = out.sort_index()
+
+    # Causal bar-level technical filters (EMA stack, RSI, body ratio, volume ratio)
+    close_s = out["Close"].astype(float)
+    open_s = out["Open"].astype(float)
+    high_s = out["High"].astype(float)
+    low_s = out["Low"].astype(float)
+    out["pb_ema20"] = close_s.ewm(span=20, adjust=False).mean()
+    out["pb_ema50"] = close_s.ewm(span=50, adjust=False).mean()
+    out["pb_ema200"] = close_s.ewm(span=200, adjust=False).mean()
+    out["pb_rsi"] = _compute_rsi(close_s, 14)
+    rng_s = (high_s - low_s).replace(0.0, np.nan)
+    out["pb_body_ratio"] = ((close_s - open_s).abs() / rng_s).fillna(0.5)
+
+    if "Volume" in out.columns:
+        vol_s = pd.to_numeric(out["Volume"], errors="coerce").fillna(0.0)
+        vol_ma = vol_s.rolling(20, min_periods=5).mean()
+        out["pb_vol_ratio"] = np.where(vol_ma > 0, vol_s / vol_ma, 1.0)
+    else:
+        out["pb_vol_ratio"] = 1.0
+
+    # Causal intraday Session VWAP + Opening Range (first bar of each calendar day)
+    if is_intraday:
+        day_key = out.index.date
+        tp_bar = (high_s + low_s + close_s) / 3.0
+        vol_bar = pd.to_numeric(out["Volume"], errors="coerce").fillna(0.0) if "Volume" in out.columns else pd.Series(1.0, index=out.index)
+        has_vol = vol_bar.groupby(day_key).transform("sum") > 0
+        cum_tpv = (tp_bar * vol_bar).groupby(day_key).cumsum()
+        cum_v = vol_bar.groupby(day_key).cumsum().replace(0.0, np.nan)
+        out["pb_vwap"] = np.where(has_vol, cum_tpv / cum_v, tp_bar.groupby(day_key).expanding().mean().reset_index(level=0, drop=True))
+        out["pb_orh"] = high_s.groupby(day_key).transform("first")
+        out["pb_orl"] = low_s.groupby(day_key).transform("first")
+    else:
+        out["pb_vwap"] = np.nan
+        out["pb_orh"] = np.nan
+        out["pb_orl"] = np.nan
 
     htf = (
         out.resample(rule, label="right", closed="right")
@@ -70,20 +122,26 @@ def attach_pivot_boss_levels(df: pd.DataFrame, interval: str = "1d") -> pd.DataF
         .dropna(subset=["High", "Low", "Close"])
     )
     if len(htf) < 3:
-        for col in ("pb_p", "pb_tc", "pb_bc", "pb_top", "pb_bot", "pb_pdh", "pb_pdl", "pb_r1", "pb_s1", "pb_r2", "pb_s2", "pb_width_ratio", "pb_prev_p", "pb_virgin_top", "pb_virgin_bot"):
+        for col in (
+            "pb_p", "pb_tc", "pb_bc", "pb_top", "pb_bot", "pb_pdh", "pb_pdl",
+            "pb_r1", "pb_s1", "pb_r2", "pb_s2", "pb_r3", "pb_s3",
+            "pb_h3", "pb_h4", "pb_l3", "pb_l4",
+            "pb_width_pct", "pb_width_ratio", "pb_prev_p",
+            "pb_virgin_top", "pb_virgin_bot", "pb_virgin2_top", "pb_virgin2_bot",
+            "pb_golden_zone", "pb_golden_dist_pct",
+        ):
             out[col] = np.nan
         out["pb_rule"] = rule
         out["pb_value_rel"] = "OVERLAPPING"
         return out
 
-    # Resample completed periods labeled at period-end (e.g. Jan bar labeled 2025-01-31).
-    # We pair with merge_asof(direction="backward", allow_exact_matches=False) below so:
-    #   - Every day of Feb (including Feb 28!) strictly sees Jan's completed H/L/C.
-    #   - Jan 31 itself cannot see Jan's bar (ZERO lookahead!).
-    h = htf["High"]
-    l = htf["Low"]
-    c = htf["Close"]
+    # Strictly causal: resample labeled at period-end + merge_asof(direction="backward", allow_exact_matches=False)
+    h = htf["High"].astype(float)
+    l = htf["Low"].astype(float)
+    c = htf["Close"].astype(float)
+    hl_rng = h - l
 
+    # Standard Floor CPR
     p = (h + l + c) / 3.0
     bc = (h + l) / 2.0
     tc = (p - bc) + p
@@ -93,25 +151,88 @@ def attach_pivot_boss_levels(df: pd.DataFrame, interval: str = "1d") -> pd.DataF
     width_med = width_pct.rolling(20, min_periods=4).median()
     width_ratio = width_pct / width_med.replace(0, np.nan)
 
+    # Camarilla Equations (H3/H4/L3/L4)
+    cam_h3 = c + hl_rng * (1.1 / 4.0)
+    cam_h4 = c + hl_rng * (1.1 / 2.0)
+    cam_l3 = c - hl_rng * (1.1 / 4.0)
+    cam_l4 = c - hl_rng * (1.1 / 2.0)
+
+    # Golden Pivot Zone: tightest overlap between CPR (TC/P/BC) and Camarilla (H3/L3/H4/L4)
+    golden_price = np.full(len(htf), np.nan)
+    golden_dist = np.full(len(htf), np.nan)
+    for k in range(len(htf)):
+        pv = float(p.iloc[k])
+        if not np.isfinite(pv) or pv <= 0:
+            continue
+        c_refs = (float(cpr_top.iloc[k]), pv, float(cpr_bot.iloc[k]))
+        cam_refs = (float(cam_h3.iloc[k]), float(cam_h4.iloc[k]), float(cam_l3.iloc[k]), float(cam_l4.iloc[k]))
+        best_d = 999.0
+        best_px = np.nan
+        for cr in c_refs:
+            for cm in cam_refs:
+                dp = abs(cr - cm) / pv * 100.0
+                if dp < best_d:
+                    best_d = dp
+                    best_px = (cr + cm) / 2.0
+        golden_dist[k] = best_d
+        if best_d <= 0.45:
+            golden_price[k] = best_px
+
     prev_top = cpr_top.shift(1)
     prev_bot = cpr_bot.shift(1)
     prev_p = p.shift(1)
 
-    # Virgin CPR check: was prior completed period's CPR untouched during this completed period?
-    virgin_mask = (l > prev_top) | (h < prev_bot)
-    virgin_top = prev_top.where(virgin_mask, np.nan)
-    virgin_bot = prev_bot.where(virgin_mask, np.nan)
+    # Track untouched Virgin CPR zones across up to 3 completed periods (Gomathi Shankar)
+    # After period k completes, a prior CPR from period j < k is "virgin" if H_m < bot_j or L_m > top_j for every m in (j..k].
+    v1_top = np.full(len(htf), np.nan)
+    v1_bot = np.full(len(htf), np.nan)
+    v2_top = np.full(len(htf), np.nan)
+    v2_bot = np.full(len(htf), np.nan)
+    # active_virgins: list of (top, bot) still untouched
+    active_virgins: List[tuple] = []
+    for k in range(len(htf)):
+        hk, lk = float(h.iloc[k]), float(l.iloc[k])
+        # Prune any existing virgin zone touched during completed period k
+        still = []
+        for vt, vb in active_virgins:
+            if lk > vt or hk < vb:
+                still.append((vt, vb))
+        # Check if previous completed period's CPR (k-1) went untouched during period k
+        if k >= 1:
+            pt, pb = float(cpr_top.iloc[k - 1]), float(cpr_bot.iloc[k - 1])
+            if np.isfinite(pt) and np.isfinite(pb) and (lk > pt or hk < pb):
+                still.insert(0, (pt, pb))
+        active_virgins = still[:3]
+        if len(active_virgins) >= 1:
+            v1_top[k], v1_bot[k] = active_virgins[0]
+        if len(active_virgins) >= 2:
+            v2_top[k], v2_bot[k] = active_virgins[1]
 
-    # Two-Day Value Relationship (Frank Ochoa)
-    val_rel = np.where(
-        cpr_bot > prev_top,
-        "HIGHER VALUE",
-        np.where(
-            cpr_top < prev_bot,
-            "LOWER VALUE",
-            np.where((cpr_top > prev_top) & (cpr_bot < prev_bot), "OUTSIDE VALUE", "OVERLAPPING"),
-        ),
-    )
+    # Full 7-State Two-Day Value Relationship (Frank Ochoa — Secrets of a Pivot Boss)
+    val_rel = np.empty(len(htf), dtype=object)
+    for k in range(len(htf)):
+        pt, pb = prev_top.iloc[k], prev_bot.iloc[k]
+        ct, cb = cpr_top.iloc[k], cpr_bot.iloc[k]
+        if pd.isna(pt) or pd.isna(pb):
+            val_rel[k] = "OVERLAPPING"
+            continue
+        tol = max(float(p.iloc[k]) * 0.0008, 1e-6)
+        if abs(ct - pt) <= tol and abs(cb - pb) <= tol:
+            val_rel[k] = "UNCHANGED VALUE"
+        elif cb > pt:
+            val_rel[k] = "HIGHER VALUE"
+        elif ct < pb:
+            val_rel[k] = "LOWER VALUE"
+        elif ct <= pt and cb >= pb:
+            val_rel[k] = "INSIDE VALUE"
+        elif ct >= pt and cb <= pb:
+            val_rel[k] = "OUTSIDE VALUE"
+        elif ct > pt and cb > pb:
+            val_rel[k] = "OVERLAPPING HIGHER"
+        elif ct < pt and cb < pb:
+            val_rel[k] = "OVERLAPPING LOWER"
+        else:
+            val_rel[k] = "OVERLAPPING"
 
     lvls = pd.DataFrame(
         {
@@ -124,13 +245,23 @@ def attach_pivot_boss_levels(df: pd.DataFrame, interval: str = "1d") -> pd.DataF
             "pb_pdl": l,
             "pb_r1": 2.0 * p - l,
             "pb_s1": 2.0 * p - h,
-            "pb_r2": p + (h - l),
-            "pb_s2": p - (h - l),
+            "pb_r2": p + hl_rng,
+            "pb_s2": p - hl_rng,
+            "pb_r3": h + 2.0 * (p - l),
+            "pb_s3": l - 2.0 * (h - p),
+            "pb_h3": cam_h3,
+            "pb_h4": cam_h4,
+            "pb_l3": cam_l3,
+            "pb_l4": cam_l4,
+            "pb_golden_zone": golden_price,
+            "pb_golden_dist_pct": golden_dist,
             "pb_width_pct": width_pct,
             "pb_width_ratio": width_ratio,
             "pb_prev_p": prev_p,
-            "pb_virgin_top": virgin_top,
-            "pb_virgin_bot": virgin_bot,
+            "pb_virgin_top": v1_top,
+            "pb_virgin_bot": v1_bot,
+            "pb_virgin2_top": v2_top,
+            "pb_virgin2_bot": v2_bot,
             "pb_value_rel": val_rel,
             "pb_period_id": np.arange(len(htf)),
         },
@@ -174,6 +305,9 @@ class PivotBossConfig:
     commission_bps: float = 3.0
     slippage_bps: float = 2.0
     narrow_thresh: float = 0.78
+    wide_thresh: float = 1.25
+    use_ema_filter: bool = True
+    use_rsi_filter: bool = True
 
 
 def _eval_bar_signal(df: pd.DataFrame, i: int, cfg: PivotBossConfig) -> Optional[dict]:
@@ -196,13 +330,57 @@ def _eval_bar_signal(df: pd.DataFrame, i: int, cfg: PivotBossConfig) -> Optional
     val_rel = str(row.get("pb_value_rel") or "")
     r1 = float(row["pb_r1"]) if pd.notna(row.get("pb_r1")) else tc + (tc - bc) * 2
     s1 = float(row["pb_s1"]) if pd.notna(row.get("pb_s1")) else bc - (tc - bc) * 2
+    h3 = float(row["pb_h3"]) if pd.notna(row.get("pb_h3")) else r1
+    h4 = float(row["pb_h4"]) if pd.notna(row.get("pb_h4")) else r1 * 1.005
+    l3 = float(row["pb_l3"]) if pd.notna(row.get("pb_l3")) else s1
+    l4 = float(row["pb_l4"]) if pd.notna(row.get("pb_l4")) else s1 * 0.995
+
+    ema50 = float(row["pb_ema50"]) if pd.notna(row.get("pb_ema50")) else c
+    ema200 = float(row["pb_ema200"]) if pd.notna(row.get("pb_ema200")) else c
+    rsi = float(row["pb_rsi"]) if pd.notna(row.get("pb_rsi")) else 50.0
+    vwap = row.get("pb_vwap")
+    vwap_ok_long = True if pd.isna(vwap) else (c >= float(vwap))
+    vwap_ok_short = True if pd.isna(vwap) else (c <= float(vwap))
+    body_r = float(row["pb_body_ratio"]) if pd.notna(row.get("pb_body_ratio")) else 0.5
+
+    trend_long = (not cfg.use_ema_filter) or (c >= ema200 or (c >= ema50 and p > prev_p))
+    trend_short = (not cfg.use_ema_filter) or (c <= ema200 or (c <= ema50 and p < prev_p))
+    rsi_long_ok = (not cfg.use_rsi_filter) or (rsi <= 70.0)
+    rsi_short_ok = (not cfg.use_rsi_filter) or (rsi >= 30.0)
+    bull_val = val_rel in ("HIGHER VALUE", "OVERLAPPING HIGHER") or p > prev_p
+    bear_val = val_rel in ("LOWER VALUE", "OVERLAPPING LOWER") or p < prev_p
 
     strat = cfg.strategy
     cpr_width = max(tc - bc, c * 0.002)
     min_risk = max(c * 0.004, cpr_width * 0.75)
+    is_narrow = wr <= cfg.narrow_thresh
+    is_wide = wr >= cfg.wide_thresh
+    strong_candle = body_r >= 0.35
 
-    # 1. Narrow CPR Breakout
-    if strat in ("all_pivot_boss", "narrow_cpr_breakout") and wr <= cfg.narrow_thresh:
+    # 1. Gomathi Shankar Narrow CPR + PDH/PDL + EMA + VWAP Breakout
+    if strat in ("all_pivot_boss", "kgs_narrow_pdh") and is_narrow and strong_candle:
+        if pc <= tc and c > tc and c > o and c >= ema50 and vwap_ok_long and rsi_long_ok:
+            sl = min(bc, c - min_risk)
+            tp = max(r1, c + (c - sl) * cfg.rr_target)
+            return {"side": "LONG", "rule": "Narrow CPR + EMA Breakout", "entry": c, "sl": sl, "tp": tp}
+        if cfg.allow_short and pc >= bc and c < bc and c < o and c <= ema50 and vwap_ok_short and rsi_short_ok:
+            sl = max(tc, c + min_risk)
+            tp = min(s1, c - (sl - c) * cfg.rr_target)
+            return {"side": "SHORT", "rule": "Narrow CPR + EMA Breakdown", "entry": c, "sl": sl, "tp": tp}
+
+    # 2. Two-Day Inside Value Coil Breakout (Frank Ochoa's highest-probability coil!)
+    if strat in ("all_pivot_boss", "inside_value_breakout") and val_rel == "INSIDE VALUE" and strong_candle:
+        if pc <= tc and c > tc and c > o and vwap_ok_long and rsi_long_ok:
+            sl = min(bc, c - min_risk)
+            tp = max(r1, c + (c - sl) * cfg.rr_target)
+            return {"side": "LONG", "rule": "Inside Value Coil Breakout", "entry": c, "sl": sl, "tp": tp}
+        if cfg.allow_short and pc >= bc and c < bc and c < o and vwap_ok_short and rsi_short_ok:
+            sl = max(tc, c + min_risk)
+            tp = min(s1, c - (sl - c) * cfg.rr_target)
+            return {"side": "SHORT", "rule": "Inside Value Coil Breakdown", "entry": c, "sl": sl, "tp": tp}
+
+    # 3. Narrow CPR Breakout (classic)
+    if strat == "narrow_cpr_breakout" and is_narrow:
         if pc <= tc and c > tc and c > o:
             sl = min(bc, c - min_risk)
             tp = max(r1, c + (c - sl) * cfg.rr_target) if cfg.rr_target >= 1.5 else max(r1, c + (c - sl))
@@ -212,50 +390,285 @@ def _eval_bar_signal(df: pd.DataFrame, i: int, cfg: PivotBossConfig) -> Optional
             tp = min(s1, c - (sl - c) * cfg.rr_target) if cfg.rr_target >= 1.5 else min(s1, c - (sl - c))
             return {"side": "SHORT", "rule": "Narrow CPR Breakout", "entry": c, "sl": sl, "tp": tp}
 
-    # 2. Two-Day Higher/Lower Value Pivot Pullback
-    if strat in ("all_pivot_boss", "pivot_trend_pullback"):
-        if (p > prev_p or val_rel == "HIGHER VALUE") and l <= tc * 1.003 and l >= bc * 0.996 and c > tc and c > o:
+    # 4. Two-Day Higher/Lower Value Pivot Pullback (Trend Continuation)
+    if strat in ("all_pivot_boss", "pivot_trend_pullback") and not is_wide:
+        if bull_val and trend_long and rsi_long_ok and l <= tc * 1.003 and l >= bc * 0.996 and c > tc and c > o and vwap_ok_long:
             sl = min(bc * 0.997, c - min_risk)
             tp = c + (c - sl) * cfg.rr_target
             return {"side": "LONG", "rule": "Value CPR Pullback", "entry": c, "sl": sl, "tp": tp}
-        if cfg.allow_short and (p < prev_p or val_rel == "LOWER VALUE") and h >= bc * 0.997 and h <= tc * 1.004 and c < bc and c < o:
+        if cfg.allow_short and bear_val and trend_short and rsi_short_ok and h >= bc * 0.997 and h <= tc * 1.004 and c < bc and c < o and vwap_ok_short:
             sl = max(tc * 1.003, c + min_risk)
             tp = c - (sl - c) * cfg.rr_target
             return {"side": "SHORT", "rule": "Value CPR Pullback", "entry": c, "sl": sl, "tp": tp}
 
-    # 3. Previous Day / Month High-Low Breakout (while aligned with 3-line Pivot!)
-    if strat in ("all_pivot_boss", "pdh_pdl_breakout"):
-        if c > p and pc <= pdh and c > pdh and c > o:
+    # 5. Camarilla H4/L4 Breakout + H3/L3 Golden Pivot Confluence
+    if strat in ("all_pivot_boss", "camarilla_cpr_confluence") and strong_candle:
+        if not is_wide and pc <= h4 and c > h4 and c > tc and c > o and vwap_ok_long and rsi_long_ok:
+            sl = max(h3, c - min_risk * 1.5)
+            if sl >= c:
+                sl = c - min_risk
+            tp = c + (c - sl) * cfg.rr_target
+            return {"side": "LONG", "rule": "Camarilla H4 Breakout", "entry": c, "sl": sl, "tp": tp}
+        if cfg.allow_short and not is_wide and pc >= l4 and c < l4 and c < bc and c < o and vwap_ok_short and rsi_short_ok:
+            sl = min(l3, c + min_risk * 1.5)
+            if sl <= c:
+                sl = c + min_risk
+            tp = c - (sl - c) * cfg.rr_target
+            return {"side": "SHORT", "rule": "Camarilla L4 Breakdown", "entry": c, "sl": sl, "tp": tp}
+
+    # 6. Previous Day / Month High-Low Breakout (aligned with 3-line Pivot + EMA/VWAP!)
+    if strat in ("all_pivot_boss", "pdh_pdl_breakout", "kgs_narrow_pdh") and not is_wide:
+        if c > p and pc <= pdh and c > pdh and c > o and trend_long and vwap_ok_long and rsi_long_ok:
             sl = max(p, c - max(min_risk * 1.8, (c - p) * 0.9))
             if sl >= c:
                 sl = c - min_risk
             tp = c + (c - sl) * cfg.rr_target
             return {"side": "LONG", "rule": "PDH/PMH Breakout", "entry": c, "sl": sl, "tp": tp}
-        if cfg.allow_short and c < p and pc >= pdl and c < pdl and c < o:
+        if cfg.allow_short and c < p and pc >= pdl and c < pdl and c < o and trend_short and vwap_ok_short and rsi_short_ok:
             sl = min(p, c + max(min_risk * 1.8, (p - c) * 0.9))
             if sl <= c:
                 sl = c + min_risk
             tp = c - (sl - c) * cfg.rr_target
             return {"side": "SHORT", "rule": "PDL/PML Breakout", "entry": c, "sl": sl, "tp": tp}
 
-    # 4. Virgin CPR Magnet Reversal
-    vt, vb = row.get("pb_virgin_top"), row.get("pb_virgin_bot")
-    if strat in ("all_pivot_boss", "virgin_cpr_reversal") and pd.notna(vt) and pd.notna(vb):
-        vt, vb = float(vt), float(vb)
-        if l <= vt and l >= vb * 0.995 and c > vt and c > o:
-            sl = min(vb * 0.996, c - min_risk)
-            tp = c + (c - sl) * cfg.rr_target
-            return {"side": "LONG", "rule": "Virgin CPR Bounce", "entry": c, "sl": sl, "tp": tp}
-        if cfg.allow_short and h >= vb and h <= vt * 1.005 and c < vb and c < o:
-            sl = max(vt * 1.004, c + min_risk)
-            tp = c - (sl - c) * cfg.rr_target
-            return {"side": "SHORT", "rule": "Virgin CPR Reject", "entry": c, "sl": sl, "tp": tp}
+    # 7. Virgin CPR Magnet Reversal (Gomathi Shankar — checks top 2 untouched prior zones!)
+    if strat in ("all_pivot_boss", "virgin_cpr_reversal"):
+        for k_top, k_bot in (("pb_virgin_top", "pb_virgin_bot"), ("pb_virgin2_top", "pb_virgin2_bot")):
+            vt, vb = row.get(k_top), row.get(k_bot)
+            if pd.notna(vt) and pd.notna(vb):
+                vt, vb = float(vt), float(vb)
+                if l <= vt and l >= vb * 0.995 and c > vt and c > o and rsi_long_ok:
+                    sl = min(vb * 0.996, c - min_risk)
+                    tp = c + (c - sl) * cfg.rr_target
+                    return {"side": "LONG", "rule": "Virgin CPR Bounce", "entry": c, "sl": sl, "tp": tp}
+                if cfg.allow_short and h >= vb and h <= vt * 1.005 and c < vb and c < o and rsi_short_ok:
+                    sl = max(vt * 1.004, c + min_risk)
+                    tp = c - (sl - c) * cfg.rr_target
+                    return {"side": "SHORT", "rule": "Virgin CPR Reject", "entry": c, "sl": sl, "tp": tp}
+
+    # 8. Wide CPR Range-Reversion (Fade extremes H3/R1 or L3/S1 back toward Pivot P!)
+    if strat in ("wide_cpr_reversion", "all_pivot_boss") and is_wide:
+        if l <= max(s1, l3) * 1.003 and c > max(s1, l3) and c > o and p > c * 1.006:
+            sl = min(l, l4) - c * 0.002
+            if sl >= c:
+                sl = c - min_risk
+            if (p - c) >= (c - sl) * 1.1:
+                return {"side": "LONG", "rule": "Wide CPR Range Bounce", "entry": c, "sl": sl, "tp": p}
+        if cfg.allow_short and h >= min(r1, h3) * 0.997 and c < min(r1, h3) and c < o and p < c * 0.994:
+            sl = max(h, h4) + c * 0.002
+            if sl <= c:
+                sl = c + min_risk
+            if (c - p) >= (sl - c) * 1.1:
+                return {"side": "SHORT", "rule": "Wide CPR Range Fade", "entry": c, "sl": sl, "tp": p}
 
     return None
 
 
+def evaluate_cpr_5_gates(raw_df: pd.DataFrame, interval: str = "1d") -> dict:
+    """Compute a crisp, institutional 5-Gate Live CPR Confluence Check (zero lookahead)."""
+    if raw_df is None or raw_df.empty or len(raw_df) < 15:
+        return {"available": False, "score": 0, "verdict": "HOLD", "gates": []}
+
+    df = attach_pivot_boss_levels(raw_df, interval=interval)
+    last = df.iloc[-1]
+    prev = df.iloc[-2] if len(df) >= 2 else last
+    rule_code = cpr_rule_for_interval(interval)
+    period_name, hi_lbl, lo_lbl = PERIOD_RULES[rule_code]
+
+    c = float(last["Close"])
+    pc = float(prev["Close"])
+    p = last.get("pb_p")
+    tc = last.get("pb_tc")
+    bc = last.get("pb_bc")
+    if any(pd.isna(x) for x in (p, tc, bc)):
+        return {"available": False, "score": 0, "verdict": "HOLD", "gates": []}
+
+    p, tc, bc = float(p), float(tc), float(bc)
+    pdh = float(last["pb_pdh"]) if pd.notna(last.get("pb_pdh")) else c * 1.02
+    pdl = float(last["pb_pdl"]) if pd.notna(last.get("pb_pdl")) else c * 0.98
+    r1 = float(last["pb_r1"]) if pd.notna(last.get("pb_r1")) else tc + (tc - bc) * 2
+    s1 = float(last["pb_s1"]) if pd.notna(last.get("pb_s1")) else bc - (tc - bc) * 2
+    r2 = float(last["pb_r2"]) if pd.notna(last.get("pb_r2")) else r1 + (pdh - pdl) * 0.5
+    s2 = float(last["pb_s2"]) if pd.notna(last.get("pb_s2")) else s1 - (pdh - pdl) * 0.5
+    h3 = float(last["pb_h3"]) if pd.notna(last.get("pb_h3")) else r1
+    h4 = float(last["pb_h4"]) if pd.notna(last.get("pb_h4")) else r2
+    l3 = float(last["pb_l3"]) if pd.notna(last.get("pb_l3")) else s1
+    l4 = float(last["pb_l4"]) if pd.notna(last.get("pb_l4")) else s2
+    w_pct = float(last["pb_width_pct"]) if pd.notna(last.get("pb_width_pct")) else 0.0
+    w_ratio = float(last["pb_width_ratio"]) if pd.notna(last.get("pb_width_ratio")) else 1.0
+    val_rel = str(last.get("pb_value_rel") or "OVERLAPPING")
+    ema50 = float(last["pb_ema50"]) if pd.notna(last.get("pb_ema50")) else c
+    ema200 = float(last["pb_ema200"]) if pd.notna(last.get("pb_ema200")) else c
+    rsi = float(last["pb_rsi"]) if pd.notna(last.get("pb_rsi")) else 50.0
+    vwap = last.get("pb_vwap")
+    golden = float(last["pb_golden_zone"]) if pd.notna(last.get("pb_golden_zone")) else None
+    vt1 = float(last["pb_virgin_top"]) if pd.notna(last.get("pb_virgin_top")) else None
+    vb1 = float(last["pb_virgin_bot"]) if pd.notna(last.get("pb_virgin_bot")) else None
+
+    if c > tc:
+        pos_lbl, bias = "ABOVE ZONE", "BULLISH"
+    elif c < bc:
+        pos_lbl, bias = "BELOW ZONE", "BEARISH"
+    else:
+        pos_lbl, bias = "INSIDE ZONE", "NEUTRAL"
+
+    width_type = "NARROW" if w_ratio <= 0.78 else ("WIDE" if w_ratio >= 1.25 else "NORMAL")
+
+    # Gate 1: Price vs 3-Line Pivot Zone
+    g1_st = "PASS" if bias in ("BULLISH", "BEARISH") else "WAIT"
+    g1 = {
+        "label": f"1. {period_name} 3-Line Pivot Position",
+        "detail": f"Close {c:,.2f} is {pos_lbl.lower()} ({bc:,.2f} – {tc:,.2f}, Pivot {p:,.2f})",
+        "status": g1_st,
+    }
+
+    # Gate 2: Two-Day Value Relationship
+    if bias == "BULLISH" and val_rel in ("HIGHER VALUE", "OVERLAPPING HIGHER", "INSIDE VALUE"):
+        g2_st = "PASS"
+    elif bias == "BEARISH" and val_rel in ("LOWER VALUE", "OVERLAPPING LOWER", "INSIDE VALUE"):
+        g2_st = "PASS"
+    elif val_rel == "INSIDE VALUE":
+        g2_st = "PASS"
+    elif bias == "NEUTRAL":
+        g2_st = "WAIT"
+    else:
+        g2_st = "WAIT"
+    g2 = {
+        "label": "2. Two-Day Value Shift",
+        "detail": f"{val_rel} (coil/trend alignment checked automatically)",
+        "status": g2_st,
+    }
+
+    # Gate 3: Width & Expansion Regime
+    if width_type == "NARROW":
+        g3_st = "PASS"
+        g3_det = f"NARROW ({w_pct:.2f}%, {w_ratio:.2f}× median) — high breakout energy"
+    elif width_type == "NORMAL":
+        g3_st = "PASS"
+        g3_det = f"NORMAL ({w_pct:.2f}%, {w_ratio:.2f}× median) — balanced trend setup"
+    else:
+        g3_st = "FAIL"
+        g3_det = f"WIDE ({w_pct:.2f}%, {w_ratio:.2f}× median) — range-bound, avoid chasing breakouts"
+    g3 = {"label": "3. Zone Width & Volatility Filter", "detail": g3_det, "status": g3_st}
+
+    # Gate 4: Trend, Institutional Flow & Anti-Exhaustion
+    vwap_note = ""
+    vwap_pass = True
+    if pd.notna(vwap):
+        vv = float(vwap)
+        vwap_pass = (c >= vv) if bias == "BULLISH" else ((c <= vv) if bias == "BEARISH" else False)
+        vwap_note = f" · VWAP {vv:,.2f}"
+    if bias == "BULLISH":
+        ema_pass = c >= ema200 or c >= ema50
+        rsi_pass = rsi <= 70.0
+        g4_st = "PASS" if (ema_pass and rsi_pass and vwap_pass) else "WAIT"
+    elif bias == "BEARISH":
+        ema_pass = c <= ema200 or c <= ema50
+        rsi_pass = rsi >= 30.0
+        g4_st = "PASS" if (ema_pass and rsi_pass and vwap_pass) else "WAIT"
+    else:
+        g4_st = "WAIT"
+    g4 = {
+        "label": "4. Trend & Momentum Guard",
+        "detail": f"EMA50 {ema50:,.2f} · EMA200 {ema200:,.2f} · RSI {rsi:.1f}{vwap_note}",
+        "status": g4_st,
+    }
+
+    # Gate 5: Trigger & Untouched Magnet Check
+    live_sig = _eval_bar_signal(df, len(df) - 1, PivotBossConfig(strategy="all_pivot_boss"))
+    broke_pdh = c > pdh and pc <= pdh
+    broke_pdl = c < pdl and pc >= pdl
+    extra_parts = []
+    if golden is not None:
+        extra_parts.append(f"Golden Zone {golden:,.2f}")
+    if vt1 is not None and vb1 is not None:
+        extra_parts.append(f"Untouched Zone {vb1:,.0f}–{vt1:,.0f}")
+    if live_sig is not None:
+        g5_st = "PASS"
+        g5_det = f"Active {live_sig['side']} trigger at {live_sig['entry']:,.2f}" + (f" · {' · '.join(extra_parts)}" if extra_parts else "")
+    elif broke_pdh or broke_pdl:
+        g5_st = "PASS"
+        g5_det = f"Crossed {hi_lbl if broke_pdh else lo_lbl}" + (f" · {' · '.join(extra_parts)}" if extra_parts else "")
+    else:
+        g5_st = "WAIT"
+        lvl_ref = f"{hi_lbl} {pdh:,.2f}" if bias == "BULLISH" else (f"{lo_lbl} {pdl:,.2f}" if bias == "BEARISH" else f"Band {bc:,.2f}–{tc:,.2f}")
+        g5_det = f"Waiting trigger near {lvl_ref}" + (f" · {' · '.join(extra_parts)}" if extra_parts else "")
+    g5 = {"label": "5. Trigger & Magnet Check", "detail": g5_det, "status": g5_st}
+
+    gates = [g1, g2, g3, g4, g5]
+    score = sum(1 for g in gates if g["status"] == "PASS")
+
+    if live_sig is not None:
+        verdict = "BUY" if live_sig["side"] == "LONG" else "SELL"
+        reason = f"{score}/5 confluence checks aligned — active {verdict} signal."
+    elif width_type == "WIDE" and bias == "NEUTRAL":
+        verdict = "SKIP"
+        reason = "Wide zone + price trapped inside — stay flat or fade extremes only."
+    elif score >= 4 and bias == "BULLISH":
+        verdict = "BUY"
+        reason = f"{score}/5 bullish checks passed above pivot zone."
+    elif score >= 4 and bias == "BEARISH":
+        verdict = "SELL"
+        reason = f"{score}/5 bearish checks passed below pivot zone."
+    else:
+        verdict = "WAIT"
+        reason = f"{score}/5 checks passed — wait for cleaner trigger outside the zone."
+
+    # Trade plan (exact Buy > TC and Sell < BC setups)
+    cpr_w = max(tc - bc, c * 0.002)
+    buy_entry = round(max(tc, c) if bias == "BULLISH" else tc, 2)
+    buy_sl = round(min(bc, buy_entry - max(c * 0.004, cpr_w * 0.8)), 2)
+    buy_tp1 = round(max(r1, buy_entry + (buy_entry - buy_sl) * 1.5), 2)
+    buy_tp2 = round(max(r2, buy_entry + (buy_entry - buy_sl) * 2.5), 2)
+    buy_rr = round((buy_tp1 - buy_entry) / max(buy_entry - buy_sl, 0.01), 2)
+
+    sell_entry = round(min(bc, c) if bias == "BEARISH" else bc, 2)
+    sell_sl = round(max(tc, sell_entry + max(c * 0.004, cpr_w * 0.8)), 2)
+    sell_tp1 = round(min(s1, sell_entry - (sell_sl - sell_entry) * 1.5), 2)
+    sell_tp2 = round(min(s2, sell_entry - (sell_sl - sell_entry) * 2.5), 2)
+    sell_rr = round((sell_entry - sell_tp1) / max(sell_sl - sell_entry, 0.01), 2)
+
+    return {
+        "available": True,
+        "period_label": period_name,
+        "high_label": hi_lbl,
+        "low_label": lo_lbl,
+        "close": round(c, 2),
+        "tc": round(tc, 2),
+        "pivot": round(p, 2),
+        "bc": round(bc, 2),
+        "pdh": round(pdh, 2),
+        "pdl": round(pdl, 2),
+        "r1": round(r1, 2),
+        "r2": round(r2, 2),
+        "s1": round(s1, 2),
+        "s2": round(s2, 2),
+        "h3": round(h3, 2),
+        "h4": round(h4, 2),
+        "l3": round(l3, 2),
+        "l4": round(l4, 2),
+        "golden_zone": round(golden, 2) if golden is not None else None,
+        "virgin_top": round(vt1, 2) if vt1 is not None else None,
+        "virgin_bot": round(vb1, 2) if vb1 is not None else None,
+        "width_pct": round(w_pct, 2),
+        "width_ratio": round(w_ratio, 2),
+        "width_type": width_type,
+        "value_rel": val_rel,
+        "position": pos_lbl,
+        "bias": bias,
+        "score": score,
+        "verdict": verdict,
+        "reason": reason,
+        "gates": gates,
+        "trade_plan": {
+            "buy": {"entry": buy_entry, "stop_loss": buy_sl, "tp1": buy_tp1, "tp2": buy_tp2, "rr_tp1": buy_rr},
+            "sell": {"entry": sell_entry, "stop_loss": sell_sl, "tp1": sell_tp1, "tp2": sell_tp2, "rr_tp1": sell_rr},
+        },
+    }
+
+
 def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Optional[PivotBossConfig] = None) -> dict:
-    """Zero-lookahead Pivot Boss backtest (conservative SL-before-TP, costs + slippage)."""
+    """Zero-lookahead institutional CPR backtest (conservative SL-before-TP, costs + slippage)."""
     cfg = cfg or PivotBossConfig()
     df = attach_pivot_boss_levels(raw_df, interval=interval)
     rule_code = cpr_rule_for_interval(interval)
@@ -345,7 +758,6 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
             max_dd_pct = dd
         eq_curve.append({"time": str(pd.to_datetime(ts).date()), "equity": round(equity, 2)})
 
-    # Metrics
     n_trades = len(trades)
     wins = [t for t in trades if t["net_pnl"] > 0]
     losses = [t for t in trades if t["net_pnl"] <= 0]
@@ -355,7 +767,6 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
     pf = round(gp / gl, 2) if gl > 0 else (9.99 if gp > 0 else 0.0)
     total_ret = round(((equity - cfg.initial_capital) / cfg.initial_capital) * 100.0, 2)
 
-    # Latest live Pivot Boss snapshot
     last = df.iloc[-1]
     lc = float(last["Close"])
     p_v = float(last["pb_p"]) if pd.notna(last.get("pb_p")) else None
@@ -391,7 +802,6 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
             }
         )
 
-    # Thin equity curve to <= 160 points for crisp SVG rendering
     step = max(1, len(eq_curve) // 160)
     eq_slim = eq_curve[::step]
     if eq_curve and eq_slim[-1] != eq_curve[-1]:
@@ -414,11 +824,18 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
             "pdl": round(pdl_v, 2) if pdl_v is not None else None,
             "r1": round(float(last["pb_r1"]), 2) if pd.notna(last.get("pb_r1")) else None,
             "s1": round(float(last["pb_s1"]), 2) if pd.notna(last.get("pb_s1")) else None,
+            "h3": round(float(last["pb_h3"]), 2) if pd.notna(last.get("pb_h3")) else None,
+            "h4": round(float(last["pb_h4"]), 2) if pd.notna(last.get("pb_h4")) else None,
+            "l3": round(float(last["pb_l3"]), 2) if pd.notna(last.get("pb_l3")) else None,
+            "l4": round(float(last["pb_l4"]), 2) if pd.notna(last.get("pb_l4")) else None,
+            "golden_zone": round(float(last["pb_golden_zone"]), 2) if pd.notna(last.get("pb_golden_zone")) else None,
+            "virgin_top": round(float(last["pb_virgin_top"]), 2) if pd.notna(last.get("pb_virgin_top")) else None,
+            "virgin_bot": round(float(last["pb_virgin_bot"]), 2) if pd.notna(last.get("pb_virgin_bot")) else None,
             "value_rel": str(last.get("pb_value_rel") or "—"),
             "width_ratio": round(float(last["pb_width_ratio"]), 2) if pd.notna(last.get("pb_width_ratio")) else None,
             "bias": bias,
             "signal": live_sig["side"] if live_sig else "HOLD",
-            "signal_rule": live_sig["rule"] if live_sig else "Wait for Pivot Boss trigger",
+            "signal_rule": live_sig["rule"] if live_sig else "Wait for confluence trigger",
             "entry": round(live_sig["entry"], 2) if live_sig else None,
             "sl": round(live_sig["sl"], 2) if live_sig else None,
             "tp": round(live_sig["tp"], 2) if live_sig else None,

@@ -267,6 +267,7 @@
                  oninput="onGlobalSearch()" onkeydown="if(event.key==='Enter'){jumpToStock(this.value.trim());}" />
           <div id="gDrop" class="gdrop"></div>
         </div>
+        <button class="theme-btn" id="stratBtn" onclick="toggleStrategy()" title="Switch active strategy" style="min-width:44px;font-weight:700;letter-spacing:.03em;">S2</button>
         <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">Light</button>
       </div>
     </div>
@@ -368,6 +369,30 @@
     } catch (e) {}
     let LAST_MARKET_ASSET = "stocks";
     let TAPE_PAUSED = false;
+    let ACTIVE_STRAT = "S2";
+    try {
+      const ss = localStorage.getItem("aq_active_strat_v1");
+      if (ss === "S1" || ss === "S2") ACTIVE_STRAT = ss;
+    } catch (e) {}
+
+    function applyStrategy(s, broadcast = true) {
+      ACTIVE_STRAT = s === "S1" ? "S1" : "S2";
+      try { localStorage.setItem("aq_active_strat_v1", ACTIVE_STRAT); } catch (e) {}
+      const sb = document.getElementById("stratBtn");
+      if (sb) {
+        sb.textContent = ACTIVE_STRAT;
+        sb.title = `Active strategy: ${ACTIVE_STRAT} (click to switch)`;
+      }
+      if (broadcast) {
+        document.querySelectorAll(".tab-frame").forEach(fr => {
+          try { if (fr.contentWindow) fr.contentWindow.postMessage({ type: "AQ_STRATEGY", strategy: ACTIVE_STRAT }, "*"); } catch (e) {}
+        });
+      }
+    }
+
+    function toggleStrategy() {
+      applyStrategy(ACTIVE_STRAT === "S2" ? "S1" : "S2", true);
+    }
 
     function toggleTape() {
       TAPE_PAUSED = !TAPE_PAUSED;
@@ -400,13 +425,16 @@
       if (!fr) return;
       if (customSrc) {
         const sep = customSrc.includes("?") ? "&" : "?";
-        fr.src = `${customSrc}${sep}embed=1&theme=${THEME}`;
+        fr.src = `${customSrc}${sep}embed=1&theme=${THEME}&strat=${ACTIVE_STRAT}`;
         LOADED[frameKey] = true;
       } else if (!LOADED[frameKey]) {
-        fr.src = `${FRAME_URLS[frameKey]}&theme=${THEME}`;
+        fr.src = `${FRAME_URLS[frameKey]}&theme=${THEME}&strat=${ACTIVE_STRAT}`;
         LOADED[frameKey] = true;
       } else {
-        try { fr.contentWindow.postMessage({ type: "AT_THEME", theme: THEME }, "*"); } catch (e) {}
+        try {
+          fr.contentWindow.postMessage({ type: "AT_THEME", theme: THEME }, "*");
+          fr.contentWindow.postMessage({ type: "AQ_STRATEGY", strategy: ACTIVE_STRAT }, "*");
+        } catch (e) {}
       }
     }
 
@@ -454,7 +482,10 @@
 
     document.querySelectorAll(".tab-frame").forEach(fr => {
       fr.addEventListener("load", () => {
-        try { fr.contentWindow.postMessage({ type: "AT_THEME", theme: THEME }, "*"); } catch (e) {}
+        try {
+          fr.contentWindow.postMessage({ type: "AT_THEME", theme: THEME }, "*");
+          fr.contentWindow.postMessage({ type: "AQ_STRATEGY", strategy: ACTIVE_STRAT }, "*");
+        } catch (e) {}
       });
     });
 
@@ -504,6 +535,7 @@
 
     // Boot & deep-link routing
     applyShellTheme(THEME);
+    applyStrategy(ACTIVE_STRAT, false);
     loadTicker();
     setInterval(loadTicker, 25000);
     const h = (window.location.hash || "").replace("#", "").toLowerCase();

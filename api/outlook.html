@@ -312,8 +312,17 @@
     ];
 
     let activeGroup = new URLSearchParams(window.location.search).get("group") || "nifty50";
+    let ACTIVE_STRAT = (new URLSearchParams(window.location.search).get("strat") === "S1") ? "S1" : "S2";
     let CUR_OUTLOOK_SYM = "^NSEI";
     let allStocks = [];
+    window.addEventListener("message", ev => {
+      if (ev.data && ev.data.type === "AQ_STRATEGY" && (ev.data.strategy === "S1" || ev.data.strategy === "S2")) {
+        if (ev.data.strategy !== ACTIVE_STRAT) {
+          ACTIVE_STRAT = ev.data.strategy;
+          refreshEngineStrip(CUR_OUTLOOK_SYM);
+        }
+      }
+    });
 
     function renderChips() {
       document.getElementById("indexChips").innerHTML = GROUPS.map(([id, lbl, cnt]) =>
@@ -465,9 +474,9 @@
       const sum = document.getElementById("engSummary");
       const met = document.getElementById("engMetrics");
       if (!lbl || !sum || !met) return;
-      lbl.textContent = "Auto-Optimized Setup";
+      lbl.textContent = `${ACTIVE_STRAT} · Auto-Optimized Setup`;
       try {
-        const d = await (await fetch(`/api/auto-best-strategy?symbol=${encodeURIComponent(CUR_OUTLOOK_SYM)}&style=longterm`)).json();
+        const d = await (await fetch(`/api/auto-best-strategy?symbol=${encodeURIComponent(CUR_OUTLOOK_SYM)}&style=longterm&engine=${encodeURIComponent(ACTIVE_STRAT)}`)).json();
         const bias = d.bias || "NEUTRAL";
         const p = d.plan || {};
         sum.innerHTML = `${CUR_OUTLOOK_SYM} · Trend: <span class="${bias === 'BULLISH' ? 'g' : (bias === 'BEARISH' ? 'r' : 'w')}">${bias}</span>`;

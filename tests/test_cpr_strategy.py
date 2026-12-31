@@ -7,8 +7,10 @@ import pandas as pd
 
 from src.cpr_strategy import (
     PivotBossConfig,
+    STRATEGIES,
     attach_pivot_boss_levels,
     cpr_rule_for_interval,
+    evaluate_cpr_5_gates,
     run_pivot_boss_backtest,
 )
 
@@ -57,3 +59,27 @@ def test_run_pivot_boss_backtest_metrics_and_labels():
     assert res["metrics"]["initial_capital"] == 100_000.0
     assert len(res["equity_curve"]) >= 10
     assert res["live"]["bias"] != ""
+
+
+def test_upgraded_cpr_confluences_and_5_gates():
+    df = _synth_ohlcv("D", 360)
+    out = attach_pivot_boss_levels(df, interval="1d")
+    for col in ("pb_h3", "pb_h4", "pb_l3", "pb_l4", "pb_ema50", "pb_ema200", "pb_rsi", "pb_body_ratio", "pb_vol_ratio", "pb_virgin2_top"):
+        assert col in out.columns
+    valid_states = {"HIGHER VALUE", "OVERLAPPING HIGHER", "LOWER VALUE", "OVERLAPPING LOWER", "INSIDE VALUE", "OUTSIDE VALUE", "UNCHANGED VALUE", "OVERLAPPING"}
+    assert set(out["pb_value_rel"].dropna().unique()).issubset(valid_states)
+
+    # All 9 strategy setups run cleanly with zero exceptions
+    for strat in STRATEGIES:
+        r = run_pivot_boss_backtest(df, interval="1d", cfg=PivotBossConfig(strategy=strat, initial_capital=100_000))
+        assert "metrics" in r and "max_drawdown_pct" in r["metrics"]
+
+    # 5-Gate Live Confluence evaluator
+    g = evaluate_cpr_5_gates(df, interval="1d")
+    assert g["available"] is True
+    assert len(g["gates"]) == 5
+    assert 0 <= g["score"] <= 5
+    assert g["verdict"] in ("BUY", "SELL", "WAIT", "SKIP")
+    assert g["trade_plan"]["buy"]["tp1"] > g["trade_plan"]["buy"]["entry"]
+    assert g["trade_plan"]["sell"]["tp1"] < g["trade_plan"]["sell"]["entry"]
+    assert g["h4"] > g["h3"] > g["l3"] > g["l4"]
