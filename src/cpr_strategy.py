@@ -310,11 +310,15 @@ class PivotBossConfig:
     use_rsi_filter: bool = True
 
 
-def _eval_bar_signal(df: pd.DataFrame, i: int, cfg: PivotBossConfig) -> Optional[dict]:
+def _eval_bar_signal(df, i: int, cfg: PivotBossConfig) -> Optional[dict]:
     if i < 2:
         return None
-    row = df.iloc[i]
-    prev = df.iloc[i - 1]
+    if isinstance(df, list):
+        row = df[i]
+        prev = df[i - 1]
+    else:
+        row = df.iloc[i]
+        prev = df.iloc[i - 1]
     c, o, h, l = float(row["Close"]), float(row["Open"]), float(row["High"]), float(row["Low"])
     pc = float(prev["Close"])
     p = row.get("pb_p")
@@ -667,10 +671,19 @@ def evaluate_cpr_5_gates(raw_df: pd.DataFrame, interval: str = "1d") -> dict:
     }
 
 
-def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Optional[PivotBossConfig] = None) -> dict:
+def run_pivot_boss_backtest(
+    raw_df: pd.DataFrame,
+    interval: str = "1d",
+    cfg: Optional[PivotBossConfig] = None,
+    _precomputed_df: Optional[pd.DataFrame] = None,
+    _precomputed_rows: Optional[List[dict]] = None,
+    _precomputed_dates: Optional[List[str]] = None,
+) -> dict:
     """Zero-lookahead institutional CPR backtest (conservative SL-before-TP, costs + slippage)."""
     cfg = cfg or PivotBossConfig()
-    df = attach_pivot_boss_levels(raw_df, interval=interval)
+    df = _precomputed_df if _precomputed_df is not None else attach_pivot_boss_levels(raw_df, interval=interval)
+    rows = _precomputed_rows if _precomputed_rows is not None else df.to_dict("records")
+    dates = _precomputed_dates if _precomputed_dates is not None else [str(pd.to_datetime(ts).date()) for ts in df.index]
     rule_code = cpr_rule_for_interval(interval)
     period_name, hi_lbl, lo_lbl = PERIOD_RULES[rule_code]
 
@@ -685,9 +698,9 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
     last_pid = None
     trades_in_period = 0
 
-    for i in range(len(df)):
-        ts = df.index[i]
-        row = df.iloc[i]
+    for i in range(len(rows)):
+        dt_str = dates[i]
+        row = rows[i]
         h, l, c = float(row["High"]), float(row["Low"]), float(row["Close"])
         pid = row.get("pb_period_id")
         if pid != last_pid:
@@ -717,7 +730,7 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
                 trades.append(
                     {
                         "entry_date": pos["entry_date"],
-                        "exit_date": str(pd.to_datetime(ts).date()),
+                        "exit_date": dt_str,
                         "side": pos["side"],
                         "rule": pos["rule"],
                         "entry": round(pos["entry"], 2),
@@ -734,7 +747,7 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
 
         # Open new position if flat (max 1 trade per CPR period to curb overtrading!)
         if pos is None and trades_in_period < 1:
-            sig = _eval_bar_signal(df, i, cfg)
+            sig = _eval_bar_signal(rows, i, cfg)
             if sig is not None:
                 risk_unit = abs(sig["entry"] - sig["sl"])
                 if risk_unit > 0:
@@ -748,7 +761,7 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
                             "sl": sig["sl"],
                             "tp": sig["tp"],
                             "qty": qty,
-                            "entry_date": str(pd.to_datetime(ts).date()),
+                            "entry_date": dt_str,
                             "scenario": classify_bar_scenario(row),
                         }
                         trades_in_period += 1
@@ -758,7 +771,7 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
         dd = ((peak - equity) / peak) * 100.0 if peak > 0 else 0.0
         if dd > max_dd_pct:
             max_dd_pct = dd
-        eq_curve.append({"time": str(pd.to_datetime(ts).date()), "equity": round(equity, 2)})
+        eq_curve.append({"time": dt_str, "equity": round(equity, 2)})
 
     n_trades = len(trades)
     wins = [t for t in trades if t["net_pnl"] > 0]
@@ -786,12 +799,14 @@ def run_pivot_boss_backtest(raw_df: pd.DataFrame, interval: str = "1d", cfg: Opt
     else:
         bias = "—"
 
-    live_sig = _eval_bar_signal(df, len(df) - 1, cfg)
+    live_sig = _eval_bar_signal(rows, len(rows) - 1, cfg)
     candles = []
-    for ts, row in df.tail(180).iterrows():
+    start_c = max(0, len(rows) - 180)
+    for k in range(start_c, len(rows)):
+        row = rows[k]
         candles.append(
             {
-                "time": str(pd.to_datetime(ts).date()),
+                "time": dates[k],
                 "open": round(float(row["Open"]), 2),
                 "high": round(float(row["High"]), 2),
                 "low": round(float(row["Low"]), 2),
@@ -928,6 +943,10 @@ def select_regime_adaptive_cpr(
     """Evaluate all 18 CPR variants (9 setups x Long-Only & Long/Short), build a historical
     Scenario -> Best Strategy Playbook, detect TODAY's live scenario, and auto-select
     the #1 historically proven setup for TODAY's exact market condition."""
+    # Precompute CPR levels, row dicts, and date strings ONCE (10x+ faster than repeating 18x!)
+    pre_df = attach_pivot_boss_levels(raw_df, interval=interval)
+    pre_rows = pre_df.to_dict("records")
+    pre_dates = [str(pd.to_datetime(ts).date()) for ts in pre_df.index]
     all_runs: List[dict] = []
     for strat_key in STRATEGIES:
         for allow_s in (False, True):
@@ -942,6 +961,9 @@ def select_regime_adaptive_cpr(
                         initial_capital=capital,
                         risk_per_trade_pct=risk_pct,
                     ),
+                    _precomputed_df=pre_df,
+                    _precomputed_rows=pre_rows,
+                    _precomputed_dates=pre_dates,
                 )
                 r["_allow_short"] = allow_s
                 all_runs.append(r)

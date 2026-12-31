@@ -19,6 +19,7 @@ import uuid
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -98,14 +99,18 @@ app = FastAPI(
 )
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.middleware("http")
-async def _no_store_html(request, call_next):
+async def _cache_headers(request, call_next):
     resp = await call_next(request)
+    path = request.url.path or ""
     ctype = (resp.headers.get("content-type") or "").lower()
-    if "text/html" in ctype:
+    if path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "public, max-age=86400"
+    elif "text/html" in ctype:
         resp.headers["Cache-Control"] = "no-store, must-revalidate"
     return resp
 
@@ -776,14 +781,26 @@ def api_strategy_compare(
     }
 
 
+_UNI_SEARCH_CACHE: dict = {}
+_UNI_SEARCH_TTL = 120.0
+_AUTO_BEST_CACHE: dict = {}
+_AUTO_BEST_TTL = 180.0
+
+
 @app.get("/api/universal-search")
 def api_universal_search(
     q: str = Query(""),
     limit: int = Query(25, ge=1, le=60),
 ) -> list:
     """Unified search across ALL instruments the site fetches:
-    2,678 NSE+BSE stocks + 10,333 US stocks/ETFs + major Indices, Crypto, Gold & Forex."""
+    2,678 NSE+BSE stocks + 10,333 US stocks/ETFs + major Indices, Crypto, Gold & Forex.
+    Cached (120s) + parallel NSE/US lookup for near-instant autocomplete."""
     ql = (q or "").strip().lower()
+    ckey = (ql, limit)
+    hit = _UNI_SEARCH_CACHE.get(ckey)
+    if hit and (_time.time() - hit[0]) < _UNI_SEARCH_TTL:
+        return hit[1]
+
     seen = set()
     out: list = []
 
@@ -813,38 +830,51 @@ def api_universal_search(
         if not ql or ql in sym.lower() or ql in nm.lower() or ql in mkt.lower():
             _add(sym, nm, mkt, ex)
 
-    # 2. All 2,678 NSE + BSE stocks
-    try:
-        in_rows = search_stocks(query=q.strip(), limit=min(limit, 18), exchange="ALL") if ql else search_stocks(query="", limit=10, exchange="ALL")
-        for r in in_rows:
-            _add(str(r.get("symbol") or ""), str(r.get("name") or r.get("symbol") or ""), "INDIA", str(r.get("exchange") or "NSE"))
-    except Exception:
-        pass
+    # 2 & 3. Search NSE/BSE (2,678) + US (10,333) IN PARALLEL for instant response
+    q_raw = q.strip()
 
-    # 3. All 10,333 US stocks & ETFs
-    try:
-        us_rows = search_us_stocks(query=q.strip(), limit=min(limit, 12)) if ql else search_us_stocks(query="NVDA", limit=3)
-        for r in us_rows:
-            sym = str(r.get("symbol") or "")
-            if sym:
-                _add(sym, str(r.get("name") or sym), "US", str(r.get("exchange") or "US"))
-    except Exception:
-        pass
+    def _get_in():
+        try:
+            return search_stocks(query=q_raw, limit=min(limit, 18), exchange="ALL") if ql else search_stocks(query="", limit=10, exchange="ALL")
+        except Exception:
+            return []
 
-    # Exact prefix matches float to the top
+    def _get_us():
+        try:
+            return search_us_stocks(query=q_raw, limit=min(limit, 12)) if ql else search_us_stocks(query="NVDA", limit=3)
+        except Exception:
+            return []
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fi = pool.submit(_get_in)
+        fu = pool.submit(_get_us)
+        in_rows, us_rows = fi.result(), fu.result()
+
+    for r in in_rows:
+        _add(str(r.get("symbol") or ""), str(r.get("name") or r.get("symbol") or ""), "INDIA", str(r.get("exchange") or "NSE"))
+    for r in us_rows:
+        sym = str(r.get("symbol") or "")
+        if sym:
+            _add(sym, str(r.get("name") or sym), "US", str(r.get("exchange") or "US"))
+
+    # Exact prefix matches float to the top (prioritize core crypto/indices on exact symbol)
     if ql:
         out.sort(
             key=lambda x: (
-                0 if x["symbol"].lower() == ql else (
+                0 if (x["symbol"].lower() == ql or x["symbol"].lower().split("-")[0] == ql) else (
                     1 if x["symbol"].lower().startswith(ql) else (
                         2 if x["name"].lower().startswith(ql) else 3
                     )
                 ),
-                0 if x["market"] == "INDEX" else (1 if x["market"] == "INDIA" else 2),
+                0 if x["market"] in ("INDEX", "CRYPTO", "COMMODITY") else (1 if x["market"] == "INDIA" else 2),
                 len(x["symbol"]),
             )
         )
-    return out[:limit]
+    res = out[:limit]
+    if len(_UNI_SEARCH_CACHE) > 250:
+        _UNI_SEARCH_CACHE.clear()
+    _UNI_SEARCH_CACHE[ckey] = (_time.time(), res)
+    return res
 
 
 @app.get("/api/auto-best-strategy")
@@ -862,6 +892,10 @@ def api_auto_best_strategy(
     eng = (engine or "auto").strip().upper()
     if eng not in ("S1", "S2"):
         eng = "AUTO"
+    ckey = (sym.upper(), st, eng, round(float(capital), 0))
+    hit = _AUTO_BEST_CACHE.get(ckey)
+    if hit and (_time.time() - hit[0]) < _AUTO_BEST_TTL:
+        return hit[1]
     if st == "intraday":
         iv, hold_lbl, risk_pct = "15m", "Same Day", 0.75
     elif st == "swing":
@@ -1029,7 +1063,7 @@ def api_auto_best_strategy(
     else:
         reason_txt = f"Best risk-adjusted setup auto-applied from {max(total_tested, len(candidates))} tested models: {bm['total_return_pct']:+.2f}% return with -{bm['max_drawdown_pct']:.2f}% max drawdown."
 
-    return {
+    payload = {
         "symbol": sym,
         "style": st,
         "engine": best_eng,
@@ -1062,6 +1096,10 @@ def api_auto_best_strategy(
         "candles": best_res["candles"],
         "trades": best_res["trades"],
     }
+    if len(_AUTO_BEST_CACHE) > 200:
+        _AUTO_BEST_CACHE.clear()
+    _AUTO_BEST_CACHE[ckey] = (_time.time(), payload)
+    return payload
 
 
 @app.get("/simple-view", response_class=HTMLResponse)
