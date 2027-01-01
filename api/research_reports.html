@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Equity Research Reports Archive</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #080d12; --surface: #0f161d; --soft: #18222b;
+      --line: #212d38; --line2: #364653; --border: #212d38;
+      --text: #e6edf2; --muted: #94a4b1; --link: #86b8ea;
+      --action: #e6edf2; --action-ink: #080d12;
+      --green: #2fbf83; --red: #f4665a; --amber: #e5b04c;
+      --zu: #12432f; --zf: #4a3c18; --zo: #542521;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.48; font-variant-numeric: tabular-nums; overflow-x: hidden; }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .g { color: var(--green); } .r { color: var(--red); } .a { color: var(--amber); } .muted { color: var(--muted); }
+    .wrap { max-width: 1420px; margin: 0 auto; padding: 14px 18px 56px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin-bottom: 12px; min-width: 0; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--soft); border: 1px solid var(--border); border-radius: 8px; padding: 12px 13px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .kpi .val { font-size: 19px; font-weight: 600; margin-top: 2px; line-height: 1.25; }
+    .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .subtabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .stab { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--muted); font-size: 12.8px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    .stab.active { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+
+    .search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ac-wrap { position: relative; flex: 1; min-width: 240px; }
+    .inp, .sel {
+      padding: 9px 12px; border: 1px solid var(--line2); border-radius: 8px;
+      background: var(--soft); color: var(--text); font-size: 13.5px; outline: none; font-family: inherit;
+    }
+    .inp { width: 100%; }
+    .inp:focus, .sel:focus { border-color: var(--action); }
+    .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; font-family: inherit; }
+    .btn.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+    .btn.sm { padding: 5px 10px; font-size: 11.8px; }
+
+    .ac-drop {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 80;
+      background: var(--surface); border: 1px solid var(--line2); border-radius: 8px;
+      max-height: 300px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }
+    .ac-item {
+      padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      cursor: pointer; border-bottom: 1px solid var(--border); font-size: 12.8px;
+    }
+    .ac-item:hover { background: var(--soft); }
+
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+    .chip { padding: 4px 11px; border-radius: 99px; font-size: 12px; font-weight: 500; background: var(--surface); border: 1px solid var(--line2); color: var(--muted); cursor: pointer; white-space: nowrap; }
+    .chip.active, .chip:hover { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 600; }
+
+    .pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 10.6px; font-weight: 600; white-space: nowrap; }
+    .pill.BUY { background: var(--zu); color: var(--green); }
+    .pill.SELL { background: var(--zo); color: var(--red); }
+    .pill.HOLD, .pill.OUTLOOK { background: var(--zf); color: var(--amber); }
+    .tag { font-size: 10.8px; font-weight: 500; padding: 2px 8px; border-radius: 99px; background: var(--soft); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+    .tag.pdf { border-color: var(--link); color: var(--link); }
+
+    .grid-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 820px) { .grid-cards { grid-template-columns: minmax(0, 1fr); } }
+    .rep-card {
+      background: var(--soft); border: 1px solid var(--border); border-radius: 8px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .rep-card:hover { border-color: var(--line2); }
+    .rep-card a.title { color: var(--text); text-decoration: none; font-weight: 600; font-size: 13.8px; line-height: 1.38; }
+    .rep-card a.title:hover { color: var(--link); }
+    .rep-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.4px; color: var(--muted); }
+    .rep-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.6px; margin-top: 2px; }
+    .rep-open { color: var(--link); text-decoration: none; font-weight: 600; font-size: 12px; }
+    .rep-open:hover { text-decoration: underline; }
+
+    .table-wrap { overflow-x: auto; max-height: 640px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.6px; }
+    th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 11.4px; font-weight: 500; padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    td a { color: var(--text); text-decoration: none; font-weight: 500; }
+    td a:hover { color: var(--link); }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .empty { padding: 28px; text-align: center; color: var(--muted); font-size: 13px; }
+    .note { font-size: 11.8px; color: var(--muted); margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <!-- HEADER & KPIS -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>Equity Research Reports Archive</h3>
+          <div class="muted" style="font-size:12.5px;">All-time institutional brokerage reports, initiating coverage, upgrades/downgrades &amp; investor decks across India &amp; US in one place.</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="tag" id="asOfTag">Loading…</span>
+          <button class="btn sm" id="btnViewToggle" onclick="toggleView()">Table View</button>
+          <button class="btn primary sm" onclick="refreshActive()">Refresh Live</button>
+        </div>
+      </div>
+      <div class="kpis" id="kpiStrip">
+        <div class="kpi"><div class="lbl">Archived Reports</div><div class="val tnum">—</div><div class="sub">All-time library</div></div>
+        <div class="kpi"><div class="lbl">Research Firms</div><div class="val tnum">—</div><div class="sub">India &amp; Global</div></div>
+        <div class="kpi"><div class="lbl">Buy / Hold / Sell</div><div class="val tnum">—</div><div class="sub">Rating split</div></div>
+        <div class="kpi"><div class="lbl">Historical Actions</div><div class="val tnum">—</div><div class="sub">Multi-year log</div></div>
+      </div>
+    </div>
+
+    <!-- MODE SWITCHER -->
+    <div class="subtabs">
+      <button class="stab active" id="tabAll" onclick="setMode('all')">All Research Reports</button>
+      <button class="stab" id="tabStock" onclick="setMode('stock')">Search by Stock (All Time)</button>
+    </div>
+
+    <!-- SEARCH & FILTERS -->
+    <div class="card">
+      <!-- STOCK SEARCH MODE -->
+      <div id="stockSearchBox" style="display:none; margin-bottom:10px;">
+        <div class="search-row">
+          <div class="ac-wrap">
+            <input id="stockInp" class="inp" type="text" autocomplete="off"
+                   placeholder="Search ANY Indian (NSE/BSE) or US stock (e.g. RELIANCE, HDFCBANK, TCS, NVDA, AAPL)"
+                   oninput="onStockInput()"
+                   onkeydown="if(event.key==='Enter'){submitStockSearch();}" />
+            <div id="stockDrop" class="ac-drop"></div>
+          </div>
+          <button class="btn primary" onclick="submitStockSearch()">Find All Reports</button>
+        </div>
+        <div class="chips" id="quickStocks">
+          <span class="chip" onclick="pickStock('RELIANCE.NS','Reliance Industries')">RELIANCE</span>
+          <span class="chip" onclick="pickStock('HDFCBANK.NS','HDFC Bank')">HDFCBANK</span>
+          <span class="chip" onclick="pickStock('ICICIBANK.NS','ICICI Bank')">ICICIBANK</span>
+          <span class="chip" onclick="pickStock('TCS.NS','TCS')">TCS</span>
+          <span class="chip" onclick="pickStock('INFY.NS','Infosys')">INFY</span>
+          <span class="chip" onclick="pickStock('NVDA','NVIDIA Corp')">NVDA</span>
+          <span class="chip" onclick="pickStock('AAPL','Apple Inc')">AAPL</span>
+          <span class="chip" onclick="pickStock('MSFT','Microsoft Corp')">MSFT</span>
+          <span class="chip" onclick="pickStock('TSLA','Tesla Inc')">TSLA</span>
+        </div>
+      </div>
+
+      <!-- KEYWORD + STRUCTURED FILTERS -->
+      <div class="filter-bar">
+        <input id="kwInp" class="inp" style="flex:1; min-width:200px;" placeholder="Filter by keyword, firm, title or ticker…" oninput="applyFilters()" />
+        <select id="firmSel" class="sel" onchange="applyFilters()">
+          <option value="ALL">All Firms</option>
+        </select>
+        <select id="ratingSel" class="sel" onchange="applyFilters()">
+          <option value="ALL">All Ratings</option>
+          <option value="BUY">BUY / Bullish</option>
+          <option value="HOLD">HOLD / Neutral</option>
+          <option value="SELL">SELL / Bearish</option>
+        </select>
+        <select id="rangeSel" class="sel" onchange="applyFilters()">
+          <option value="0" selected>All Time</option>
+          <option value="7">Last 7 Days</option>
+          <option value="30">Last 30 Days</option>
+          <option value="90">Last 90 Days</option>
+          <option value="365">Last 1 Year</option>
+        </select>
+      </div>
+
+      <div class="chips" id="mktChips">
+        <span class="chip active" data-mkt="ALL" onclick="setMkt('ALL')">All Markets</span>
+        <span class="chip" data-mkt="INDIA" onclick="setMkt('INDIA')">India</span>
+        <span class="chip" data-mkt="US" onclick="setMkt('US')">US</span>
+        <span class="chip" data-mkt="GLOBAL" onclick="setMkt('GLOBAL')">Global</span>
+      </div>
+      <div class="chips" id="catChips">
+        <span class="chip active" data-cat="ALL" onclick="setCat('ALL')">All Types</span>
+        <span class="chip" data-cat="initiating coverage" onclick="setCat('initiating coverage')">Initiating Coverage</span>
+        <span class="chip" data-cat="upgrade" onclick="setCat('upgrade')">Upgrades</span>
+        <span class="chip" data-cat="downgrade" onclick="setCat('downgrade')">Downgrades</span>
+        <span class="chip" data-cat="target raised" onclick="setCat('target raised')">Target Raised</span>
+        <span class="chip" data-cat="target cut" onclick="setCat('target cut')">Target Cut</span>
+        <span class="chip" data-cat="investor deck" onclick="setCat('investor deck')">Investor Decks</span>
+        <span class="chip" data-cat="sector" onclick="setCat('sector')">Sector / Strategy</span>
+        <span class="chip" data-cat="pdf" onclick="setCat('pdf')">PDFs</span>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 id="resultsTitle">Latest &amp; Archived Research Reports</h3>
+          <div class="muted" style="font-size:12px;" id="resultsSub">Fetching reports across institutional feeds…</div>
+        </div>
+        <span class="tag tnum" id="countTag">0 reports</span>
+      </div>
+      <div id="resultsWrap"><div class="empty">Loading equity research reports from multiple institutional sources…</div></div>
+      <div class="note">
+        <b>Sources &amp; Archive:</b> Aggregates public brokerage reports (Motilal Oswal, ICICI Direct, HDFC Sec, Kotak, Axis, Nuvama, Emkay, Jefferies, CLSA, Goldman Sachs, Morgan Stanley, JPMorgan, Citi, BofA, UBS, Barclays, Wedbush &amp; 30+ more), Trendlyne public research links, official company investor decks, and multi-year analyst upgrade/downgrade history. Every fetched report is stored permanently in the AbhayQuant all-time archive. Proprietary PDFs behind brokerage client logins link directly to the original publisher or public summary.
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    let MODE = "all"; // all | stock
+    let VIEW = "cards"; // cards | table
+    let ACTIVE_MKT = "ALL";
+    let ACTIVE_CAT = "ALL";
+    let ALL_ITEMS = [];
+    let SELECTED_STOCK = { symbol: "RELIANCE.NS", name: "Reliance Industries" };
+    let AC_TIMER = null;
+
+    function setMode(m) {
+      MODE = m;
+      document.getElementById("tabAll").classList.toggle("active", m === "all");
+      document.getElementById("tabStock").classList.toggle("active", m === "stock");
+      document.getElementById("stockSearchBox").style.display = m === "stock" ? "block" : "none";
+      if (m === "all") {
+        loadDashboard(false);
+      } else {
+        document.getElementById("stockInp").value = `${SELECTED_STOCK.name} (${SELECTED_STOCK.symbol})`;
+        loadStockReports(SELECTED_STOCK.symbol, SELECTED_STOCK.name, false);
+      }
+    }
+
+    function toggleView() {
+      VIEW = VIEW === "cards" ? "table" : "cards";
+      document.getElementById("btnViewToggle").textContent = VIEW === "cards" ? "Table View" : "Card View";
+      renderFiltered();
+    }
+
+    function setMkt(m) {
+      ACTIVE_MKT = m;
+      document.querySelectorAll("#mktChips .chip").forEach(c => c.classList.toggle("active", c.dataset.mkt === m));
+      renderFiltered();
+    }
+
+    function setCat(cat) {
+      ACTIVE_CAT = cat;
+      document.querySelectorAll("#catChips .chip").forEach(c => c.classList.toggle("active", c.dataset.cat === cat));
+      renderFiltered();
+    }
+
+    function renderKpis(sum) {
+      if (!sum) return;
+      document.getElementById("kpiStrip").innerHTML = `
+        <div class="kpi"><div class="lbl">Archived Reports</div><div class="val tnum">${sum.total ?? 0}</div><div class="sub">${sum.india_count ?? 0} India · ${sum.us_count ?? 0} US · ${sum.global_count ?? 0} Global</div></div>
+        <div class="kpi"><div class="lbl">Research Firms</div><div class="val tnum">${sum.firms_count ?? 0}</div><div class="sub">Normalized desks</div></div>
+        <div class="kpi"><div class="lbl">Buy / Hold / Sell</div><div class="val tnum"><span class="g">${sum.buy_count ?? 0}</span> / <span class="a">${sum.hold_count ?? 0}</span> / <span class="r">${sum.sell_count ?? 0}</span></div><div class="sub">Parsed stance</div></div>
+        <div class="kpi"><div class="lbl">Historical Actions</div><div class="val tnum">${sum.history_count ?? 0}</div><div class="sub">Multi-year firm log</div></div>
+      `;
+      const fSel = document.getElementById("firmSel");
+      const curFirm = fSel.value;
+      const firms = sum.firms || [];
+      fSel.innerHTML = `<option value="ALL">All Firms (${firms.length})</option>` + firms.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+      if (firms.includes(curFirm)) fSel.value = curFirm;
+    }
+
+    async function loadDashboard(force = false) {
+      document.getElementById("resultsTitle").textContent = "All-Time Equity Research Reports";
+      document.getElementById("resultsSub").textContent = force ? "Refreshing all public research sources…" : "Loading archive & live feeds…";
+      if (!ALL_ITEMS.length || force) {
+        document.getElementById("resultsWrap").innerHTML = `<div class="empty">Fetching research reports across Indian &amp; global firms…</div>`;
+      }
+      try {
+        const d = await (await fetch(`/api/research-reports?refresh=${force}&limit=450`)).json();
+        ALL_ITEMS = d.reports || [];
+        document.getElementById("asOfTag").textContent = `Updated ${d.as_of || ""}`;
+        document.getElementById("resultsSub").textContent = `Showing from ${d.archive_total ?? ALL_ITEMS.length} permanently archived reports`;
+        renderKpis(d.summary);
+        renderFiltered();
+      } catch (e) {
+        document.getElementById("resultsWrap").innerHTML = `<div class="empty r">Error loading reports: ${esc(e.message)}</div>`;
+      }
+    }
+
+    async function loadStockReports(symbol, name = "", force = false) {
+      document.getElementById("resultsTitle").textContent = `Research Reports — ${name || symbol} (${symbol})`;
+      document.getElementById("resultsSub").textContent = force ? `Deep-refreshing all sources for ${symbol}…` : `Searching all-time brokerage reports, upgrades & investor decks for ${symbol}…`;
+      document.getElementById("resultsWrap").innerHTML = `<div class="empty">Fetching all-time research history for ${esc(symbol)}…</div>`;
+      try {
+        const qs = new URLSearchParams({ symbol, name: name || "", refresh: force ? "true" : "false" });
+        const d = await (await fetch(`/api/research-reports/stock?${qs}`)).json();
+        ALL_ITEMS = d.reports || [];
+        document.getElementById("asOfTag").textContent = `Updated ${d.as_of || ""}`;
+        document.getElementById("resultsSub").textContent = `${d.summary ? d.summary.total : ALL_ITEMS.length} reports found across ${d.summary ? d.summary.firms_count : 0} firms (saved permanently to all-time archive)`;
+        renderKpis(d.summary);
+        renderFiltered();
+      } catch (e) {
+        document.getElementById("resultsWrap").innerHTML = `<div class="empty r">Could not load reports for ${esc(symbol)}: ${esc(e.message)}</div>`;
+      }
+    }
+
+    function refreshActive() {
+      if (MODE === "stock") loadStockReports(SELECTED_STOCK.symbol, SELECTED_STOCK.name, true);
+      else loadDashboard(true);
+    }
+
+    function applyFilters() {
+      renderFiltered();
+    }
+
+    function renderFiltered() {
+      const kw = (document.getElementById("kwInp").value || "").trim().toLowerCase();
+      const firm = document.getElementById("firmSel").value;
+      const rating = document.getElementById("ratingSel").value;
+      const days = Number(document.getElementById("rangeSel").value || 0);
+      const cutoff = days > 0 ? new Date(Date.now() - days * 86400 * 1000).toISOString() : "";
+
+      const rows = ALL_ITEMS.filter(it => {
+        if (ACTIVE_MKT !== "ALL" && (it.market || "").toUpperCase() !== ACTIVE_MKT) return false;
+        if (firm !== "ALL" && (it.firm || "") !== firm) return false;
+        if (rating !== "ALL" && (it.rating || "").toUpperCase() !== rating) return false;
+        if (ACTIVE_CAT !== "ALL") {
+          if (ACTIVE_CAT === "pdf") {
+            if (!it.is_pdf) return false;
+          } else if (!(it.category || "").toLowerCase().includes(ACTIVE_CAT)) {
+            return false;
+          }
+        }
+        if (cutoff && (it.date_iso || "") < cutoff) return false;
+        if (kw) {
+          const blob = `${it.title || ""} ${it.firm || ""} ${it.symbol || ""} ${it.publisher || ""} ${it.category || ""}`.toLowerCase();
+          if (!blob.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("countTag").textContent = `${rows.length} report${rows.length === 1 ? "" : "s"}`;
+      const wrap = document.getElementById("resultsWrap");
+      if (!rows.length) {
+        wrap.innerHTML = `<div class="empty">No reports match these filters yet. Try resetting filters or searching another stock.</div>`;
+        return;
+      }
+
+      if (VIEW === "table") {
+        wrap.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Firm</th><th>Market</th><th>Type</th><th>Rating</th><th>Target</th><th>Report Title</th><th>Link</th></tr></thead>
+          <tbody>${rows.map(r => {
+            const pt = r.prior_target && r.target_price ? `${esc(r.prior_target)} → ${esc(r.target_price)}` : (r.target_price ? esc(r.target_price) : "—");
+            return `<tr>
+              <td class="tnum muted" style="white-space:nowrap;">${esc(r.date_display || "")}</td>
+              <td style="white-space:nowrap;"><b>${esc(r.firm)}</b></td>
+              <td><span class="tag">${esc(r.market)}</span></td>
+              <td class="muted" style="white-space:nowrap;">${esc(r.category)}</td>
+              <td><span class="pill ${esc(r.rating)}">${esc(r.rating)}</span></td>
+              <td class="tnum" style="white-space:nowrap;">${pt}</td>
+              <td style="min-width:260px;"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td>
+              <td style="white-space:nowrap;"><a class="rep-open" href="${esc(r.url)}" target="_blank" rel="noopener">${r.is_pdf ? "PDF" : "Open"}</a></td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table></div>`;
+      } else {
+        wrap.innerHTML = `<div class="grid-cards">${rows.map(r => {
+          const pt = r.prior_target && r.target_price ? `Target: ${esc(r.prior_target)} → <b>${esc(r.target_price)}</b>` : (r.target_price ? `Target: <b>${esc(r.target_price)}</b>` : "");
+          return `<div class="rep-card">
+            <div class="rep-meta">
+              <span class="pill ${esc(r.rating)}">${esc(r.rating)}</span>
+              <b>${esc(r.firm)}</b>
+              <span class="tag">${esc(r.category)}</span>
+              <span class="tag">${esc(r.market)}</span>
+              ${r.is_pdf ? `<span class="tag pdf">PDF</span>` : ""}
+              ${r.symbol ? `<span class="tag tnum">${esc(r.symbol)}</span>` : ""}
+            </div>
+            <a class="title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>
+            <div class="rep-foot">
+              <span class="muted tnum">${esc(r.date_display || "")} · ${esc(r.publisher || "")}${pt ? ` · ${pt}` : ""}${r.upside_hint ? ` · <span class="g">${esc(r.upside_hint)}</span>` : ""}</span>
+              <a class="rep-open" href="${esc(r.url)}" target="_blank" rel="noopener">${r.is_pdf ? "Open PDF" : "Read Report"}</a>
+            </div>
+          </div>`;
+        }).join("")}</div>`;
+      }
+    }
+
+    function onStockInput() {
+      clearTimeout(AC_TIMER);
+      const inp = document.getElementById("stockInp");
+      const drop = document.getElementById("stockDrop");
+      const q = inp.value.trim();
+      if (!q) { drop.style.display = "none"; return; }
+      AC_TIMER = setTimeout(async () => {
+        try {
+          const rows = await (await fetch(`/api/universal-search?${new URLSearchParams({ q, limit: "20" })}`)).json();
+          const filtered = (rows || []).filter(r => r.market === "INDIA" || r.market === "US");
+          drop.innerHTML = filtered.length
+            ? filtered.map(r => `<div class="ac-item" onclick="pickStock('${String(r.symbol).replace(/'/g,"")}','${String(r.name || r.symbol).replace(/'/g,"")}')">
+                <div><b>${esc(r.name)}</b> <span class="muted tnum" style="font-size:11.5px;">${esc(r.symbol)}</span></div>
+                <span class="tag">${esc(r.exchange || r.market)}</span>
+              </div>`).join("")
+            : `<div class="ac-item" onclick="pickStock('${q.toUpperCase().replace(/'/g,"")}','${q.toUpperCase().replace(/'/g,"")}')">Search <b>${esc(q.toUpperCase())}</b></div>`;
+          drop.style.display = "block";
+        } catch (e) { drop.style.display = "none"; }
+      }, 120);
+    }
+
+    function pickStock(sym, name) {
+      SELECTED_STOCK = { symbol: sym, name: name || sym };
+      document.getElementById("stockInp").value = `${name || sym} (${sym})`;
+      document.getElementById("stockDrop").style.display = "none";
+      loadStockReports(sym, name || sym, false);
+    }
+
+    function submitStockSearch() {
+      const raw = document.getElementById("stockInp").value.trim();
+      if (!raw) return;
+      const m = raw.match(/\(([^)]+)\)\s*$/);
+      const sym = (m ? m[1] : raw).trim().toUpperCase();
+      const nm = m ? raw.replace(/\([^)]+\)\s*$/, "").trim() : sym;
+      pickStock(sym, nm);
+    }
+
+    document.addEventListener("click", ev => {
+      if (!ev.target.closest(".ac-wrap")) {
+        const d = document.getElementById("stockDrop");
+        if (d) d.style.display = "none";
+      }
+    });
+
+    // Boot
+    const qs = new URLSearchParams(window.location.search);
+    const initSym = qs.get("symbol");
+    if (initSym) {
+      SELECTED_STOCK = { symbol: initSym.toUpperCase(), name: initSym.toUpperCase() };
+      setMode("stock");
+    } else {
+      loadDashboard(false);
+    }
+  </script>
+</body>
+</html>

@@ -82,6 +82,7 @@ from src.us_stocks import analyze_us_stock, get_us_board, search_us_stocks
 from src.recommendations import get_market_recommendations
 from src.sector_leaders import get_sector_leaders
 from src.analyst_hub import analyze_stock_analysts, get_analyst_dashboard
+from src.research_reports import get_research_dashboard, search_stock_research_reports
 from src.fii_dii import get_fii_dii_dashboard
 from src.screener_engine import filter_screener_rows, get_screener_dataset
 from src.ai_assistant import ask_ai_assistant
@@ -143,6 +144,7 @@ US_PATH = Path(__file__).resolve().parent / "us_stocks.html"
 REC_PATH = Path(__file__).resolve().parent / "recommendations.html"
 SECTOR_LEADERS_PATH = Path(__file__).resolve().parent / "sector_leaders.html"
 ANALYST_PATH = Path(__file__).resolve().parent / "analyst_calls.html"
+RESEARCH_PATH = Path(__file__).resolve().parent / "research_reports.html"
 FII_DII_PATH = Path(__file__).resolve().parent / "fii_dii.html"
 SCREENER_PATH = Path(__file__).resolve().parent / "screener.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
@@ -631,6 +633,47 @@ def api_analysts_dashboard(refresh: bool = Query(False)) -> dict:
 def api_analysts_stock(symbol: str = Query("RELIANCE.NS"), refresh: bool = Query(False)) -> dict:
     try:
         return analyze_stock_analysts(symbol=symbol, force_refresh=refresh)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/research-reports", response_class=HTMLResponse)
+def research_reports_page() -> str:
+    """Dedicated All-Time Equity Research Reports Archive across Indian & Global firms."""
+    return RESEARCH_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/research-reports")
+def api_research_reports(
+    refresh: bool = Query(False),
+    market: str = Query("ALL"),
+    firm: str = Query("ALL"),
+    rating: str = Query("ALL"),
+    category: str = Query("ALL"),
+    range_days: int = Query(0, ge=0),
+    q: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+) -> dict:
+    return get_research_dashboard(
+        force_refresh=refresh,
+        market=market,
+        firm=firm,
+        rating=rating,
+        category=category,
+        range_days=range_days,
+        q=q,
+        limit=limit,
+    )
+
+
+@app.get("/api/research-reports/stock")
+def api_research_reports_stock(
+    symbol: str = Query("RELIANCE.NS"),
+    name: str = Query(""),
+    refresh: bool = Query(False),
+) -> dict:
+    try:
+        return search_stock_research_reports(symbol=symbol, name=name, force_refresh=refresh)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -288,6 +288,7 @@
         <button class="sp" data-asset="recommendations" onclick="openMarketAsset('recommendations')">Recommendations</button>
         <button class="sp" data-asset="sectors" onclick="openMarketAsset('sectors')">Sector Leaders</button>
         <button class="sp" data-asset="analysts" onclick="openMarketAsset('analysts')">Analyst Calls</button>
+        <button class="sp" data-asset="reports" onclick="openMarketAsset('reports')">Research Reports</button>
         <button class="sp" data-asset="screener" onclick="openMarketAsset('screener')">Screener</button>
         <button class="sp" data-asset="fiidii" onclick="openMarketAsset('fiidii')">FII / DII</button>
       </div>
@@ -309,6 +310,7 @@
     <iframe id="frame-recommendations" class="tab-frame" title="Recommendations"></iframe>
     <iframe id="frame-sectors" class="tab-frame" title="Sector Leaders"></iframe>
     <iframe id="frame-analysts" class="tab-frame" title="Analyst Calls"></iframe>
+    <iframe id="frame-reports" class="tab-frame" title="Research Reports"></iframe>
     <iframe id="frame-screener" class="tab-frame" title="Screener"></iframe>
     <iframe id="frame-fiidii" class="tab-frame" title="FII DII"></iframe>
     <iframe id="frame-outlook" class="tab-frame" title="Market Outlook"></iframe>
@@ -368,13 +370,14 @@
       recommendations: "/recommendations?embed=1",
       sectors: "/sector-leaders?embed=1",
       analysts: "/analyst-calls?embed=1",
+      reports: "/research-reports?embed=1",
       screener: "/screener?embed=1",
       fiidii: "/fii-dii?embed=1",
       outlook: "/outlook?embed=1",
       algo: "/pro?embed=1",
       advisor: "/advisor?embed=1",
     };
-    const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations", "sectors", "analysts", "screener", "fiidii"]);
+    const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations", "sectors", "analysts", "reports", "screener", "fiidii"]);
     const LOADED = {};
     let THEME = "dark";
     try {
@@ -562,6 +565,7 @@
       "recommendations": "recommendations", "recs": "recommendations", "picks": "recommendations",
       "sectors": "sectors", "sector-leaders": "sectors", "leaders": "sectors",
       "analysts": "analysts", "analyst-calls": "analysts", "brokerage": "analysts", "targets": "analysts",
+      "reports": "reports", "research": "reports", "research-reports": "reports",
       "screener": "screener", "screen": "screener",
       "fii-dii": "fiidii", "fiidii": "fiidii", "fii": "fiidii", "dii": "fiidii",
       "outlook": "outlook", "market-outlook": "outlook", "algo": "algo",
