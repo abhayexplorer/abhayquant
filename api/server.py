@@ -66,7 +66,7 @@ from src.trade_plan import (
 from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
 from src.cpr import attach_cpr, summarize_latest_cpr
 from src.cpr_strategy import PivotBossConfig, STRATEGIES as CPR_STRATEGIES, compute_trend_change_radar, evaluate_cpr_5_gates, run_pivot_boss_backtest, select_regime_adaptive_cpr
-from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_funds
+from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, fetch_mf_intel, search_mutual_funds
 from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
 from src.compare_engine import POPULAR_BATTLES, compare_assets
 from src.fixed_income import compare_fixed_income_post_tax, fetch_earnings_and_actions, get_fixed_income_dashboard
@@ -296,7 +296,16 @@ def api_mf_analyze(
     try:
         return analyze_mutual_fund(scheme_code=code, search_id=search_id, force_refresh=refresh)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/mf/intel")
+def api_mf_intel(
+    code: str = Query("122639"),
+    name: str = Query(""),
+    amc: str = Query(""),
+) -> dict:
+    return fetch_mf_intel(code=code, name=name, amc=amc) from exc
 
 
 @app.get("/api/mf/compare-popular")

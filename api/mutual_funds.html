@@ -160,11 +160,12 @@
     <!-- HERO -->
     <div class="card" id="mfHero"><div class="empty">Loading Mutual Fund analysis…</div></div>
 
-    <!-- 4 TABS -->
+    <!-- 5 TABS -->
     <div class="subtabs">
       <button class="stab active" data-tab="overview" onclick="switchTab('overview')">Overview &amp; SIP</button>
       <button class="stab" data-tab="holdings" onclick="switchTab('holdings')">Holdings &amp; Sectors</button>
       <button class="stab" data-tab="risk" onclick="switchTab('risk')">Risk &amp; Rolling 3Y</button>
+      <button class="stab" data-tab="docs" onclick="switchTab('docs')">Docs, Managers &amp; News</button>
       <button class="stab" data-tab="compare" onclick="switchTab('compare')">Compare Top Funds</button>
     </div>
 
@@ -243,7 +244,40 @@
       </div>
     </section>
 
-    <!-- TAB 4: COMPARE POPULAR -->
+    <!-- TAB 4: OFFICIAL DOCUMENTS, MANAGERS, AMC, TER HISTORY & LIVE NEWS -->
+    <section id="pane-docs" class="tpane">
+      <div class="card" id="mfSipRetCard"></div>
+      <div class="two-col">
+        <div class="card" style="margin:0;" id="mfDocsCard">
+          <div class="card-head"><h3>Official PDFs, SID / KIM &amp; Research Links</h3></div>
+          <div class="empty">Loading scheme documents…</div>
+        </div>
+        <div class="card" style="margin:0;" id="mfAmcCard">
+          <div class="card-head"><h3>AMC / Fund House &amp; Operations</h3></div>
+          <div class="empty">Loading fund house details…</div>
+        </div>
+      </div>
+      <div class="card" id="mfManagersCard">
+        <div class="card-head"><h3>Fund Manager Profiles</h3></div>
+        <div class="empty">Loading manager details…</div>
+      </div>
+      <div class="two-col">
+        <div class="card" style="margin:0;" id="mfTerHistCard"></div>
+        <div class="card" style="margin:0;" id="mfExitHistCard"></div>
+      </div>
+      <div class="two-col">
+        <div class="card" style="margin:0;">
+          <div class="card-head"><h3>Recent Scheme News</h3><span class="pill FAIR" id="mfNewsBadge">Loading…</span></div>
+          <div id="mfNewsList"><div class="empty">Fetching live fund news…</div></div>
+        </div>
+        <div class="card" style="margin:0;">
+          <div class="card-head"><h3>Addenda, Notices &amp; Regulatory Updates</h3><span class="pill FAIR">FILINGS</span></div>
+          <div id="mfNoticeList"><div class="empty">Fetching notices &amp; PDF updates…</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: COMPARE POPULAR -->
     <section id="pane-compare" class="tpane">
       <div class="card">
         <div class="card-head">
@@ -530,6 +564,121 @@
           }).join("")}
         </div>
       `;
+
+      // TAB 4: OFFICIAL DOCS, MANAGERS, AMC, TER/EXIT HISTORY, SIP RETURNS & LIVE NEWS
+      renderMfDocsTab(d);
+    }
+
+    function renderMfDocsTab(d) {
+      // Actual Historical SIP Returns (XIRR)
+      const sr = d.sip_returns || {};
+      const srPairs = [["3M","3m"],["6M","6m"],["1Y","1y"],["3Y","3y"],["5Y","5y"],["10Y","10y"],["Inception","since_inception"]];
+      document.getElementById("mfSipRetCard").innerHTML = `
+        <div class="card-head"><h3>Actual Historical SIP Returns (Annualized XIRR)</h3><span class="muted" style="font-size:12px;">Real monthly SIP performance</span></div>
+        <div class="plan-grid" style="grid-template-columns:repeat(auto-fit,minmax(115px,1fr));">
+          ${srPairs.map(([lbl, k]) => {
+            const v = sr[k];
+            return `<div class="p-cell"><div class="pl">${lbl} SIP</div><div class="pv tnum ${v == null ? '' : (v >= 0 ? 'g' : 'r')}">${fmtPct(v)}</div></div>`;
+          }).join("")}
+        </div>
+      `;
+
+      // Grouped Official Documents & PDFs (just like Stocks!)
+      const docEntries = Object.entries(d.documents || {}).filter(([, arr]) => arr && arr.length);
+      document.getElementById("mfDocsCard").innerHTML = `
+        <div class="card-head"><h3>Official PDFs, SID / KIM &amp; Filings</h3></div>
+        ${docEntries.length ? docEntries.map(([cat, arr]) => `
+          <div style="margin-bottom:12px;">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700;margin-bottom:6px;">${esc(cat)}</div>
+            ${arr.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:7px;margin-bottom:5px;color:var(--text);text-decoration:none;font-size:12.6px;background:var(--soft);"><span>${esc(x.title)}</span><span style="color:var(--accent);font-weight:700;">↗</span></a>`).join("")}
+          </div>
+        `).join("") : `<div class="empty">No document links available for this scheme.</div>`}
+      `;
+
+      // AMC / Fund House & Operational Dossier
+      const amc = d.amc_dossier || {};
+      document.getElementById("mfAmcCard").innerHTML = `
+        <div class="card-head"><h3>AMC / Fund House &amp; Operations</h3>${amc.rank ? `<span class="ex-tag">Rank #${esc(amc.rank)}</span>` : ""}</div>
+        <div class="plan-grid" style="grid-template-columns:1fr 1fr;margin-bottom:10px;">
+          <div class="p-cell"><div class="pl">AMC Total AUM</div><div class="pv tnum">${fmtCr(amc.aum_cr)}</div></div>
+          <div class="p-cell"><div class="pl">AMC Launch</div><div class="pv tnum">${esc(amc.launch_date || "—")}</div></div>
+          <div class="p-cell"><div class="pl">RTA / Registrar</div><div class="pv">${esc(amc.rta_name || "—")}</div></div>
+          <div class="p-cell"><div class="pl">Custodian</div><div class="pv" style="font-size:12.5px;">${esc(amc.custodian || "—")}</div></div>
+          <div class="p-cell"><div class="pl">Portfolio Turnover</div><div class="pv tnum">${amc.portfolio_turnover_pct != null ? amc.portfolio_turnover_pct.toFixed(1) + "%" : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Stamp Duty</div><div class="pv" style="font-size:12px;">${esc(amc.stamp_duty || "0.005%")}</div></div>
+          <div class="p-cell"><div class="pl">Min Additional</div><div class="pv tnum">${amc.min_additional != null ? "₹" + Number(amc.min_additional).toLocaleString("en-IN") : "—"}</div></div>
+          <div class="p-cell"><div class="pl">Facilities</div><div class="pv" style="font-size:12px;">${[amc.sip_allowed ? "SIP" : "", amc.stp_allowed ? "STP" : "", amc.swp_allowed ? "SWP" : ""].filter(Boolean).join(" · ") || "—"}</div></div>
+        </div>
+        ${amc.description ? `<p class="muted" style="font-size:12.2px;line-height:1.5;margin:0 0 8px;">${esc(amc.description)}</p>` : ""}
+        <div class="muted" style="font-size:11.6px;line-height:1.55;">
+          ${amc.phone ? `<b>Phone:</b> ${esc(amc.phone)}<br/>` : ""}
+          ${amc.email ? `<b>Email:</b> ${esc(amc.email)}<br/>` : ""}
+          ${amc.address ? `<b>Office:</b> ${esc(amc.address)}<br/>` : ""}
+          ${amc.website ? `<b>Website:</b> <a href="${esc(amc.website)}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(amc.website)} ↗</a>` : ""}
+        </div>
+      `;
+
+      // Fund Manager Profiles (with clickable sibling funds!)
+      const mgrs = d.fund_managers || [];
+      document.getElementById("mfManagersCard").innerHTML = `
+        <div class="card-head"><h3>Fund Manager Profiles (${mgrs.length})</h3><span class="muted" style="font-size:12px;">Click any sibling scheme to analyze</span></div>
+        ${mgrs.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px;">
+          ${mgrs.map(m => `<div style="background:var(--soft);border:1px solid var(--border);border-radius:8px;padding:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+              <b style="font-size:13.8px;">${esc(m.name)}</b>
+              ${m.managing_since ? `<span class="ex-tag tnum">Since ${esc(m.managing_since)}</span>` : ""}
+            </div>
+            ${m.education ? `<div style="font-size:11.8px;color:var(--text);margin-bottom:4px;"><b>Education:</b> ${esc(m.education)}</div>` : ""}
+            ${m.experience ? `<div class="muted" style="font-size:11.6px;line-height:1.45;margin-bottom:7px;">${esc(m.experience)}</div>` : ""}
+            ${m.other_funds && m.other_funds.length ? `<div style="font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:700;">Also Manages:</div><div style="display:flex;gap:5px;flex-wrap:wrap;">${m.other_funds.map(sf => `<button class="chip" style="font-size:10.8px;padding:2px 8px;" onclick="loadFund('${esc(sf.code)}','${esc(sf.search_id)}');window.scrollTo({top:0,behavior:'smooth'});">${esc(sf.name.replace(/Direct Plan.*|Direct Growth/gi, '').trim().slice(0, 30))}</button>`).join("")}</div>` : ""}
+          </div>`).join("")}
+        </div>` : `<div class="empty">Fund manager: ${esc(d.fund_manager || "Not listed")}</div>`}
+      `;
+
+      // Historical Expense Ratio (TER) Timeline
+      const eHist = d.expense_history || [];
+      document.getElementById("mfTerHistCard").innerHTML = `
+        <div class="card-head"><h3>Expense Ratio (TER) History</h3><span class="ex-tag">${eHist.length} revisions</span></div>
+        ${eHist.length ? `<div class="table-wrap"><table><thead><tr><th style="text-align:left;">As On Date</th><th>Total TER %</th><th>Base TER %</th></tr></thead><tbody>${eHist.map(e => `<tr><td style="text-align:left;" class="tnum">${esc(e.date)}</td><td class="tnum"><b>${e.expense_ratio.toFixed(2)}%</b></td><td class="tnum muted">${e.base_expense_ratio != null ? e.base_expense_ratio.toFixed(2) + "%" : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Historical TER changes unavailable.</div>`}
+      `;
+
+      // Exit Load Revisions
+      const elHist = d.exit_load_history || [];
+      document.getElementById("mfExitHistCard").innerHTML = `
+        <div class="card-head"><h3>Exit Load History</h3><span class="ex-tag">${elHist.length} entries</span></div>
+        ${elHist.length ? elHist.map(x => `<div style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;margin-bottom:6px;background:var(--soft);font-size:12px;"><div class="muted tnum" style="font-size:10.8px;font-weight:700;margin-bottom:2px;">Effective ${esc(x.date)}</div><div>${esc(x.note)}</div></div>`).join("") : `<div class="empty">${esc(d.exit_load || "No exit load history recorded.")}</div>`}
+      `;
+
+      // Auto-load live Google News & Regulatory Notices in background
+      loadMfIntel(d.scheme_code, d.name, d.fund_house || "");
+    }
+
+    async function loadMfIntel(code, name, amc) {
+      try {
+        const q = new URLSearchParams({ code: code || "", name: name || "", amc: amc || "" });
+        const intel = await (await fetch(`/api/mf/intel?${q}`)).json();
+        const renderList = (arr) => arr && arr.length
+          ? arr.map(n => {
+              const sc = n.sentiment === "Positive" ? "BUY" : (n.sentiment === "Negative" ? "AVOID" : "HOLD");
+              return `<div style="padding:9px 10px;border-bottom:1px solid var(--border);font-size:12.4px;">
+                <a href="${esc(n.url)}" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none;font-weight:600;line-height:1.4;display:block;">${esc(n.title)} ↗</a>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:10.8px;" class="muted">
+                  <span class="pill ${sc}" style="font-size:9.5px;padding:1px 6px;">${esc(n.sentiment)}</span>
+                  <span class="ex-tag">${esc(n.category)}</span>
+                  <span>${esc(n.source)}</span>
+                  <span>· ${esc(n.published)}</span>
+                </div>
+              </div>`;
+            }).join("")
+          : `<div class="empty">No recent items found.</div>`;
+
+        document.getElementById("mfNewsList").innerHTML = renderList(intel.news);
+        document.getElementById("mfNoticeList").innerHTML = renderList(intel.notices);
+        document.getElementById("mfNewsBadge").textContent = `${(intel.news || []).length} items`;
+      } catch (e) {
+        document.getElementById("mfNewsList").innerHTML = `<div class="empty r">Live news feed unavailable right now.</div>`;
+        document.getElementById("mfNoticeList").innerHTML = `<div class="empty r">Notices feed unavailable right now.</div>`;
+      }
     }
 
     async function loadCompare() {

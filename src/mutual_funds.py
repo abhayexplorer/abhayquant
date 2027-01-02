@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import time
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 
 import numpy as np
 import pandas as pd
@@ -26,7 +29,8 @@ from requests.adapters import HTTPAdapter
 MF_CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "mf_cache"
 MF_CACHE_TTL = 12 * 3600
 _MF_MEM: Dict[str, dict] = {}
-_CACHE_V = 1
+_MF_INTEL_MEM: Dict[str, dict] = {}
+_CACHE_V = 2
 
 _SESSION = requests.Session()
 _SESSION.mount("https://", HTTPAdapter(pool_connections=12, pool_maxsize=12))
@@ -529,18 +533,171 @@ def analyze_mutual_fund(scheme_code: str, search_id: str = "", force_refresh: bo
     rating = _f(groww_d.get("groww_rating")) or _f(kuvera_d.get("fund_rating"))
     eval_res = _score_and_verdict(quant["trailing"], cat_returns, risk, expense_ratio, rating, quant["rolling_3y"])
 
+    # Clean HTML helper for AMC description
+    def _strip_html(raw: str) -> str:
+        t = re.sub(r"<[^>]+>", " ", str(raw or ""))
+        return re.sub(r"\s+", " ", unescape(t)).strip()
+
+    full_name = groww_d.get("scheme_name") or scheme_name
+    amc_info = groww_d.get("amc_info") or {}
+    rta_info = groww_d.get("rta_details") or {}
+    amc_name = amc_info.get("name") or groww_d.get("fund_house") or meta.get("fund_house") or kuvera_d.get("fund_house") or ""
+    amc_web = amc_info.get("vro_website") or groww_d.get("sid_url") or ""
+    amc_host = ""
+    if amc_web:
+        try:
+            amc_host = (urlparse(amc_web if amc_web.startswith("http") else f"https://{amc_web}").netloc or "").replace("www.", "")
+        except Exception:
+            amc_host = ""
+
+    # 1. Fund Manager Dossiers (education, experience, tenure & sibling funds!)
+    fund_managers: List[dict] = []
+    for fm in (groww_d.get("fund_manager_details") or []):
+        if not isinstance(fm, dict) or not fm.get("person_name"):
+            continue
+        dt_from = str(fm.get("date_from") or "")[:10]
+        sibs = []
+        for sf in (fm.get("funds_managed") or [])[:8]:
+            if isinstance(sf, dict) and sf.get("scheme_code") and str(sf.get("scheme_code")) != str(code):
+                sibs.append({
+                    "code": str(sf.get("scheme_code")),
+                    "name": str(sf.get("scheme_name") or ""),
+                    "search_id": str(sf.get("search_id") or ""),
+                })
+        fund_managers.append({
+            "name": str(fm.get("person_name")).strip(),
+            "education": str(fm.get("education") or "").strip(),
+            "experience": str(fm.get("experience") or "").strip(),
+            "managing_since": dt_from,
+            "other_funds": sibs,
+        })
+
+    # 2. AMC / Fund House & RTA / Custodian Dossier
+    amc_dossier = {
+        "name": amc_name,
+        "aum_cr": round(_f(amc_info.get("aum")), 2) if _f(amc_info.get("aum")) is not None else None,
+        "rank": str(amc_info.get("rank") or "").strip(),
+        "launch_date": str(amc_info.get("launch_date") or "")[:10],
+        "website": amc_web if (not amc_web or amc_web.startswith("http")) else f"https://{amc_web}",
+        "phone": str(amc_info.get("phone") or "").strip(),
+        "email": str(amc_info.get("email") or "").strip(),
+        "address": str(amc_info.get("address") or "").strip(),
+        "description": _strip_html(amc_info.get("more_description") or amc_info.get("description") or "")[:700],
+        "rta_name": str(groww_d.get("registrar_agent") or rta_info.get("rta_name") or "").strip(),
+        "rta_email": str(rta_info.get("email") or "").strip(),
+        "rta_website": str(rta_info.get("website") or "").strip(),
+        "custodian": str(rta_info.get("custodian_name") or "").strip(),
+        "portfolio_turnover_pct": _f(groww_d.get("portfolio_turnover")),
+        "stamp_duty": str(groww_d.get("stamp_duty") or "").strip(),
+        "min_additional": _f(groww_d.get("mini_additional_investment")),
+        "sip_allowed": bool(groww_d.get("sip_allowed")),
+        "stp_allowed": bool(groww_d.get("stp_flag")),
+        "swp_allowed": bool(groww_d.get("swp_flag")),
+        "video_url": f"https://www.youtube.com/watch?v={groww_d['video_url']}" if groww_d.get("video_url") else "",
+    }
+
+    # 3. Historical Expense Ratio (TER) Changes Timeline
+    exp_hist: List[dict] = []
+    last_er_key = None
+    for row_e in (groww_d.get("historic_fund_expense") or []):
+        if not isinstance(row_e, dict):
+            continue
+        er_v = _f(row_e.get("expense_ratio"))
+        ber_v = _f(row_e.get("base_expense_ratio"))
+        dt_e = str(row_e.get("as_on_date") or "")[:10]
+        if er_v is None:
+            continue
+        key_e = (round(er_v, 3), round(ber_v, 3) if ber_v is not None else None)
+        if key_e != last_er_key:
+            exp_hist.append({"date": dt_e, "expense_ratio": round(er_v, 2), "base_expense_ratio": round(ber_v, 2) if ber_v is not None else None})
+            last_er_key = key_e
+        if len(exp_hist) >= 12:
+            break
+
+    # 4. Historic Exit Load Revisions
+    exit_hist: List[dict] = []
+    for row_el in (groww_d.get("historic_exit_loads") or [])[:8]:
+        if isinstance(row_el, dict) and row_el.get("note"):
+            exit_hist.append({
+                "date": str(row_el.get("as_on_date") or "")[:10],
+                "note": str(row_el.get("note")).strip(),
+            })
+
+    # 5. Actual Historical SIP Returns (XIRR)
+    sip_raw = groww_d.get("sip_return") or {}
+    sip_returns = {
+        "3m": _f(sip_raw.get("return3m")),
+        "6m": _f(sip_raw.get("return6m")),
+        "1y": _f(sip_raw.get("return1y")),
+        "3y": _f(sip_raw.get("return3y")),
+        "5y": _f(sip_raw.get("return5y")),
+        "10y": _f(sip_raw.get("return10y")),
+        "since_inception": _f(sip_raw.get("return_since_created")),
+    }
+
+    # 6. Official Documents, Statutory PDFs (SID / KIM / Factsheet / Portfolio / SAI / Annual Report) & Research Links
+    q_scheme = quote_plus(re.sub(r"\s*-\s*Direct\s*Plan.*", "", full_name, flags=re.IGNORECASE).strip() or full_name)
+    site_clause = f"site:{amc_host}+" if amc_host else ""
+    stat_docs: List[dict] = []
+    if groww_d.get("brochure_link"):
+        stat_docs.append({"title": "Official Scheme Brochure / Leaflet (PDF)", "url": groww_d["brochure_link"]})
+    if groww_d.get("scheme_info_link"):
+        stat_docs.append({"title": "Official Scheme Information Document (SID)", "url": groww_d["scheme_info_link"]})
+    stat_docs.extend([
+        {"title": "Scheme Information Document (SID) — PDF Search", "url": f"https://www.google.com/search?q={site_clause}%22{q_scheme}%22+SID+filetype:pdf"},
+        {"title": "Key Information Memorandum (KIM) — PDF Search", "url": f"https://www.google.com/search?q={site_clause}%22{q_scheme}%22+KIM+filetype:pdf"},
+        {"title": "Latest Monthly Factsheet — PDF Search", "url": f"https://www.google.com/search?q={site_clause}%22{quote_plus(amc_name or full_name)}%22+factsheet+filetype:pdf"},
+        {"title": "Monthly Portfolio Disclosure — PDF/Excel Search", "url": f"https://www.google.com/search?q={site_clause}%22{q_scheme}%22+%22portfolio+disclosure%22+filetype:pdf+OR+filetype:xlsx"},
+        {"title": "Annual / Abridged Scheme Report — PDF Search", "url": f"https://www.google.com/search?q={site_clause}%22{quote_plus(amc_name or full_name)}%22+%22annual+report%22+OR+%22abridged%22+filetype:pdf"},
+        {"title": "Statement of Additional Information (SAI) — PDF", "url": f"https://www.google.com/search?q={site_clause}%22{quote_plus(amc_name or full_name)}%22+SAI+filetype:pdf"},
+    ])
+
+    amc_reg_docs: List[dict] = []
+    if amc_dossier["website"]:
+        amc_reg_docs.append({"title": f"{amc_name or 'AMC'} Official Website", "url": amc_dossier["website"]})
+    if groww_d.get("amc_page_url"):
+        amc_reg_docs.append({"title": f"{amc_name or 'AMC'} — All Schemes Directory", "url": groww_d["amc_page_url"]})
+    amc_reg_docs.extend([
+        {"title": "AMFI India — Official Scheme NAV & TER Disclosures", "url": "https://www.amfiindia.com/ter-of-mf-schemes"},
+        {"title": "SEBI — Mutual Fund Filings & Circulars", "url": f"https://www.sebi.gov.in/sebiweb/home/HomeAction.do?doListing=yes&sid=3&ssid=15&smid=0&search={q_scheme}"},
+        {"title": f"Fund Addenda & Notices — Search ({amc_name or 'AMC'})", "url": f"https://www.google.com/search?q={site_clause}%22{q_scheme}%22+addendum+OR+notice+filetype:pdf"},
+    ])
+    if amc_dossier["video_url"]:
+        amc_reg_docs.append({"title": "Official Scheme Walkthrough Video (YouTube)", "url": amc_dossier["video_url"]})
+
+    portal_docs: List[dict] = [
+        {"title": "Groww — Scheme Page & Historic Returns", "url": f"https://groww.in/mutual-funds/{sid}" if sid else f"https://groww.in/mutual-funds/search?q={quote_plus(full_name)}"},
+        {"title": "Value Research — Analyst Rating & Portfolio", "url": f"https://www.valueresearchonline.com/funds/?search={quote_plus(full_name)}"},
+        {"title": "Morningstar India — X-Ray & Risk Metrics", "url": f"https://www.morningstar.in/search.aspx?q={quote_plus(full_name)}"},
+        {"title": "Moneycontrol — Peer Returns & Category Rank", "url": f"https://www.moneycontrol.com/mutual-funds/find-fund/returns?search={quote_plus(full_name)}"},
+        {"title": "Kuvera — ISIN & Direct Plan Details", "url": f"https://kuvera.in/explore/all?search={quote_plus(isin or full_name)}"},
+        {"title": "Advisorkhoj — Rolling Returns & Dividend History", "url": f"https://www.advisorkhoj.com/mutual-funds-research/scheme-details?scheme={q_scheme}"},
+    ]
+
+    documents = {
+        "Statutory Documents & Official PDFs (SID / KIM / Factsheet)": stat_docs,
+        "AMC Portal, AMFI & SEBI Regulatory Filings": amc_reg_docs,
+        "Independent Research & Cross-Verification": portal_docs,
+    }
+
     out = {
         "_v": _CACHE_V,
         "scheme_code": code,
         "isin": isin,
-        "name": groww_d.get("scheme_name") or scheme_name,
-        "fund_house": groww_d.get("fund_house") or meta.get("fund_house") or kuvera_d.get("fund_house") or "",
+        "name": full_name,
+        "fund_house": amc_name,
         "category": groww_d.get("category") or meta.get("scheme_category") or kuvera_d.get("category") or "",
         "sub_category": groww_d.get("sub_category") or kuvera_d.get("fund_category") or "",
         "scheme_type": meta.get("scheme_type") or "",
         "risk_level": rs.get("risk") or groww_d.get("nfo_risk") or kuvera_d.get("crisil_rating") or "",
         "benchmark": groww_d.get("benchmark_name") or groww_d.get("benchmark") or "",
         "fund_manager": groww_d.get("fund_manager") or kuvera_d.get("fund_manager") or "",
+        "fund_managers": fund_managers,
+        "amc_dossier": amc_dossier,
+        "expense_history": exp_hist,
+        "exit_load_history": exit_hist,
+        "sip_returns": sip_returns,
+        "documents": documents,
         "exit_load": groww_d.get("exit_load") or "Check scheme document",
         "description": groww_d.get("description") or "",
         "launch_date": groww_d.get("launch_date") or kuvera_d.get("start_date") or quant.get("start_date"),
@@ -566,11 +723,11 @@ def analyze_mutual_fund(scheme_code: str, search_id: str = "", force_refresh: bo
         "evaluation": eval_res,
         "sources": sources,
         "links": {
-            "groww": f"https://groww.in/mutual-funds/{sid}" if sid else f"https://groww.in/mutual-funds/search?q={quote_plus(scheme_name)}",
-            "valueresearch": f"https://www.valueresearchonline.com/funds/?search={quote_plus(scheme_name)}",
-            "morningstar": f"https://www.morningstar.in/search.aspx?q={quote_plus(scheme_name)}",
-            "moneycontrol": f"https://www.moneycontrol.com/mutual-funds/find-fund/returns?search={quote_plus(scheme_name)}",
-            "kuvera": f"https://kuvera.in/explore/all?search={quote_plus(isin or scheme_name)}",
+            "groww": f"https://groww.in/mutual-funds/{sid}" if sid else f"https://groww.in/mutual-funds/search?q={quote_plus(full_name)}",
+            "valueresearch": f"https://www.valueresearchonline.com/funds/?search={quote_plus(full_name)}",
+            "morningstar": f"https://www.morningstar.in/search.aspx?q={quote_plus(full_name)}",
+            "moneycontrol": f"https://www.moneycontrol.com/mutual-funds/find-fund/returns?search={quote_plus(full_name)}",
+            "kuvera": f"https://kuvera.in/explore/all?search={quote_plus(isin or full_name)}",
         },
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "_ts": time.time(),
@@ -581,3 +738,52 @@ def analyze_mutual_fund(scheme_code: str, search_id: str = "", force_refresh: bo
         pass
     _MF_MEM[code] = out
     return out
+
+
+def fetch_mf_intel(code: str, name: str = "", amc: str = "") -> dict:
+    """Fetch live scheme-specific news, regulatory notices, TER/exit-load changes & PDFs via RSS."""
+    key = f"{code}|{name}".strip().lower()
+    cached = _MF_INTEL_MEM.get(key)
+    if cached and (time.time() - cached.get("_ts", 0)) < 1800:
+        return cached
+
+    base_name = re.sub(r"\s*-?\s*(Direct|Regular)\s*(Plan)?\s*-?\s*(Growth|IDCW|Dividend)?.*$", "", name or "", flags=re.IGNORECASE).strip() or name
+    pos_kw = ("outperform", "surge", "top", "best", "inflow", "record", "milestone", "upgrade", "gain", "rally", "strong", "dividend", "high", "launch", "beat")
+    neg_kw = ("drop", "fall", "cut", "outflow", "underperform", "penalty", "exit", "resign", "downgrade", "fine", "warning", "suspend", "halt", "pause", "restrict")
+
+    def _rss(query: str, max_n: int = 10) -> List[dict]:
+        items: List[dict] = []
+        try:
+            url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=en-IN&gl=IN&ceid=IN:en"
+            r = _SESSION.get(url, headers={"User-Agent": _HEADERS["User-Agent"]}, timeout=8)
+            if r.status_code != 200:
+                return []
+            root = ET.fromstring(r.text)
+            for it in root.findall(".//item")[:max_n]:
+                ttl = unescape((it.findtext("title") or "").strip())
+                link = (it.findtext("link") or "").strip()
+                pub = (it.findtext("pubDate") or "").strip()[:16]
+                src = (it.findtext("source") or "News").strip()
+                low = ttl.lower()
+                sent = "Positive" if any(k in low for k in pos_kw) else ("Negative" if any(k in low for k in neg_kw) else "Neutral")
+                cat = "Filing / Notice" if any(k in low for k in ("addendum", "ter", "expense ratio", "exit load", "sebi", "sid", "kim", "factsheet", "pdf", "change in", "revision")) else "Fund Update"
+                items.append({"title": ttl, "url": link, "published": pub, "source": src, "sentiment": sent, "category": cat})
+        except Exception:
+            return []
+        return items
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_news = pool.submit(_rss, f'"{base_name}" mutual fund', 12)
+        f_fil = pool.submit(_rss, f'"{base_name}" (factsheet OR addendum OR "exit load" OR "expense ratio" OR SEBI OR "fund manager" OR PDF)', 10)
+        news = f_news.result()
+        notices = f_fil.result()
+
+    res = {
+        "code": code,
+        "scheme_name": base_name,
+        "news": news,
+        "notices": notices,
+        "_ts": time.time(),
+    }
+    _MF_INTEL_MEM[key] = res
+    return res
