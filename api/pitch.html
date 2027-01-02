@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Product Showcase, Pricing &amp; Roadmap</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f161d; --card: #16202a; --sub: #0f161d;
+      --line: #2a3743; --text: #e8edf2; --dim: #9babb9;
+      --accent: #62a8f5; --soft: #1b3149; --up: #4cc38a; --down: #f27d7d; --mid: #e5b04c;
+    }
+    html[data-at-theme="light"], html[data-theme="light"] {
+      --bg: #f5f7f9; --card: #ffffff; --sub: #f0f3f7;
+      --line: #d9dfe5; --text: #15202b; --dim: #5c6b7a;
+      --accent: #1765c1; --soft: #e4effb; --up: #14794a; --down: #b92f2f; --mid: #9a6000;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1140px; margin: 0 auto; padding: 20px 18px 64px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; margin-bottom: 14px; }
+    .hero { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; border-top: 3px solid var(--accent); }
+    .kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 5px; }
+    h1 { margin: 0 0 6px; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 8px; font-size: 17px; font-weight: 700; }
+    h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 700; }
+    .dim { color: var(--dim); font-size: 13px; line-height: 1.5; }
+    .btn {
+      padding: 11px 18px; border-radius: 8px; border: 1px solid var(--accent);
+      background: var(--accent); color: #0f161d; font-size: 13.5px; font-weight: 700;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    html[data-at-theme="light"] .btn, html[data-theme="light"] .btn { color: #ffffff; }
+    .btn.ghost { background: var(--sub); color: var(--text); border-color: var(--line); }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .stat { background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+    .stat .v { font-size: 21px; font-weight: 800; }
+    .stat .l { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 860px) { .grid3 { grid-template-columns: 1fr; } }
+    .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 860px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .tier { background: var(--sub); border: 1px solid var(--line); border-radius: 9px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .tier.pro { border-color: var(--accent); background: var(--soft); }
+    .tier.b2b { border-color: var(--up); }
+    .price { font-size: 22px; font-weight: 800; }
+    .price small { font-size: 12px; color: var(--dim); font-weight: 500; }
+    ul { margin: 4px 0 0; padding-left: 17px; font-size: 12.6px; line-height: 1.65; color: var(--text); }
+    .rm-col { background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 13px 14px; border-top: 3px solid var(--accent); }
+    .rm-col.q2 { border-top-color: #38bdf8; } .rm-col.q3 { border-top-color: var(--mid); } .rm-col.q4 { border-top-color: var(--up); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="card hero">
+      <div style="max-width:680px;">
+        <div class="kicker">AbhayQuant · Product Showcase &amp; Investor Overview</div>
+        <h1>Institutional Research &amp; Wealth Tools in One Workspace</h1>
+        <div class="dim">Built by <b>Abhay Thakur</b>. One clean platform uniting 9 asset classes, 8 deep-dive research hubs, pure institutional PDF/Excel exports, and advanced wealth calculators — engineered for everyday and professional investors.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn" href="/api/pitch/pdf" target="_blank" rel="noopener">Download Pitch Deck (PDF)</a>
+        <a class="btn ghost" href="/">Open Live App</a>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="v">20+</div><div class="l">Live Research &amp; Wealth Modules</div></div>
+      <div class="stat"><div class="v">13,000+</div><div class="l">NSE, BSE &amp; US Securities</div></div>
+      <div class="stat"><div class="v">815+</div><div class="l">Archived Brokerage Reports</div></div>
+      <div class="stat"><div class="v" style="color:var(--up);">54 / 54</div><div class="l">Automated Tests Passing</div></div>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <h2>How AbhayQuant Works</h2>
+      <div class="grid3">
+        <div class="tier">
+          <div class="kicker" style="margin:0;">Step 1 · Markets (9 Modules)</div>
+          <div class="dim">Indian &amp; US Stocks, Mutual Funds, ETFs, Bonds &amp; SGB, IPO (with live GMP chart), AIF, SIF, and Market Products — pure fundamental research, zero clutter.</div>
+        </div>
+        <div class="tier">
+          <div class="kicker" style="margin:0;color:var(--up);">Step 2 · Research (8 Modules)</div>
+          <div class="dim">Multi-factor Screener, Post-Tax Compare, Sector Leaders, Market Outlook, FII/DII Daily Flows, Recommendations, Analyst Calls, and All-Time Brokerage Research Archive.</div>
+        </div>
+        <div class="tier">
+          <div class="kicker" style="margin:0;color:var(--mid);">Step 3 · Tools (4 Modules)</div>
+          <div class="dim">Walk-forward Algo Backtest Lab, AskBot AI Portfolio Guide, pure institutional PDF &amp; 6-sheet Excel Export Center, and Advanced SIP/SWP/Goal Calculator.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Pricing Tiers (Planned SaaS Model)</h2>
+      <div class="dim" style="margin-bottom:12px;">Illustrative monetization structure — free acquisition tools feed high-retention Pro &amp; B2B Advisor subscriptions.</div>
+      <div class="grid3">
+        <div class="tier">
+          <div class="kicker" style="margin:0;color:var(--dim);">Free Tier</div>
+          <div class="price">₹0 <small>/ month</small></div>
+          <ul>
+            <li>Full Markets discovery (9 asset classes)</li>
+            <li>30-sec plain-English company decoder</li>
+            <li>Live IPO GMP tracker &amp; FII/DII flows</li>
+            <li>Full Advanced SIP / SWP Calculator</li>
+            <li>3 watermarked PDF/Excel exports / month</li>
+          </ul>
+        </div>
+        <div class="tier pro">
+          <div class="kicker" style="margin:0;">Pro Investor (Recommended)</div>
+          <div class="price">₹499 <small>/ mo · ₹3,999 / yr</small></div>
+          <ul>
+            <li><b>Unlimited</b> clean PDF &amp; 6-sheet Excel exports</li>
+            <li>Full 8-model valuation &amp; custom screener presets</li>
+            <li>Unlimited All-Time Research Reports archive</li>
+            <li>Full Quant Algo Lab, backtests &amp; Trend Radar</li>
+            <li>Unlimited AskBot AI &amp; Portfolio X-Ray (Q1)</li>
+          </ul>
+        </div>
+        <div class="tier b2b">
+          <div class="kicker" style="margin:0;color:var(--up);">Advisor / Desk (B2B)</div>
+          <div class="price">₹2,499 <small>/ mo · ₹24,999 / yr</small></div>
+          <ul>
+            <li><b>White-label</b> client PDF &amp; Excel reports</li>
+            <li>Multi-client overlap &amp; tax-loss audit</li>
+            <li>Team workspace (up to 5 seats included)</li>
+            <li>Dedicated research summary API access</li>
+            <li>Priority licensed-data &amp; onboarding support</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>12-Month Execution Roadmap</h2>
+      <div class="grid4">
+        <div class="rm-col"><h3>Q1 · Foundation</h3><div class="dim">Cloud Auth + Postgres DB, Portfolio X-Ray &amp; Overlap Analyzer, FY Tax-Loss Harvesting, Razorpay billing.</div></div>
+        <div class="rm-col q2"><h3>Q2 · Retention</h3><div class="dim">Watchlist &amp; Smart Price Alerts, Earnings Beat/Miss Tracker, Sector Rotation (RRG) map, Creator referrals.</div></div>
+        <div class="rm-col q3"><h3>Q3 · Scale &amp; Compliance</h3><div class="dim">Licensed NSE/BSE/US data APIs, AI Red-Flag &amp; Governance Scanner, Mobile PWA, SEBI RA preparation.</div></div>
+        <div class="rm-col q4"><h3>Q4 · B2B Expansion</h3><div class="dim">White-label Advisor Portal, multi-client PDF/Tax suites, institutional REST API tier, Pre-A readiness.</div></div>
+      </div>
+    </div>
+
+    <div class="dim" style="text-align:center;font-size:11.5px;margin-top:8px;">
+      Note: Financial targets and pricing tiers shown above are illustrative plans for investor discussion. Current build operates as an educational &amp; informational prototype.
+    </div>
+  </main>
+</body>
+</html>

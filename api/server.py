@@ -89,6 +89,7 @@ from src.report_exporter import (
     build_stock_pdf_bytes,
     collect_stock_export_bundle,
 )
+from src.pitch_deck import build_pitch_deck_pdf_bytes
 from src.fii_dii import get_fii_dii_dashboard
 from src.screener_engine import filter_screener_rows, get_screener_dataset
 from src.ai_assistant import ask_ai_assistant
@@ -153,6 +154,7 @@ ANALYST_PATH = Path(__file__).resolve().parent / "analyst_calls.html"
 RESEARCH_PATH = Path(__file__).resolve().parent / "research_reports.html"
 EXPORT_PATH = Path(__file__).resolve().parent / "export.html"
 SIP_CALC_PATH = Path(__file__).resolve().parent / "sip_calculator.html"
+PITCH_PATH = Path(__file__).resolve().parent / "pitch.html"
 FII_DII_PATH = Path(__file__).resolve().parent / "fii_dii.html"
 SCREENER_PATH = Path(__file__).resolve().parent / "screener.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
@@ -696,6 +698,23 @@ def export_page() -> str:
 def sip_calculator_page() -> str:
     """Advanced SIP, Step-Up, Lumpsum, Goal Planner & SWP Calculator."""
     return SIP_CALC_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/pitch", response_class=HTMLResponse)
+def pitch_page() -> str:
+    """Product Showcase, Pricing Tiers & Roadmap (Investor Pitch Mode)."""
+    return PITCH_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/pitch/pdf")
+def api_pitch_pdf() -> Response:
+    """Download the 6-page A4 Landscape AbhayQuant Investor Pitch Deck PDF."""
+    data = build_pitch_deck_pdf_bytes()
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="AbhayQuant_Investor_Pitch_Deck.pdf"'},
+    )
 
 
 @app.get("/api/export/preview")

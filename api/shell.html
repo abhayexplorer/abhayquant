@@ -600,6 +600,7 @@
       <iframe id="frame-advisor" class="tab-frame" title="AskBot"></iframe>
       <iframe id="frame-export" class="tab-frame" title="Export"></iframe>
       <iframe id="frame-sip" class="tab-frame" title="SIP Calculator"></iframe>
+      <iframe id="frame-pitch" class="tab-frame" title="Pitch and Pricing"></iframe>
     </main>
   </div>
 
@@ -683,6 +684,7 @@
       advisor: "/advisor?embed=1",
       export: "/export?embed=1",
       sip: "/sip-calculator?embed=1",
+      pitch: "/pitch?embed=1",
     };
     const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations", "sectors", "analysts", "reports", "screener", "fiidii"]);
     const LOADED = {};
@@ -803,7 +805,7 @@
             </div></div>
           </div>`;
         }).join("") +
-        `<div class="side-foot">For information only.<br/>Not investment advice.</div>`;
+        `<div class="side-foot"><a href="#pitch" onclick="navigate('pitch');return false;" style="color:var(--accent);text-decoration:none;font-weight:600;display:inline-block;margin-bottom:4px;">Pitch &amp; Pricing (PDF)</a><br/>For information only.<br/>Not investment advice.</div>`;
 
       // Collapse smoothly when mouse leaves the sidebar area (saves visual clutter!)
       sideEl.onmouseleave = () => setOpenGroup(null);
@@ -954,6 +956,7 @@
       "advisor": "advisor", "bot": "advisor", "ask": "advisor", "askbot": "advisor",
       "export": "export", "pdf": "export", "excel": "export",
       "sip": "sip", "sip-calculator": "sip", "calculator": "sip", "swp": "sip",
+      "pitch": "pitch", "pricing": "pitch", "roadmap": "pitch", "deck": "pitch",
     };
     navigate(hashMap[h] || "stocks");
   </script>
