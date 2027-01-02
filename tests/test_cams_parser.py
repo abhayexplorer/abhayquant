@@ -38,7 +38,7 @@ def test_parse_cams_screenshot_exact():
 def test_parse_cams_pdf_bytes_and_xray_integration():
     # Generate a real in-memory PDF containing the CAMS statement text
     buf = io.BytesIO()
-    c = rlc.Canvas(buf)
+    c = rlc.Canvas(buf, pagesize=(1100, 800))
     y = 760
     for line in SAMPLE_SCREENSHOT_TEXT.strip().splitlines():
         c.drawString(30, y, line)
@@ -59,7 +59,7 @@ def test_parse_cams_pdf_bytes_and_xray_integration():
 
 def test_parse_cams_encrypted_pdf_requires_password():
     buf = io.BytesIO()
-    c = rlc.Canvas(buf)
+    c = rlc.Canvas(buf, pagesize=(1100, 800))
     c.drawString(30, 750, "P8017-ICICI Prudential Aggressive Hybrid Fund - Direct Plan - Growth - ISIN: INF109K01Y07")
     c.drawString(30, 730, "Closing Unit Balance: 100.000  NAV on 11-Sep-2026: INR 446.36  Total Cost Value: 40,000.00  Market Value on 11-Sep-2026: INR 44,636.00")
     c.save()
@@ -81,3 +81,48 @@ def test_parse_cams_encrypted_pdf_requires_password():
     ok_pw = parse_cams_pdf_bytes(enc_bytes, password="ABCPN1234Z")
     assert ok_pw["ok"] is True and ok_pw["count"] == 1
     assert ok_pw["holdings"][0]["isin"] == "INF109K01Y07"
+
+
+def test_multi_folio_zero_bleed_and_same_isin_sum():
+    """Verify NO cross-folio DOTALL bleed AND exact summing across 2 folios of the same ISIN."""
+    multi_pdf_txt = [
+        "PORTFOLIO SUMMARY",
+        "Total   1,15,00,000.00   1,18,00,000.00",
+        "Folio No: 111111/22  PAN: ABCDE1234F",
+        "P8017-ICICI Prudential Aggressive Hybrid Fund - Direct Plan - Growth - ISIN: INF109K01Y07 Registrar : CAMS",
+        "Opening Unit Balance: 0.000",
+        "Closing Unit Balance: 10,000.000   NAV on 11-Sep-2026: INR 446.36   Total Cost Value: 4,500,000.00   Market Value on 11-Sep-2026: INR 4,463,600.00",
+        "Folio No: 333333/44  PAN: ABCDE1234F",
+        "P8017-ICICI Prudential Aggressive Hybrid Fund - Direct Plan - Growth - ISIN: INF109K01Y07 Registrar : CAMS",
+        "Closing Unit Balance: 5,000.000   NAV on 11-Sep-2026: INR 446.36   Total Cost Value: 2,000,000.00   Market Value on 11-Sep-2026: INR 2,231,800.00",
+        "Folio No: 555555/66  PAN: ABCDE1234F",
+        "128F-Parag Parikh Flexi Cap Fund - Direct Plan - Growth - ISIN: INF879O01027 Registrar : CAMS",
+        "Closing Unit Balance: 50,000.000   NAV on 11-Sep-2026: INR 102.092   Total Cost Value: 5,000,000.00   Market Value on 11-Sep-2026: INR 5,104,600.00",
+        "Folio No: 999999/00  PAN: ABCDE1234F",
+        "OLD-Redeemed Liquid Fund - Direct Plan - Growth - ISIN: INF111A01011 Registrar : KFINTECH",
+        "Closing Unit Balance: 0.000   NAV on 11-Sep-2026: INR 100.00   Total Cost Value: 0.00   Market Value on 11-Sep-2026: INR 0.00",
+    ]
+    buf = io.BytesIO()
+    c = rlc.Canvas(buf, pagesize=(1000, 800))
+    y = 750
+    for line in multi_pdf_txt:
+        c.drawString(24, y, line)
+        y -= 20
+    c.save()
+
+    res = parse_cams_pdf_bytes(buf.getvalue())
+    assert res["ok"] is True
+    assert res["count"] == 3  # Zero-balance redeemed folio excluded!
+    assert round(res["totals"]["parsed_cost"], 2) == 11500000.00
+    assert round(res["totals"]["parsed_market"], 2) == 11800000.00
+    assert res["totals"]["reconciled"] is True
+
+    # Feed into Portfolio X-Ray -> two folios of INF109K01Y07 MUST sum accurately!
+    xr = analyze_portfolio_xray(res["holdings"], fetcher=lambda s: (_ for _ in ()).throw(AssertionError("No Yahoo fetch!")))
+    assert xr["summary"]["holdings_count"] == 2
+    assert round(xr["summary"]["total_cost"], 2) == 11500000.00
+    assert round(xr["summary"]["total_value"], 2) == 11800000.00
+    icici = next(r for r in xr["holdings"] if r["symbol"] == "INF109K01Y07")
+    assert icici["qty"] == 15000.0
+    assert round(icici["cost"], 2) == 6500000.00
+    assert round(icici["value"], 2) == 6695400.00

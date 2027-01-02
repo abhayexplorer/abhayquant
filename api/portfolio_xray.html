@@ -116,6 +116,7 @@
         <button class="btn" onclick="loadSample()">Load Sample Portfolio</button>
         <span id="statusTxt" class="dim" style="margin-left:auto;"></span>
       </div>
+      <div id="casReconBox" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--sub);font-size:12.4px;"></div>
 
       <div style="overflow-x:auto;">
         <table class="edit-tbl">
@@ -174,8 +175,8 @@
     function renderEdit() {
       document.getElementById("editBody").innerHTML = ROWS.map((r, i) => `<tr>
         <td><input class="inp" value="${esc(r.symbol)}" onchange="ROWS[${i}].symbol=this.value.trim().toUpperCase();saveRows();" placeholder="SBIN.NS" /></td>
-        <td><input class="inp" type="number" min="0" step="1" value="${r.qty}" onchange="ROWS[${i}].qty=Number(this.value||0);saveRows();" /></td>
-        <td><input class="inp" type="number" min="0" step="0.5" value="${r.avg_price}" onchange="ROWS[${i}].avg_price=Number(this.value||0);saveRows();" /></td>
+        <td><input class="inp" type="number" min="0" step="0.001" value="${r.qty}" onchange="ROWS[${i}].qty=Number(this.value||0);ROWS[${i}].cost_value=0;ROWS[${i}].market_value=0;saveRows();" /></td>
+        <td><input class="inp" type="number" min="0" step="0.01" value="${r.avg_price}" onchange="ROWS[${i}].avg_price=Number(this.value||0);ROWS[${i}].cost_value=0;saveRows();" /></td>
         <td><select class="inp" onchange="ROWS[${i}].plan=this.value;saveRows();">
           <option value="direct" ${r.plan !== 'regular' ? 'selected' : ''}>Direct</option>
           <option value="regular" ${r.plan === 'regular' ? 'selected' : ''}>Regular (Higher Fee)</option>
@@ -231,7 +232,7 @@
           if (d.password_required) document.getElementById("casPwd").focus();
           return;
         }
-        applyImportedHoldings(d.holdings, d.source || "Statement");
+        applyImportedHoldings(d.holdings, d.source || "Statement", d.totals || null, d.warnings || [], d.parser_mode || "");
       } catch (e) {
         document.getElementById("statusTxt").innerHTML = `<span class="r">Upload error: ${esc(e.message)}</span>`;
       }
@@ -259,13 +260,28 @@
       }
     }
 
-    function applyImportedHoldings(newRows, srcLabel) {
+    function applyImportedHoldings(newRows, srcLabel, totals = null, warnings = [], parserMode = "") {
       if (!newRows || !newRows.length) return;
       ROWS = newRows;
       saveRows();
       renderEdit();
       document.getElementById("statusTxt").innerHTML = `<span class="g">Imported <b>${ROWS.length}</b> holding(s) from ${esc(srcLabel)}.</span>`;
       document.getElementById("casPwd").value = "";
+
+      const rb = document.getElementById("casReconBox");
+      if (totals && rb) {
+        const match = totals.reconciled !== false;
+        const pdfLine = (totals.pdf_summary_cost || totals.pdf_summary_market)
+          ? ` · PDF Summary: Cost <b>${fmtInr(totals.pdf_summary_cost)}</b> / Value <b>${fmtInr(totals.pdf_summary_market)}</b> (${match ? '<span class="g">Exact Match</span>' : '<span class="a">Check Warning</span>'})`
+          : "";
+        const warnLine = (warnings && warnings.length)
+          ? `<div class="a" style="margin-top:4px;font-size:11.6px;">${warnings.map(w => "• " + esc(w)).join("<br/>")}</div>`
+          : "";
+        rb.style.display = "block";
+        rb.innerHTML = `<b>CAS Reconciliation (${esc(parserMode || srcLabel)}):</b> ${ROWS.length} scheme line(s) · Parsed Cost <b>${fmtInr(totals.parsed_cost)}</b> · Parsed Market Value <b>${fmtInr(totals.parsed_market)}</b>${pdfLine}${warnLine}`;
+      } else if (rb) {
+        rb.style.display = "none";
+      }
       runXray();
     }
 

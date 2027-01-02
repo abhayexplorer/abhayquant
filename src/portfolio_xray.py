@@ -166,24 +166,40 @@ def analyze_portfolio_xray(
             "registrar": h.get("registrar") or "",
             "advisor": h.get("advisor") or "",
             "nav_date": h.get("nav_date") or "",
+            "folio_no": h.get("folio_no") or "",
         }
         cleaned.append(rec)
 
     if not cleaned:
         return {"error": "No valid holdings provided.", "holdings": [], "summary": {}}
 
-    # Merge same ticker quantities using weighted average cost
+    # Merge same ticker quantities using weighted average cost AND SUM cost_value / market_value for multi-folio CAS MFs!
     merged: Dict[str, dict] = {}
     for item in cleaned:
         s = item["symbol"]
         if s not in merged:
-            merged[s] = dict(item)
+            d_item = dict(item)
+            d_item["folios"] = [item.get("folio_no")] if item.get("folio_no") else []
+            merged[s] = d_item
         else:
             prev = merged[s]
             tot_q = prev["qty"] + item["qty"]
-            w_avg = ((prev["qty"] * prev["avg_price"]) + (item["qty"] * item["avg_price"])) / tot_q if tot_q > 0 else 0.0
-            prev["qty"] = tot_q
-            prev["avg_price"] = w_avg
+            if item.get("asset_type") == "mf" or prev.get("asset_type") == "mf":
+                prev_cost = prev["cost_value"] if prev["cost_value"] > 0 else (prev["qty"] * prev["avg_price"])
+                add_cost = item["cost_value"] if item["cost_value"] > 0 else (item["qty"] * item["avg_price"])
+                prev_mkt = prev["market_value"] if prev["market_value"] > 0 else (prev["qty"] * (prev["price"] or prev["avg_price"]))
+                add_mkt = item["market_value"] if item["market_value"] > 0 else (item["qty"] * (item["price"] or item["avg_price"]))
+                prev["cost_value"] = prev_cost + add_cost
+                prev["market_value"] = prev_mkt + add_mkt
+                prev["qty"] = tot_q
+                prev["avg_price"] = (prev["cost_value"] / tot_q) if tot_q > 0 else 0.0
+                prev["price"] = (prev["market_value"] / tot_q) if tot_q > 0 else prev["price"]
+                if item.get("folio_no"):
+                    prev["folios"].append(item["folio_no"])
+            else:
+                w_avg = ((prev["qty"] * prev["avg_price"]) + (item["qty"] * item["avg_price"])) / tot_q if tot_q > 0 else 0.0
+                prev["qty"] = tot_q
+                prev["avg_price"] = w_avg
             if item["plan"] == "regular":
                 prev["plan"] = "regular"
 
