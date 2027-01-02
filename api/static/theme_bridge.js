@@ -241,6 +241,31 @@
     .banner.HOLD, .decision.HOLD { background: var(--card) !important; border-color: var(--line) !important; }
     .tv-frame, .chart-box { background: var(--card) !important; border-color: var(--line) !important; border-radius: 10px !important; }
 
+    /* Smooth 60fps micro-interactions & engaging entrance animations */
+    @keyframes aqFadeRise {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .card, .rep-card, .feed-item, .rec-card, .kpi {
+      animation: aqFadeRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease !important;
+    }
+    .kpi:hover, .rep-card:hover, .feed-item:hover, .rec-card:hover, .p-cell:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent) !important;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16) !important;
+    }
+    .btn, .stab, .tab, .chip {
+      transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+    }
+    .btn:active, .stab:active, .tab:active, .chip:active {
+      transform: scale(0.96);
+    }
+    tr.click { transition: background 0.16s ease !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .card, .rep-card, .feed-item, .rec-card, .kpi { animation: none !important; transition: none !important; }
+    }
+
     /* Mobile responsive layout (<= 760px) */
     @media (max-width: 760px) {
       body { -webkit-text-size-adjust: 100%; }

@@ -110,7 +110,7 @@ async def _cache_headers(request, call_next):
     path = request.url.path or ""
     ctype = (resp.headers.get("content-type") or "").lower()
     if path.startswith("/static/"):
-        resp.headers["Cache-Control"] = "public, max-age=86400"
+        resp.headers["Cache-Control"] = "public, max-age=120"
     elif "text/html" in ctype:
         resp.headers["Cache-Control"] = "no-store, must-revalidate"
     return resp

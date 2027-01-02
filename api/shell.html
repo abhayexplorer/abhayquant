@@ -20,6 +20,14 @@
       --soft: #e4effb;
       --up: #14794a;
       --down: #b92f2f;
+      --amber: #9a6000;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --grp-markets: #1765c1;
+      --grp-markets-bg: rgba(23, 101, 193, 0.09);
+      --grp-research: #14794a;
+      --grp-research-bg: rgba(20, 121, 74, 0.09);
+      --grp-tools: #9a6000;
+      --grp-tools-bg: rgba(154, 96, 0, 0.09);
     }
     [data-theme="dark"] {
       --bg: #0f161d;
@@ -31,6 +39,13 @@
       --soft: #1b3149;
       --up: #4cc38a;
       --down: #f27d7d;
+      --amber: #e5b04c;
+      --grp-markets: #62a8f5;
+      --grp-markets-bg: rgba(98, 168, 245, 0.12);
+      --grp-research: #4cc38a;
+      --grp-research-bg: rgba(76, 195, 138, 0.12);
+      --grp-tools: #e5b04c;
+      --grp-tools-bg: rgba(229, 176, 76, 0.13);
     }
     * { box-sizing: border-box; }
     html, body {
@@ -41,6 +56,7 @@
       font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       font-variant-numeric: tabular-nums;
       overflow: hidden;
+      transition: background 0.28s var(--ease), color 0.28s var(--ease);
     }
     a { color: inherit; text-decoration: none; }
     button, input {
@@ -51,12 +67,14 @@
       border-radius: 6px;
       padding: 6px 11px;
       min-width: 0;
+      transition: background 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), transform 0.14s var(--ease), box-shadow 0.2s var(--ease);
     }
     button { cursor: pointer; }
     button:hover { border-color: var(--accent); }
+    button:active { transform: scale(0.96); }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-    /* Compact Live Market Tape */
+    /* Live Market Tape with pulsing dot */
     .tape {
       height: 28px;
       display: flex;
@@ -77,30 +95,47 @@
       font-weight: 600;
       white-space: nowrap;
       flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--up);
+      display: inline-block;
+      animation: livePulse 2s ease-in-out infinite;
+    }
+    .live-dot.paused { background: var(--dim); animation: none; }
+    @keyframes livePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(76, 195, 138, 0.55); opacity: 1; }
+      50% { box-shadow: 0 0 0 5px rgba(76, 195, 138, 0); opacity: 0.72; }
     }
     .tape .run { overflow: hidden; flex: 1; }
     .track {
       display: inline-flex;
-      gap: 20px;
+      gap: 22px;
       white-space: nowrap;
       animation: tapeScroll 42s linear infinite;
     }
-    .track.paused { animation-play-state: paused; }
+    .track:hover, .track.paused { animation-play-state: paused; }
     @keyframes tapeScroll {
       from { transform: translateX(0); }
       to { transform: translateX(-50%); }
     }
-    .tk-item { display: inline-flex; gap: 6px; cursor: pointer; align-items: center; }
+    .tk-item { display: inline-flex; gap: 6px; cursor: pointer; align-items: center; transition: opacity 0.18s; }
+    .tk-item:hover { opacity: 0.78; }
     .tk-n { color: var(--dim); font-weight: 500; }
     .tk-p { font-weight: 600; }
     .tk-c.up { color: var(--up); font-weight: 600; }
     .tk-c.dn { color: var(--down); font-weight: 600; }
 
-    /* Header (exact user template geometry) */
+    /* Header + Morphing Icon Button */
     header {
       position: sticky;
       top: 0;
-      z-index: 40;
+      z-index: 50;
       height: 56px;
       display: flex;
       gap: 12px;
@@ -109,14 +144,67 @@
       background: var(--card);
       border-bottom: 1px solid var(--line);
     }
-    #menuBtn { white-space: nowrap; font-weight: 500; }
+    .nav-prog {
+      position: absolute;
+      left: 0;
+      bottom: -1px;
+      height: 2px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--up), var(--amber));
+      transition: width 0.35s var(--ease), opacity 0.25s;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .nav-prog.run { opacity: 1; width: 78%; }
+    .nav-prog.done { opacity: 0; width: 100%; }
+
+    /* Unique Morphing 3-Bar Orb (replaces boring "Menu" rectangle!) */
+    #menuBtn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      position: relative;
+      flex-shrink: 0;
+    }
+    #menuBtn:hover {
+      background: var(--soft);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(98, 168, 245, 0.14);
+      transform: scale(1.06);
+    }
+    .hb { width: 16px; height: 12px; position: relative; display: block; }
+    .hb i {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1.8px;
+      border-radius: 2px;
+      background: var(--text);
+      transition: transform 0.28s var(--ease), opacity 0.18s var(--ease), width 0.22s var(--ease), background 0.2s;
+    }
+    .hb i:nth-child(1) { top: 0; }
+    .hb i:nth-child(2) { top: 5px; width: 11px; }
+    .hb i:nth-child(3) { top: 10px; }
+    #menuBtn:hover .hb i:nth-child(2) { width: 16px; background: var(--accent); }
+    #menuBtn.is-open .hb i:nth-child(1) { transform: translateY(5px) rotate(45deg); background: var(--accent); }
+    #menuBtn.is-open .hb i:nth-child(2) { opacity: 0; transform: translateX(-6px); }
+    #menuBtn.is-open .hb i:nth-child(3) { transform: translateY(-5px) rotate(-45deg); background: var(--accent); }
+
     .brand {
       font-size: 17px;
       font-weight: 700;
       letter-spacing: -0.015em;
       white-space: nowrap;
       cursor: pointer;
+      transition: opacity 0.18s;
     }
+    .brand:hover { opacity: 0.85; }
     .brand small {
       display: block;
       font-size: 10px;
@@ -127,19 +215,21 @@
     }
     .gsearch-wrap { position: relative; flex: 1; max-width: 440px; min-width: 120px; }
     #gSearch { width: 100%; background: var(--bg); }
+    #gSearch:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(98, 168, 245, 0.14); }
     .gdrop {
       position: absolute;
-      top: calc(100% + 4px);
+      top: calc(100% + 6px);
       left: 0;
       right: 0;
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 8px;
+      border-radius: 10px;
       max-height: 340px;
       overflow-y: auto;
       display: none;
       z-index: 90;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+      animation: dropReveal 0.18s var(--ease);
     }
     .gdrop-item {
       padding: 8px 12px;
@@ -150,8 +240,9 @@
       cursor: pointer;
       border-bottom: 1px solid var(--line);
       font-size: 13px;
+      transition: background 0.15s, padding-left 0.18s var(--ease);
     }
-    .gdrop-item:hover { background: var(--soft); }
+    .gdrop-item:hover { background: var(--soft); padding-left: 16px; }
     .gdrop-ex {
       font-size: 10.5px;
       padding: 2px 7px;
@@ -161,62 +252,182 @@
       border: 1px solid var(--line);
     }
     .push { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
-    #stratBtn { min-width: 42px; font-weight: 700; color: var(--accent); background: var(--soft); border-color: var(--accent); }
-    #themeBtn { white-space: nowrap; }
+    #stratBtn {
+      min-width: 42px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--soft);
+      border-color: var(--accent);
+      border-radius: 99px;
+    }
+    #stratBtn:hover { box-shadow: 0 0 0 3px rgba(98, 168, 245, 0.16); }
+    #themeBtn { white-space: nowrap; border-radius: 99px; padding: 6px 13px; }
 
-    /* Shell Layout (Collapsible Left Sidebar + Keep-Alive Viewport) */
+    /* Shell Layout with Animated Compact Hover-Dropdown Sidebar */
     .shell {
       display: grid;
-      grid-template-columns: 204px minmax(0, 1fr);
+      grid-template-columns: 224px minmax(0, 1fr);
       height: calc(100dvh - 84px);
       width: 100%;
+      transition: grid-template-columns 0.28s var(--ease);
     }
-    .noside .shell { grid-template-columns: minmax(0, 1fr); }
-    .noside #side { display: none; }
+    .noside .shell { grid-template-columns: 0px minmax(0, 1fr); }
     #side {
       background: var(--card);
       border-right: 1px solid var(--line);
-      padding: 10px 10px 18px;
+      padding: 12px 10px 16px;
       overflow-y: auto;
+      overflow-x: hidden;
       display: flex;
       flex-direction: column;
+      gap: 10px;
+      transition: opacity 0.22s var(--ease), transform 0.28s var(--ease);
+    }
+    .noside #side {
+      opacity: 0;
+      transform: translateX(-18px);
+      pointer-events: none;
+      padding: 0;
+      border-right: 0;
     }
     #side::-webkit-scrollbar { width: 5px; }
     #side::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
-    .group {
-      padding: 12px 10px 4px;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--dim);
+
+    /* Highlighted Interactive Group Cards (Markets / Research / Tools) */
+    .nav-grp {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+      overflow: hidden;
+      transition: border-color 0.22s var(--ease), box-shadow 0.24s var(--ease), transform 0.22s var(--ease);
     }
-    .group:first-child { padding-top: 4px; }
+    .nav-grp[data-grp="markets"] { --gc: var(--grp-markets); --gbg: var(--grp-markets-bg); }
+    .nav-grp[data-grp="research"] { --gc: var(--grp-research); --gbg: var(--grp-research-bg); }
+    .nav-grp[data-grp="tools"] { --gc: var(--grp-tools); --gbg: var(--grp-tools-bg); }
+    .nav-grp:hover, .nav-grp.open, .nav-grp.has-active {
+      border-color: var(--gc);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+    }
+    .nav-grp:hover { transform: translateX(2px); }
+
+    .grp-head {
+      width: 100%;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .nav-grp.open .grp-head, .nav-grp:hover .grp-head, .nav-grp.has-active .grp-head {
+      background: var(--gbg);
+    }
+    .grp-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--gc);
+      flex-shrink: 0;
+      transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease);
+    }
+    .nav-grp.has-active .grp-dot { box-shadow: 0 0 0 4px var(--gbg); }
+    .nav-grp:hover .grp-dot { transform: scale(1.25); }
+    .grp-title { font-size: 13.4px; font-weight: 700; color: var(--text); letter-spacing: 0.01em; }
+    .grp-cnt {
+      margin-left: auto;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--gc);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 99px;
+      padding: 1px 7px;
+    }
+    .grp-chev {
+      font-size: 11px;
+      color: var(--dim);
+      transition: transform 0.26s var(--ease), color 0.2s;
+      display: inline-block;
+    }
+    .nav-grp.open .grp-chev { transform: rotate(90deg); color: var(--gc); }
+
+    /* Silky Smooth Animated Dropdown Accordion */
+    .grp-list {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.3s var(--ease);
+    }
+    .nav-grp.open .grp-list { grid-template-rows: 1fr; }
+    .grp-inner {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0 6px;
+      transition: padding 0.25s var(--ease);
+    }
+    .nav-grp.open .grp-inner { padding: 6px; border-top: 1px solid var(--line); }
+
     #side button.nav-item {
-      display: block;
+      display: flex;
+      align-items: center;
+      gap: 8px;
       width: 100%;
       text-align: left;
       padding: 6.5px 10px;
       border: 0;
+      border-left: 2px solid transparent;
       border-radius: 6px;
       background: transparent;
       color: var(--dim);
-      font-size: 13.2px;
+      font-size: 12.8px;
       font-weight: 500;
-      margin-bottom: 1px;
+      opacity: 0;
+      transform: translateX(-6px);
+      transition: opacity 0.24s var(--ease), transform 0.24s var(--ease), background 0.16s, color 0.16s, border-color 0.16s, padding-left 0.18s var(--ease);
     }
-    #side button.nav-item:hover { color: var(--text); background: var(--bg); }
-    #side button.nav-item.on { background: var(--soft); color: var(--accent); font-weight: 600; }
+    #side .nav-grp.open button.nav-item { opacity: 1; transform: translateX(0); }
+    #side .nav-grp.open button.nav-item:nth-child(2) { transition-delay: 0.02s; }
+    #side .nav-grp.open button.nav-item:nth-child(3) { transition-delay: 0.04s; }
+    #side .nav-grp.open button.nav-item:nth-child(4) { transition-delay: 0.06s; }
+    #side .nav-grp.open button.nav-item:nth-child(5) { transition-delay: 0.08s; }
+    #side .nav-grp.open button.nav-item:nth-child(6) { transition-delay: 0.1s; }
+    #side .nav-grp.open button.nav-item:nth-child(7) { transition-delay: 0.12s; }
+    #side .nav-grp.open button.nav-item:nth-child(8) { transition-delay: 0.14s; }
+    #side .nav-grp.open button.nav-item:nth-child(9) { transition-delay: 0.16s; }
+
+    #side button.nav-item:hover {
+      color: var(--text);
+      background: var(--gbg);
+      padding-left: 14px;
+      border-left-color: var(--gc);
+    }
+    #side button.nav-item.on {
+      background: var(--gbg);
+      color: var(--gc);
+      font-weight: 700;
+      border-left-color: var(--gc);
+    }
+
+    .side-hint {
+      font-size: 11px;
+      color: var(--dim);
+      padding: 2px 6px 0;
+      line-height: 1.35;
+    }
     .side-foot {
       margin-top: auto;
-      padding: 14px 10px 4px;
+      padding: 12px 10px 2px;
       font-size: 11px;
       color: var(--dim);
       border-top: 1px solid var(--line);
       line-height: 1.35;
     }
 
-    /* Keep-Alive Seamless Viewport */
+    /* Animated Keep-Alive Viewport */
     .viewport {
       position: relative;
       width: 100%;
@@ -230,10 +441,23 @@
       width: 100%;
       height: 100%;
       border: 0;
-      display: none;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
       background: var(--bg);
+      transition: opacity 0.28s var(--ease), transform 0.32s var(--ease);
     }
-    .tab-frame.active { display: block; }
+    .tab-frame.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+      z-index: 2;
+    }
+
+    @keyframes dropReveal {
+      from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
 
     /* Mobile Bottom Navigation + Explore Drawer (<= 760px) */
     #mobile { display: none; }
@@ -241,25 +465,40 @@
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
       z-index: 95;
-      display: none;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s var(--ease);
     }
+    #drawerBackdrop.open { opacity: 1; pointer-events: auto; }
     #drawer {
       position: fixed;
       left: 0;
       right: 0;
       bottom: 0;
-      max-height: 76dvh;
+      max-height: 78dvh;
       overflow-y: auto;
       background: var(--card);
       border-top: 1px solid var(--line);
-      border-radius: 14px 14px 0 0;
+      border-radius: 16px 16px 0 0;
       padding: 14px 14px calc(18px + env(safe-area-inset-bottom, 0px));
       z-index: 100;
-      display: none;
+      transform: translateY(105%);
+      transition: transform 0.32s var(--ease);
     }
-    #drawer.open, #drawerBackdrop.open { display: block; }
-    .drawer-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-top: 6px; }
+    #drawer.open { transform: translateY(0); }
+    .drawer-grp {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 12px 0 6px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .drawer-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
     .drawer-grid button {
       text-align: left;
       padding: 9px 11px;
@@ -300,21 +539,26 @@
       }
       #mobile button.on { color: var(--accent); font-weight: 600; background: var(--soft); }
     }
-    @media (prefers-reduced-motion: reduce) { .track { animation: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .track, .live-dot { animation: none; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
 <body>
-  <!-- Compact Live Market Tape -->
+  <!-- Live Market Tape -->
   <div class="tape">
-    <button class="state" id="tapeToggle" onclick="toggleTape()">Live prices</button>
+    <button class="state" id="tapeToggle" onclick="toggleTape()"><span class="live-dot" id="liveDot"></span>Live prices</button>
     <div class="run">
       <div class="track" id="tkTrack"><span class="tk-item"><span class="tk-n">Loading live prices...</span></span></div>
     </div>
   </div>
 
-  <!-- Institutional Top Header -->
+  <!-- Animated Top Header -->
   <header>
-    <button id="menuBtn" aria-controls="side" aria-expanded="true" onclick="toggleSide()">Menu</button>
+    <button id="menuBtn" aria-label="Toggle navigation" aria-controls="side" aria-expanded="true" onclick="toggleSide()" title="Toggle Navigation">
+      <span class="hb"><i></i><i></i><i></i></span>
+    </button>
     <div class="brand" onclick="openMarketAsset('stocks')">
       AbhayQuant
       <small>Equity Research &amp; Algo · by Abhay Thakur</small>
@@ -328,9 +572,10 @@
       <button id="stratBtn" onclick="toggleStrategy()" title="Active strategy: S2 (click to switch)">S2</button>
       <button id="themeBtn" onclick="toggleTheme()">Light</button>
     </div>
+    <div class="nav-prog" id="navProg"></div>
   </header>
 
-  <!-- Sidebar + Keep-Alive Seamless Viewport -->
+  <!-- Compact Animated Hover-Dropdown Sidebar + Seamless Viewport -->
   <div class="shell">
     <nav id="side" aria-label="Main"></nav>
     <main class="viewport" id="viewport">
@@ -364,7 +609,7 @@
     <button data-mob="advisor" onclick="openTop('advisor')">AskBot</button>
   </nav>
 
-  <!-- Mobile Explore Drawer -->
+  <!-- Mobile Animated Slide-Up Drawer -->
   <div id="drawerBackdrop" onclick="closeDrawer()"></div>
   <div id="drawer" aria-label="All sections"></div>
 
@@ -385,7 +630,7 @@
     }
 
     const NAV_GROUPS = [
-      ["Markets", [
+      ["markets", "Markets", "var(--grp-markets)", [
         ["stocks", "Stocks"],
         ["us", "US Stocks"],
         ["mf", "Mutual Funds"],
@@ -396,7 +641,7 @@
         ["sif", "SIF"],
         ["products", "Market Products"],
       ]],
-      ["Research", [
+      ["research", "Research", "var(--grp-research)", [
         ["screener", "Screener"],
         ["compare", "Compare"],
         ["sectors", "Sector Leaders"],
@@ -406,7 +651,7 @@
         ["analysts", "Analyst Calls"],
         ["reports", "Research Reports"],
       ]],
-      ["Tools", [
+      ["tools", "Tools", "var(--grp-tools)", [
         ["algo", "Algo"],
         ["advisor", "AskBot"],
       ]],
@@ -455,12 +700,26 @@
     } catch (e) {}
 
     let ACTIVE_KEY = "stocks";
+    let OPEN_GRP = null; // Starts compact — expands smoothly on hover or click!
     let TAPE_PAUSED = false;
+
+    function pulseProgress() {
+      const bar = document.getElementById("navProg");
+      if (!bar) return;
+      bar.classList.remove("done");
+      bar.classList.add("run");
+      clearTimeout(window._progT);
+      window._progT = setTimeout(() => {
+        bar.classList.remove("run");
+        bar.classList.add("done");
+      }, 420);
+    }
 
     function toggleTape() {
       TAPE_PAUSED = !TAPE_PAUSED;
       document.getElementById("tkTrack").classList.toggle("paused", TAPE_PAUSED);
-      document.getElementById("tapeToggle").textContent = TAPE_PAUSED ? "Resume tape" : "Live prices";
+      document.getElementById("liveDot").classList.toggle("paused", TAPE_PAUSED);
+      document.getElementById("tapeToggle").innerHTML = `<span class="live-dot ${TAPE_PAUSED ? "paused" : ""}" id="liveDot"></span>${TAPE_PAUSED ? "Paused" : "Live prices"}`;
     }
 
     function applyShellTheme(t) {
@@ -489,6 +748,7 @@
         sb.title = `Active strategy: ${ACTIVE_STRAT} (click to switch)`;
       }
       if (broadcast) {
+        pulseProgress();
         document.querySelectorAll(".tab-frame").forEach(fr => {
           try { if (fr.contentWindow) fr.contentWindow.postMessage({ type: "AQ_STRATEGY", strategy: ACTIVE_STRAT }, "*"); } catch (e) {}
         });
@@ -499,22 +759,54 @@
     function setSide(open) {
       SIDE_OPEN = !!open;
       document.documentElement.classList.toggle("noside", !SIDE_OPEN);
-      document.getElementById("menuBtn").setAttribute("aria-expanded", String(SIDE_OPEN));
+      const mb = document.getElementById("menuBtn");
+      if (mb) {
+        mb.setAttribute("aria-expanded", String(SIDE_OPEN));
+        mb.classList.toggle("is-open", SIDE_OPEN);
+      }
       try { localStorage.setItem("aq-side", String(SIDE_OPEN)); } catch (e) {}
     }
     function toggleSide() { setSide(!SIDE_OPEN); }
 
+    function setOpenGroup(gid) {
+      OPEN_GRP = gid;
+      document.querySelectorAll("#side .nav-grp").forEach(el => {
+        el.classList.toggle("open", el.dataset.grp === gid);
+      });
+    }
+
     function renderNav(activeKey) {
       ACTIVE_KEY = activeKey;
-      document.getElementById("side").innerHTML = NAV_GROUPS.map(([grp, items]) =>
-        `<div class="group">${grp}</div>` +
-        items.map(([id, lbl]) => `<button class="nav-item ${id === activeKey ? "on" : ""}" onclick="navigate('${id}')">${lbl}</button>`).join("")
-      ).join("") + `<div class="side-foot">For information only.<br/>Not investment advice.</div>`;
+      const sideEl = document.getElementById("side");
+      sideEl.innerHTML =
+        `<div class="side-hint">Hover a section to expand</div>` +
+        NAV_GROUPS.map(([gid, title, col, items]) => {
+          const hasAct = items.some(([id]) => id === activeKey);
+          const isOpen = OPEN_GRP === gid;
+          return `<div class="nav-grp ${isOpen ? "open" : ""} ${hasAct ? "has-active" : ""}" data-grp="${gid}"
+                       onmouseenter="setOpenGroup('${gid}')"
+                       onclick="if(event.target.closest('.grp-head')) setOpenGroup(OPEN_GRP==='${gid}'?null:'${gid}')">
+            <button type="button" class="grp-head">
+              <span class="grp-dot"></span>
+              <span class="grp-title">${title}</span>
+              <span class="grp-cnt">${items.length}</span>
+              <span class="grp-chev">&#9656;</span>
+            </button>
+            <div class="grp-list"><div class="grp-inner">
+              ${items.map(([id, lbl]) => `<button type="button" class="nav-item ${id === activeKey ? "on" : ""}" onclick="navigate('${id}')">${lbl}</button>`).join("")}
+            </div></div>
+          </div>`;
+        }).join("") +
+        `<div class="side-foot">For information only.<br/>Not investment advice.</div>`;
 
+      // Collapse smoothly when mouse leaves the sidebar area (saves visual clutter!)
+      sideEl.onmouseleave = () => setOpenGroup(null);
+
+      // Mobile Explore Drawer (all 3 groups highlighted cleanly with color dots!)
       document.getElementById("drawer").innerHTML =
-        `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b>All Sections</b><button onclick="closeDrawer()">Close</button></div>` +
-        NAV_GROUPS.map(([grp, items]) =>
-          `<div class="group" style="padding-left:0;">${grp}</div><div class="drawer-grid">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><b>Explore AbhayQuant</b><button onclick="closeDrawer()">Close</button></div>` +
+        NAV_GROUPS.map(([gid, title, col, items]) =>
+          `<div class="drawer-grp" style="color:${col};"><span style="width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;"></span>${title}</div><div class="drawer-grid">` +
           items.map(([id, lbl]) => `<button class="${id === activeKey ? "on" : ""}" onclick="closeDrawer();navigate('${id}')">${lbl}</button>`).join("") +
           `</div>`
         ).join("");
@@ -536,6 +828,7 @@
       document.querySelectorAll(".tab-frame").forEach(f => f.classList.toggle("active", f.id === `frame-${frameKey}`));
       const fr = document.getElementById(`frame-${frameKey}`);
       if (!fr) return;
+      pulseProgress();
       if (customSrc) {
         const sep = customSrc.includes("?") ? "&" : "?";
         fr.src = `${customSrc}${sep}embed=1&theme=${THEME}&strat=${ACTIVE_STRAT}`;
@@ -553,6 +846,7 @@
 
     function navigate(key, customSrc = null) {
       if (!FRAME_URLS[key]) key = "stocks";
+      OPEN_GRP = null; // Collapse smoothly after picking a page
       renderNav(key);
       _activateFrame(key, customSrc);
       try { window.history.replaceState({}, "", `#${key}`); } catch (e) {}
@@ -586,7 +880,7 @@
       });
     });
 
-    // Global Search Autocomplete (universal across NSE/BSE/US/Indices/Crypto!)
+    // Global Search Autocomplete
     let G_TIMER = null;
     function onGlobalSearch() {
       clearTimeout(G_TIMER);
