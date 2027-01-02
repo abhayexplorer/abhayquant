@@ -89,16 +89,31 @@
   <main class="wrap">
     <div class="card">
       <h2>Portfolio X-Ray &amp; Overlap Analyzer</h2>
-      <div class="dim">Import a Zerodha / Groww CSV or enter holdings below to audit sector concentration, duplicate/ETF overlap, Regular-vs-Direct fee drag, portfolio quality score, and FY ₹1.25L LTCG tax-loss harvesting opportunities.</div>
+      <div class="dim">Upload a <b>CAMS / KFintech CAS PDF</b> (password-protected or plain), import a <b>Zerodha / Groww CSV</b>, paste CAS text, or edit holdings below. Statements &amp; passwords are processed <b>in memory only — never stored</b>.</div>
+
+      <div style="margin-top:12px;padding:12px 14px;border:1px dashed var(--accent);border-radius:8px;background:var(--sub);display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <label class="btn primary" style="cursor:pointer;">
+          Upload CAS PDF / CSV
+          <input id="casFile" type="file" accept=".pdf,.csv,.txt,application/pdf,text/csv" style="display:none;" onchange="onStatementSelected(this)" />
+        </label>
+        <input id="casPwd" class="inp" type="password" autocomplete="off" style="max-width:210px;" placeholder="PDF Password (if locked)" />
+        <button class="btn" id="casImportBtn" style="display:none;" onclick="submitSelectedFile()">Unlock &amp; Import</button>
+        <button class="btn" onclick="togglePasteBox()">Paste CAS Text</button>
+        <span id="casFileName" class="dim" style="font-size:12px;"></span>
+      </div>
+
+      <div id="pasteBox" style="display:none;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--sub);">
+        <textarea id="casPaste" class="inp" rows="4" placeholder="Paste text copied from your CAMS / KFintech CAS PDF (must include ISIN & Closing Unit Balance) or CSV rows..."></textarea>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="btn primary" onclick="importPastedCas()">Parse &amp; Import Text</button>
+          <button class="btn" onclick="togglePasteBox()">Close</button>
+        </div>
+      </div>
 
       <div class="btn-row">
         <button class="btn primary" id="runBtn" onclick="runXray()">Run Portfolio X-Ray</button>
         <button class="btn" onclick="addRow()">+ Add Holding</button>
         <button class="btn" onclick="loadSample()">Load Sample Portfolio</button>
-        <label class="btn" style="cursor:pointer;">
-          Upload CSV (Zerodha / Groww)
-          <input type="file" accept=".csv,text/csv" style="display:none;" onchange="onCsvUpload(this)" />
-        </label>
         <span id="statusTxt" class="dim" style="margin-left:auto;"></span>
       </div>
 
@@ -171,29 +186,87 @@
     function addRow() { ROWS.push({ symbol: "", qty: 10, avg_price: 0, plan: "direct" }); saveRows(); renderEdit(); }
     function loadSample() { ROWS = SAMPLE.map(x => ({ ...x })); saveRows(); renderEdit(); runXray(); }
 
-    async function onCsvUpload(input) {
+    let PENDING_FILE = null;
+
+    function togglePasteBox() {
+      const el = document.getElementById("pasteBox");
+      el.style.display = el.style.display === "none" ? "block" : "none";
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const s = String(reader.result || "");
+          resolve(s.includes(",") ? s.split(",")[1] : s);
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function onStatementSelected(input) {
       const f = input.files && input.files[0];
       if (!f) return;
-      const text = await f.text();
-      document.getElementById("statusTxt").textContent = "Parsing CSV…";
+      PENDING_FILE = f;
+      document.getElementById("casFileName").textContent = `Selected: ${f.name}`;
+      document.getElementById("casImportBtn").style.display = "inline-block";
+      submitSelectedFile();
+    }
+
+    async function submitSelectedFile() {
+      if (!PENDING_FILE) return;
+      const pwd = document.getElementById("casPwd").value || "";
+      document.getElementById("statusTxt").textContent = `Parsing ${PENDING_FILE.name} in memory…`;
       try {
-        const res = await fetch("/api/portfolio-xray/parse-csv", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ csv_text: text }),
+        const b64 = await fileToBase64(PENDING_FILE);
+        const res = await fetch("/api/portfolio-xray/parse-cas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: PENDING_FILE.name, content_b64: b64, password: pwd }),
         });
         const d = await res.json();
-        if (d.holdings && d.holdings.length) {
-          ROWS = d.holdings;
-          saveRows(); renderEdit();
-          document.getElementById("statusTxt").textContent = `Imported ${ROWS.length} holdings.`;
-          runXray();
-        } else {
-          document.getElementById("statusTxt").textContent = "No valid rows found in CSV.";
+        if (!d.ok) {
+          document.getElementById("statusTxt").innerHTML = `<span class="r">${esc(d.error || "Import failed.")}</span>`;
+          if (d.password_required) document.getElementById("casPwd").focus();
+          return;
         }
+        applyImportedHoldings(d.holdings, d.source || "Statement");
       } catch (e) {
-        document.getElementById("statusTxt").textContent = "CSV parse error.";
+        document.getElementById("statusTxt").innerHTML = `<span class="r">Upload error: ${esc(e.message)}</span>`;
       }
-      input.value = "";
+    }
+
+    async function importPastedCas() {
+      const txt = document.getElementById("casPaste").value.trim();
+      if (!txt) return;
+      document.getElementById("statusTxt").textContent = "Parsing pasted statement…";
+      try {
+        const res = await fetch("/api/portfolio-xray/parse-cas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ raw_text: txt }),
+        });
+        const d = await res.json();
+        if (!d.ok) {
+          document.getElementById("statusTxt").innerHTML = `<span class="r">${esc(d.error || "Could not parse text.")}</span>`;
+          return;
+        }
+        document.getElementById("pasteBox").style.display = "none";
+        applyImportedHoldings(d.holdings, d.source || "CAS Text");
+      } catch (e) {
+        document.getElementById("statusTxt").innerHTML = `<span class="r">Parse error: ${esc(e.message)}</span>`;
+      }
+    }
+
+    function applyImportedHoldings(newRows, srcLabel) {
+      if (!newRows || !newRows.length) return;
+      ROWS = newRows;
+      saveRows();
+      renderEdit();
+      document.getElementById("statusTxt").innerHTML = `<span class="g">Imported <b>${ROWS.length}</b> holding(s) from ${esc(srcLabel)}.</span>`;
+      document.getElementById("casPwd").value = "";
+      runXray();
     }
 
     async function runXray() {
@@ -239,8 +312,13 @@
 
       const actHtml = (d.actions || []).map(a => `<div class="alert-item act">${esc(a)}</div>`).join("");
 
-      const holdHtml = (d.holdings || []).map(h => `<tr>
-        <td><b>${esc(h.symbol)}</b><div class="dim" style="font-size:11px;">${esc((h.name || "").slice(0, 26))} · ${esc(h.sector)}</div></td>
+      const holdHtml = (d.holdings || []).map(h => {
+        const isMf = h.asset_type === "mf";
+        const subMeta = isMf
+          ? `${esc((h.name || "").slice(0, 42))} · ${esc(h.plan === 'direct' ? 'Direct' : 'Regular')} · ${esc(h.registrar || 'CAMS')}${h.advisor ? ' · ' + esc(h.advisor) : ''}`
+          : `${esc((h.name || "").slice(0, 26))} · ${esc(h.sector)}`;
+        return `<tr>
+        <td><b>${esc(isMf ? (h.name || h.symbol).slice(0, 32) : h.symbol)}</b>${isMf ? ` <span class="pill">MF</span>` : ''}<div class="dim" style="font-size:11px;">${subMeta}${isMf && h.isin ? ' · ' + esc(h.isin) : ''}</div></td>
         <td>${h.weight_pct.toFixed(1)}%</td>
         <td>${h.qty}</td>
         <td>${h.price.toFixed(2)}</td>
@@ -249,7 +327,8 @@
         <td>${h.pe != null ? Number(h.pe).toFixed(1) + 'x' : '—'}</td>
         <td>${h.quality_score != null ? h.quality_score : '—'}</td>
         <td style="text-align:left;">${(h.flags || []).length ? h.flags.map(fl => `<span class="pill ${fl.includes('Fee') || fl.includes('Low') ? 'a' : 'r'}">${esc(fl)}</span>`).join("") : '<span class="pill g">Clean</span>'}</td>
-      </tr>`).join("");
+      </tr>`;
+      }).join("");
 
       document.getElementById("resultsWrap").innerHTML = `
         <div class="kpis">

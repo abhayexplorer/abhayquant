@@ -80,14 +80,16 @@ def parse_portfolio_csv(csv_text: str) -> List[dict]:
         avg_s = _pick(row, ("avg. cost", "avg cost", "avg_price", "average price", "buy price", "cost price", "avg price"))
         if not sym:
             continue
-        try:
-            qty = float(re.sub(r"[,₹$Rs.\s]", "", qty_s) or 0)
-        except Exception:
-            qty = 0.0
-        try:
-            avg_price = float(re.sub(r"[,₹$Rs.\s]", "", avg_s) or 0)
-        except Exception:
-            avg_price = 0.0
+        def _clean_num(val: str) -> float:
+            s = str(val or "").replace("INR", "").replace("Rs.", "").replace("Rs", "").replace("₹", "").replace("$", "").replace(",", "").strip()
+            s = re.sub(r"\s+", "", s)
+            try:
+                return float(s)
+            except Exception:
+                return 0.0
+
+        qty = _clean_num(qty_s)
+        avg_price = _clean_num(avg_s)
         if qty <= 0:
             continue
         plan_s = _pick(row, ("plan", "type")).lower()
@@ -140,14 +142,32 @@ def analyze_portfolio_xray(
     raw_seen: Dict[str, int] = {}
     cleaned: List[dict] = []
     for h in holdings or []:
-        sym = normalize_holding_symbol(h.get("symbol") or "")
+        raw_sym = str(h.get("symbol") or "").strip()
+        is_mf = str(h.get("asset_type") or "").lower() == "mf" or raw_sym.upper().startswith("INF")
+        sym = raw_sym.upper() if is_mf else normalize_holding_symbol(raw_sym)
         qty = float(h.get("qty") or 0)
         avg = float(h.get("avg_price") or 0)
         plan = str(h.get("plan") or "direct").lower()
         if not sym or qty <= 0:
             continue
         raw_seen[sym] = raw_seen.get(sym, 0) + 1
-        cleaned.append({"symbol": sym, "qty": qty, "avg_price": max(0.0, avg), "plan": plan})
+        rec = {
+            "symbol": sym,
+            "qty": qty,
+            "avg_price": max(0.0, avg),
+            "plan": plan,
+            "asset_type": "mf" if is_mf else "equity",
+            "name": h.get("name") or "",
+            "sector": h.get("sector") or "",
+            "price": float(h.get("price") or 0),
+            "cost_value": float(h.get("cost_value") or 0),
+            "market_value": float(h.get("market_value") or 0),
+            "isin": h.get("isin") or "",
+            "registrar": h.get("registrar") or "",
+            "advisor": h.get("advisor") or "",
+            "nav_date": h.get("nav_date") or "",
+        }
+        cleaned.append(rec)
 
     if not cleaned:
         return {"error": "No valid holdings provided.", "holdings": [], "summary": {}}
@@ -167,10 +187,14 @@ def analyze_portfolio_xray(
             if item["plan"] == "regular":
                 prev["plan"] = "regular"
 
-    syms = list(merged.keys())
-    with ThreadPoolExecutor(max_workers=min(6, max(1, len(syms)))) as pool:
-        fetched_list = list(pool.map(fn, syms))
-    meta_map = dict(zip(syms, fetched_list))
+    # Fetch fundamentals ONLY for equity/ETF rows (CAS Mutual Funds already carry exact NAV & value!)
+    eq_syms = [s for s, it in merged.items() if it.get("asset_type") != "mf"]
+    if eq_syms:
+        with ThreadPoolExecutor(max_workers=min(6, max(1, len(eq_syms)))) as pool:
+            fetched_list = list(pool.map(fn, eq_syms))
+        meta_map = dict(zip(eq_syms, fetched_list))
+    else:
+        meta_map = {}
 
     rows: List[dict] = []
     total_cost = 0.0
@@ -186,6 +210,61 @@ def analyze_portfolio_xray(
             duplicate_warnings.append(f"Duplicate entry detected for {sym} ({cnt} lines) — automatically merged.")
 
     for sym, item in merged.items():
+        if item.get("asset_type") == "mf":
+            qty = item["qty"]
+            price = item["price"] if item["price"] > 0 else (item["market_value"] / qty if qty > 0 else item["avg_price"])
+            avg = item["avg_price"] if item["avg_price"] > 0 else (item["cost_value"] / qty if qty > 0 else price)
+            cost = item["cost_value"] if item["cost_value"] > 0 else qty * avg
+            val = item["market_value"] if item["market_value"] > 0 else qty * price
+            pnl = val - cost
+            pnl_pct = ((val / cost) - 1.0) * 100.0 if cost > 0 else 0.0
+            sector = item.get("sector") or "Mutual Funds (Other)"
+            currency = "INR"
+            name_out = item.get("name") or sym
+            f = {}
+            v = {}
+            total_cost += cost
+            total_value += val
+            sector_totals[sector] = sector_totals.get(sector, 0.0) + val
+            if item["plan"] == "regular":
+                regular_value += val
+            if pnl > 0:
+                total_ltcg_gain += pnl
+            elif pnl < 0:
+                total_loss += abs(pnl)
+            flags = []
+            if item["plan"] == "regular":
+                flags.append("Regular Plan Fee Drag")
+            if pnl_pct <= -20.0:
+                flags.append("Steep Loss (-20%+)")
+            rows.append({
+                "symbol": sym,
+                "name": name_out,
+                "sector": sector,
+                "asset_type": "mf",
+                "isin": item.get("isin") or sym,
+                "registrar": item.get("registrar") or "CAMS",
+                "advisor": item.get("advisor") or "",
+                "nav_date": item.get("nav_date") or "",
+                "currency": currency,
+                "qty": round(qty, 3),
+                "avg_price": round(avg, 2),
+                "price": round(price, 2),
+                "cost": round(cost, 2),
+                "value": round(val, 2),
+                "pnl": round(pnl, 2),
+                "pnl_pct": round(pnl_pct, 2),
+                "pe": None,
+                "roe_pct": None,
+                "debt_to_equity": None,
+                "fair_value": None,
+                "upside_pct": None,
+                "quality_score": 78 if item["plan"] == "direct" else 62,
+                "plan": item["plan"],
+                "flags": flags,
+            })
+            continue
+
         d = meta_map.get(sym) or {}
         f = d.get("fundamentals") or {}
         v = d.get("valuation") or {}
@@ -228,6 +307,7 @@ def analyze_portfolio_xray(
             "symbol": sym,
             "name": d.get("name") or sym,
             "sector": sector,
+            "asset_type": "equity",
             "currency": currency,
             "qty": round(qty, 4),
             "avg_price": round(avg, 2),

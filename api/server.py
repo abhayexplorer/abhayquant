@@ -91,6 +91,7 @@ from src.report_exporter import (
 )
 from src.pitch_deck import build_pitch_deck_pdf_bytes
 from src.portfolio_xray import analyze_portfolio_xray, parse_portfolio_csv
+from src.cams_parser import parse_cams_pdf_bytes, parse_cams_text
 from src.red_flag_scanner import scan_governance_red_flags
 from src.watchlist_alerts import evaluate_watchlist_alerts
 from src.fii_dii import get_fii_dii_dashboard
@@ -731,6 +732,13 @@ class PortfolioCsvRequest(BaseModel):
     csv_text: str = ""
 
 
+class CasImportRequest(BaseModel):
+    filename: str = ""
+    content_b64: str = ""
+    password: str = ""
+    raw_text: str = ""
+
+
 class WatchlistCheckRequest(BaseModel):
     items: List[dict] = Field(default_factory=list)
 
@@ -744,6 +752,46 @@ def portfolio_xray_page() -> str:
 @app.post("/api/portfolio-xray/parse-csv")
 def api_portfolio_parse_csv(req: PortfolioCsvRequest) -> dict:
     return {"holdings": parse_portfolio_csv(req.csv_text)}
+
+
+@app.post("/api/portfolio-xray/parse-cas")
+def api_portfolio_parse_cas(req: CasImportRequest) -> dict:
+    """Parse CAMS / KFintech CAS PDF (encrypted or plain), CSV, or pasted CAS text in memory."""
+    import base64
+
+    if (req.raw_text or "").strip():
+        txt = req.raw_text.strip()
+        mf_rows = parse_cams_text(txt)
+        if mf_rows:
+            return {"ok": True, "source": "CAS Text", "count": len(mf_rows), "holdings": mf_rows}
+        csv_rows = parse_portfolio_csv(txt)
+        if csv_rows:
+            return {"ok": True, "source": "CSV Text", "count": len(csv_rows), "holdings": csv_rows}
+        return {"ok": False, "error": "Could not detect any CAMS/KFintech CAS schemes or CSV rows in pasted text.", "holdings": []}
+
+    if not req.content_b64:
+        return {"ok": False, "error": "No file content received.", "holdings": []}
+
+    try:
+        raw_bytes = base64.b64decode(req.content_b64)
+    except Exception:
+        return {"ok": False, "error": "Invalid base64 upload payload.", "holdings": []}
+
+    fname = (req.filename or "").lower()
+    if fname.endswith(".pdf") or raw_bytes[:5] == b"%PDF-":
+        res = parse_cams_pdf_bytes(raw_bytes, password=req.password or "")
+        res["source"] = "CAMS/KFintech CAS PDF"
+        return res
+
+    # Treat .csv / .txt
+    decoded = raw_bytes.decode("utf-8", errors="replace")
+    mf_rows = parse_cams_text(decoded)
+    if mf_rows:
+        return {"ok": True, "source": "CAS Statement Text", "count": len(mf_rows), "holdings": mf_rows}
+    csv_rows = parse_portfolio_csv(decoded)
+    if csv_rows:
+        return {"ok": True, "source": "CSV File", "count": len(csv_rows), "holdings": csv_rows}
+    return {"ok": False, "error": "No valid CAMS/KFintech Mutual Fund holdings or CSV rows found.", "holdings": []}
 
 
 @app.post("/api/portfolio-xray/analyze")
