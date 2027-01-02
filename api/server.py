@@ -83,6 +83,12 @@ from src.recommendations import get_market_recommendations
 from src.sector_leaders import get_sector_leaders
 from src.analyst_hub import analyze_stock_analysts, get_analyst_dashboard
 from src.research_reports import get_research_dashboard, search_stock_research_reports
+from src.report_exporter import (
+    DEFAULT_SECTIONS as EXPORT_DEFAULT_SECTIONS,
+    build_stock_excel_bytes,
+    build_stock_pdf_bytes,
+    collect_stock_export_bundle,
+)
 from src.fii_dii import get_fii_dii_dashboard
 from src.screener_engine import filter_screener_rows, get_screener_dataset
 from src.ai_assistant import ask_ai_assistant
@@ -145,6 +151,7 @@ REC_PATH = Path(__file__).resolve().parent / "recommendations.html"
 SECTOR_LEADERS_PATH = Path(__file__).resolve().parent / "sector_leaders.html"
 ANALYST_PATH = Path(__file__).resolve().parent / "analyst_calls.html"
 RESEARCH_PATH = Path(__file__).resolve().parent / "research_reports.html"
+EXPORT_PATH = Path(__file__).resolve().parent / "export.html"
 FII_DII_PATH = Path(__file__).resolve().parent / "fii_dii.html"
 SCREENER_PATH = Path(__file__).resolve().parent / "screener.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
@@ -676,6 +683,77 @@ def api_research_reports_stock(
         return search_stock_research_reports(symbol=symbol, name=name, force_refresh=refresh)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/export", response_class=HTMLResponse)
+def export_page() -> str:
+    """Dedicated Full-Stock PDF & Excel Export Center (line charts only)."""
+    return EXPORT_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/export/preview")
+def api_export_preview(symbol: str = Query("SBIN.NS"), style: str = Query("longterm")) -> dict:
+    bundle = collect_stock_export_bundle(symbol=symbol, style=style, capital=100_000.0)
+    fd = bundle.get("fundamentals_data") or {}
+    f = fd.get("fundamentals") or {}
+    v = fd.get("valuation") or {}
+    s = fd.get("summary") or {}
+    rad = bundle.get("radar") or {}
+    return {
+        "symbol": bundle["symbol"],
+        "name": bundle["name"],
+        "sector": fd.get("sector"),
+        "currency": bundle["currency"],
+        "price": f.get("price"),
+        "fair_value": v.get("median_fair_value") or v.get("composite_fair_value"),
+        "upside_pct": v.get("upside_downside_pct"),
+        "rating": s.get("rating") or v.get("verdict"),
+        "view": f"{rad.get('view')} ({rad.get('score')}/100)" if rad.get("available") else None,
+        "buy_verdict": rad.get("buy_verdict") if rad.get("available") else None,
+        "models_count": len(v.get("models") or []),
+        "reports_count": len(bundle.get("reports") or []),
+    }
+
+
+def _parse_export_sections(raw: str) -> dict:
+    if not raw:
+        return dict(EXPORT_DEFAULT_SECTIONS)
+    chosen = {x.strip().lower() for x in raw.split(",") if x.strip()}
+    return {k: (k in chosen) for k in EXPORT_DEFAULT_SECTIONS}
+
+
+@app.get("/api/export/pdf")
+def api_export_pdf(
+    symbol: str = Query("SBIN.NS"),
+    style: str = Query("longterm"),
+    capital: float = Query(100_000.0, gt=0),
+    sections: str = Query(""),
+) -> Response:
+    bundle = collect_stock_export_bundle(symbol=symbol, style=style, capital=capital)
+    pdf_bytes = build_stock_pdf_bytes(bundle, sections=_parse_export_sections(sections))
+    safe = "".join(c if (c.isalnum() or c in "_-") else "_" for c in bundle["symbol"])
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="AbhayQuant_{safe}_Report.pdf"'},
+    )
+
+
+@app.get("/api/export/excel")
+def api_export_excel(
+    symbol: str = Query("SBIN.NS"),
+    style: str = Query("longterm"),
+    capital: float = Query(100_000.0, gt=0),
+    sections: str = Query(""),
+) -> Response:
+    bundle = collect_stock_export_bundle(symbol=symbol, style=style, capital=capital)
+    xlsx_bytes = build_stock_excel_bytes(bundle, sections=_parse_export_sections(sections))
+    safe = "".join(c if (c.isalnum() or c in "_-") else "_" for c in bundle["symbol"])
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="AbhayQuant_{safe}_Report.xlsx"'},
+    )
 
 
 @app.get("/fii-dii", response_class=HTMLResponse)

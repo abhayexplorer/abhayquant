@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Export PDF &amp; Excel</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f161d; --card: #16202a; --sub: #0f161d;
+      --line: #2a3743; --text: #e8edf2; --dim: #9babb9;
+      --accent: #62a8f5; --soft: #1b3149; --up: #4cc38a; --down: #f27d7d; --mid: #e5b04c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 16px 18px 56px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 14px; }
+    h2 { margin: 0 0 4px; font-size: 19px; font-weight: 700; }
+    h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+    .dim { color: var(--dim); font-size: 13px; }
+    .g { color: var(--up); } .r { color: var(--down); } .a { color: var(--mid); }
+
+    .search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .ac-wrap { position: relative; flex: 1; min-width: 240px; }
+    .inp, .sel {
+      padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--sub); color: var(--text); font-size: 14px; outline: none; font-family: inherit;
+    }
+    .inp { width: 100%; }
+    .ac-drop {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 80;
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      max-height: 290px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.4);
+    }
+    .ac-item {
+      padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      cursor: pointer; border-bottom: 1px solid var(--line); font-size: 13px;
+    }
+    .ac-item:hover { background: var(--soft); }
+
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .chip { padding: 4px 11px; border-radius: 99px; font-size: 12px; font-weight: 500; background: var(--card); border: 1px solid var(--line); color: var(--dim); cursor: pointer; }
+    .chip:hover, .chip.active { background: var(--soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+    .sec-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 8px; }
+    @media (max-width: 760px) { .sec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .chk-card {
+      background: var(--sub); border: 1px solid var(--line); border-radius: 8px;
+      padding: 10px 12px; display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12.6px;
+    }
+    .chk-card input { margin-top: 2px; }
+    .chk-card small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+    .kpi .lbl { font-size: 11px; color: var(--dim); }
+    .kpi .val { font-size: 18px; font-weight: 600; margin-top: 2px; }
+    .kpi .sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+    .dl-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    @media (max-width: 640px) { .dl-row { grid-template-columns: 1fr; } }
+    .btn {
+      padding: 12px 18px; border-radius: 8px; border: 1px solid var(--line);
+      background: var(--card); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+      display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-family: inherit;
+    }
+    .btn.pdf { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+    .btn.xlsx { background: var(--up); border-color: var(--up); color: #0f161d; }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .status-line { margin-top: 10px; font-size: 12.8px; color: var(--dim); min-height: 20px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="card">
+      <h2>Export Full Stock Report (PDF &amp; Excel)</h2>
+      <div class="dim">Search any Indian (NSE/BSE) or US stock to download its complete research report — fundamentals, 8 valuation models, financials, peer comparison, Trend-Change Radar, backtest proof, archived research reports, and clean <b>line charts only</b>.</div>
+
+      <div class="search-row">
+        <div class="ac-wrap">
+          <input id="expSearch" class="inp" type="text" autocomplete="off" value="State Bank of India (SBIN.NS)"
+                 placeholder="Search ANY stock (e.g. SBIN, RELIANCE, HDFCBANK, TCS, NVDA, AAPL)"
+                 onfocus="this.select()"
+                 oninput="onExpSearch()"
+                 onkeydown="if(event.key==='Enter'){submitSearch();}" />
+          <div id="expDrop" class="ac-drop"></div>
+        </div>
+        <select id="expStyle" class="sel" onchange="loadPreview()">
+          <option value="longterm" selected>Long-Term (Positional)</option>
+          <option value="swing">Swing (Days to Weeks)</option>
+          <option value="intraday">Intraday (Same Day)</option>
+        </select>
+        <input id="expCap" class="inp" style="width:130px; flex:none;" type="number" value="100000" min="1000" step="1000" title="Capital for position sizing & backtest" />
+        <button class="btn" style="padding:9px 14px;" onclick="loadPreview()">Preview</button>
+      </div>
+
+      <div class="chips">
+        <span class="chip" onclick="pickStock('SBIN.NS','State Bank of India')">SBIN</span>
+        <span class="chip" onclick="pickStock('RELIANCE.NS','Reliance Industries')">RELIANCE</span>
+        <span class="chip" onclick="pickStock('HDFCBANK.NS','HDFC Bank')">HDFCBANK</span>
+        <span class="chip" onclick="pickStock('ICICIBANK.NS','ICICI Bank')">ICICIBANK</span>
+        <span class="chip" onclick="pickStock('TCS.NS','TCS')">TCS</span>
+        <span class="chip" onclick="pickStock('INFY.NS','Infosys')">INFY</span>
+        <span class="chip" onclick="pickStock('NVDA','NVIDIA Corp')">NVDA</span>
+        <span class="chip" onclick="pickStock('AAPL','Apple Inc')">AAPL</span>
+        <span class="chip" onclick="pickStock('MSFT','Microsoft Corp')">MSFT</span>
+      </div>
+    </div>
+
+    <!-- LIVE PREVIEW -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <h3 id="prevTitle" style="margin:0;">Preview — SBIN.NS</h3>
+        <span class="dim" id="prevSub">Loading snapshot…</span>
+      </div>
+      <div class="kpis" id="prevKpis">
+        <div class="kpi"><div class="lbl">Live Price</div><div class="val">—</div><div class="sub">Snapshot</div></div>
+        <div class="kpi"><div class="lbl">Median Fair Value</div><div class="val">—</div><div class="sub">8-Model Valuation</div></div>
+        <div class="kpi"><div class="lbl">Market View</div><div class="val">—</div><div class="sub">Trend-Change Radar</div></div>
+        <div class="kpi"><div class="lbl">Research Reports</div><div class="val">—</div><div class="sub">All-time archive</div></div>
+      </div>
+    </div>
+
+    <!-- SECTION SELECTOR & DOWNLOAD -->
+    <div class="card">
+      <h3>Choose Sections to Include</h3>
+      <div class="sec-grid">
+        <label class="chk-card"><input type="checkbox" id="sec_summary" checked /><div><b>Summary &amp; Profile</b><small>Business overview, verdict, strengths &amp; risks</small></div></label>
+        <label class="chk-card"><input type="checkbox" id="sec_valuation" checked /><div><b>8-Model Valuation</b><small>DCF, P/E, P/B, EV/EBITDA, Graham &amp; gist</small></div></label>
+        <label class="chk-card"><input type="checkbox" id="sec_financials" checked /><div><b>Financial Statements</b><small>Quarterly, P&amp;L, Balance Sheet &amp; Cash Flow</small></div></label>
+        <label class="chk-card"><input type="checkbox" id="sec_chart" checked /><div><b>Price Line Chart</b><small>180-session Close + 20 &amp; 50 EMA line chart</small></div></label>
+        <label class="chk-card"><input type="checkbox" id="sec_peers" checked /><div><b>Peer Comparison</b><small>Auto-matched sector competitors table</small></div></label>
+        <label class="chk-card"><input type="checkbox" id="sec_radar" checked /><div><b>Trend-Change Radar</b><small>Flip Up/Down triggers, EMAs &amp; 5-Gate check</small></div></label>
+        <label class="chk-card"><input type="checkbox" id="sec_backtest" checked /><div><b>Backtest &amp; Playbook</b><small>Equity line chart, OOS check &amp; 4 scenarios</small></div></label>
+        <label class="chk-card"><input type="checkbox" id="sec_reports" checked /><div><b>Research Reports</b><small>Archived brokerage notes &amp; targets</small></div></label>
+      </div>
+
+      <div class="dl-row">
+        <button class="btn pdf" id="btnPdf" onclick="downloadReport('pdf')">Download PDF Tear-Sheet (.pdf)</button>
+        <button class="btn xlsx" id="btnXlsx" onclick="downloadReport('excel')">Download Excel Workbook (.xlsx)</button>
+      </div>
+      <div class="status-line" id="dlStatus">All charts are clean <b>line charts only</b> (Close + 20/50 EMA &amp; Equity Curve).</div>
+    </div>
+  </main>
+
+  <script>
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))) ? "—" : Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    let CUR = { symbol: "SBIN.NS", name: "State Bank of India" };
+    let TIMER = null;
+
+    function onExpSearch() {
+      clearTimeout(TIMER);
+      const q = document.getElementById("expSearch").value.trim();
+      const drop = document.getElementById("expDrop");
+      if (!q) { drop.style.display = "none"; return; }
+      TIMER = setTimeout(async () => {
+        try {
+          const rows = await (await fetch(`/api/universal-search?${new URLSearchParams({ q, limit: "20" })}`)).json();
+          const f = (rows || []).filter(r => r.market === "INDIA" || r.market === "US");
+          drop.innerHTML = f.length
+            ? f.map(r => `<div class="ac-item" onclick="pickStock('${String(r.symbol).replace(/'/g,"")}','${String(r.name || r.symbol).replace(/'/g,"")}')">
+                <div><b>${esc(r.name)}</b> <span class="dim">${esc(r.symbol)}</span></div>
+                <span class="dim" style="font-size:11px;">${esc(r.exchange || r.market)}</span>
+              </div>`).join("")
+            : `<div class="ac-item" onclick="pickStock('${q.toUpperCase().replace(/'/g,"")}','${q.toUpperCase().replace(/'/g,"")}')">Select <b>${esc(q.toUpperCase())}</b></div>`;
+          drop.style.display = "block";
+        } catch (e) { drop.style.display = "none"; }
+      }, 120);
+    }
+
+    function pickStock(sym, name) {
+      CUR = { symbol: sym, name: name || sym };
+      document.getElementById("expSearch").value = `${name || sym} (${sym})`;
+      document.getElementById("expDrop").style.display = "none";
+      loadPreview();
+    }
+
+    function submitSearch() {
+      const raw = document.getElementById("expSearch").value.trim();
+      if (!raw) return;
+      const m = raw.match(/\(([^)]+)\)\s*$/);
+      const sym = (m ? m[1] : raw).trim().toUpperCase();
+      const nm = m ? raw.replace(/\([^)]+\)\s*$/, "").trim() : sym;
+      pickStock(sym, nm);
+    }
+
+    function sectionParam() {
+      const keys = ["summary", "valuation", "financials", "chart", "peers", "radar", "backtest", "reports"];
+      return keys.filter(k => document.getElementById(`sec_${k}`).checked).join(",") || "summary";
+    }
+
+    async function loadPreview() {
+      const sym = CUR.symbol;
+      const style = document.getElementById("expStyle").value;
+      document.getElementById("prevTitle").textContent = `Preview — ${CUR.name} (${sym})`;
+      document.getElementById("prevSub").textContent = "Fetching live snapshot…";
+      try {
+        const d = await (await fetch(`/api/export/preview?${new URLSearchParams({ symbol: sym, style })}`)).json();
+        document.getElementById("prevTitle").textContent = `Preview — ${d.name || sym} (${d.symbol || sym})`;
+        document.getElementById("prevSub").textContent = `Sector: ${d.sector || "—"} · Ready to export`;
+        const c = d.currency === "USD" ? "$" : "₹";
+        const up = Number(d.upside_pct || 0);
+        document.getElementById("prevKpis").innerHTML = `
+          <div class="kpi"><div class="lbl">Live Price</div><div class="val">${d.price != null ? c + fmt(d.price) : "—"}</div><div class="sub">${esc(d.rating || "")}</div></div>
+          <div class="kpi"><div class="lbl">Median Fair Value</div><div class="val">${d.fair_value != null ? c + fmt(d.fair_value) : "—"}</div><div class="sub ${up >= 0 ? 'g' : 'r'}">${d.upside_pct != null ? (up >= 0 ? "+" : "") + fmt(up, 1) + "% MoS" : "—"}</div></div>
+          <div class="kpi"><div class="lbl">Market View</div><div class="val" style="font-size:15px;">${esc(d.view || "—")}</div><div class="sub">${esc(d.buy_verdict || "")}</div></div>
+          <div class="kpi"><div class="lbl">Data Included</div><div class="val">${d.models_count ?? 0} models</div><div class="sub">${d.reports_count ?? 0} archived reports</div></div>
+        `;
+      } catch (e) {
+        document.getElementById("prevSub").textContent = "Preview unavailable — download still works.";
+      }
+    }
+
+    async function downloadReport(kind) {
+      const btn = document.getElementById(kind === "pdf" ? "btnPdf" : "btnXlsx");
+      const st = document.getElementById("dlStatus");
+      const sym = CUR.symbol;
+      const style = document.getElementById("expStyle").value;
+      const cap = document.getElementById("expCap").value || 100000;
+      const secs = sectionParam();
+      btn.disabled = true;
+      st.textContent = kind === "pdf"
+        ? `Generating full PDF research report with line charts for ${sym}…`
+        : `Generating 8-sheet Excel workbook with native line charts for ${sym}…`;
+      try {
+        const url = `/api/export/${kind}?${new URLSearchParams({ symbol: sym, style, capital: cap, sections: secs })}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+        const blob = await res.blob();
+        const a = document.createElement("a");
+        const href = URL.createObjectURL(blob);
+        const safe = sym.replace(/[^A-Za-z0-9_-]/g, "_");
+        a.href = href;
+        a.download = `AbhayQuant_${safe}_Report.${kind === "pdf" ? "pdf" : "xlsx"}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 2000);
+        st.innerHTML = `<span class="g"><b>Downloaded!</b></span> Saved <b>${a.download}</b> (${Math.round(blob.size / 1024)} KB).`;
+      } catch (e) {
+        st.innerHTML = `<span class="r">Error: ${esc(e.message)}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.addEventListener("click", ev => {
+      if (!ev.target.closest(".ac-wrap")) document.getElementById("expDrop").style.display = "none";
+    });
+
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("symbol")) {
+      const s = qs.get("symbol").toUpperCase();
+      CUR = { symbol: s, name: s };
+      document.getElementById("expSearch").value = s;
+    }
+    loadPreview();
+  </script>
+</body>
+</html>
