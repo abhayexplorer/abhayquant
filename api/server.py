@@ -305,7 +305,7 @@ def api_mf_intel(
     name: str = Query(""),
     amc: str = Query(""),
 ) -> dict:
-    return fetch_mf_intel(code=code, name=name, amc=amc) from exc
+    return fetch_mf_intel(code=code, name=name, amc=amc)
 
 
 @app.get("/api/mf/compare-popular")
