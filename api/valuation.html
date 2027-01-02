@@ -389,12 +389,12 @@
             <div id="searchDrop" class="dropdown"></div>
           </div>
           <select id="pairSel" onchange="loadHub(CURRENT_SYMBOL, false)">
-            <option value="1h_to_15m">Intraday (1h to 15m)</option>
-            <option value="D_to_4h">Short Swing (D to 4h)</option>
-            <option value="W_to_D" selected>Positional (W to D)</option>
-            <option value="3m_W">3 Months (M to W)</option>
-            <option value="6m_W">6 Months (M to W)</option>
-            <option value="12m_W">12 Months (Q to W)</option>
+            <option value="1h_to_15m">Intraday (15m)</option>
+            <option value="D_to_4h">Short Term (4h)</option>
+            <option value="W_to_D" selected>1 Year (Daily)</option>
+            <option value="3m_W">3 Months (Weekly)</option>
+            <option value="6m_W">6 Months (Weekly)</option>
+            <option value="12m_W">12 Months (Weekly)</option>
           </select>
           <button class="btn primary" onclick="submitSearch()">Open Stock</button>
         </div>
@@ -442,24 +442,19 @@
           <div class="card" style="margin:0;">
             <div class="card-head">
               <div>
-                <h3 id="chartTitle">Chart</h3>
+                <h3 id="chartTitle">Price Chart</h3>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <button class="btn sm active-toggle" id="btnToggleCPR" onclick="toggleCPR()">CPR Lines</button>
-                <button class="btn sm active-toggle" id="btnModeTV" onclick="setChartMode('tv')">Candles</button>
-                <button class="btn sm" id="btnModeFib" onclick="setChartMode('fib')">Fib Map</button>
+                <button class="btn sm active-toggle" id="btnToggleEMA" onclick="toggleEMA()">EMA Line</button>
                 <a class="btn sm" id="tvExtLink" href="https://www.tradingview.com/" target="_blank" rel="noopener">Full Chart</a>
               </div>
             </div>
             <div id="tvContainer" class="tv-frame"></div>
-            <div id="fibContainer" style="display:none;"></div>
-            <div id="tradePlanBox"></div>
           </div>
 
           <div style="display:flex;flex-direction:column;gap:14px;">
             <div class="card" style="margin:0;" id="decisionCard"><div class="skel" style="height:170px;"></div></div>
-            <div class="card" style="margin:0;" id="gatesCard"><div class="skel" style="height:200px;"></div></div>
-            <div class="card" style="margin:0;" id="cprCard"></div>
+            <div class="card" style="margin:0;" id="highlightsCard"><div class="skel" style="height:200px;"></div></div>
           </div>
         </div>
       </section>
@@ -620,17 +615,7 @@
 
     let EXCHANGE = "ALL";
     let CURRENT_SYMBOL = "RELIANCE.NS";
-    let CHART_MODE = "tv";
-    let SHOW_CPR = true;
-    let ACTIVE_STRAT = (new URLSearchParams(window.location.search).get("strat") === "S1") ? "S1" : "S2";
-    window.addEventListener("message", ev => {
-      if (ev.data && ev.data.type === "AQ_STRATEGY" && (ev.data.strategy === "S1" || ev.data.strategy === "S2")) {
-        if (ev.data.strategy !== ACTIVE_STRAT) {
-          ACTIVE_STRAT = ev.data.strategy;
-          if (LAST_HUB) renderHub(LAST_HUB);
-        }
-      }
-    });
+    let SHOW_EMA = true;
     let LAST_TV_SYMBOL = "";
     let LAST_HUB = null;
     let ACTIVE_FIN_TAB = "quarters";
@@ -638,6 +623,19 @@
     let GROUP_ROWS = [];
     let SORT_KEY = "upside_downside_pct";
     let SORT_DIR = -1;
+
+    function openExportCenter() {
+      const sym = encodeURIComponent(CURRENT_SYMBOL || "RELIANCE.NS");
+      try {
+        if (window.parent && window.parent !== window && typeof window.parent.openTop === "function") {
+          const fr = window.parent.document.getElementById("frame-export");
+          if (fr) fr.src = `/export?embed=1&symbol=${sym}`;
+          window.parent.openTop("export");
+          return;
+        }
+      } catch (e) {}
+      window.location.href = `/export?symbol=${sym}`;
+    }
 
     function toast(msg, err = false) {
       const el = document.getElementById("toast");
@@ -738,52 +736,13 @@
       });
       cSeries.setData(candles.map(c => ({ time: c.tv_t ?? c.t, open: c.o, high: c.h, low: c.l, close: c.c })));
 
-      // EMA Trend Line
-      const emaData = candles.filter(c => c.ema != null).map(c => ({ time: c.tv_t ?? c.t, value: c.ema }));
-      if (emaData.length > 2) {
-        const emaLine = chart.addLineSeries({ color: "#818cf8", lineWidth: 2, title: "EMA" });
-        emaLine.setData(emaData);
-      }
-
-      // Active Strategy Price Lines (ONLY the selected global strategy — zero clutter!)
-      const cprData = (LAST_HUB && LAST_HUB.technical && (LAST_HUB.technical.cpr_5gates || LAST_HUB.technical.cpr)) || null;
-      if (ACTIVE_STRAT === "S1") {
-        const fColors = {
-          "0.000": ["#38bdf8", "High / TP1"],
-          "0.382": ["#00e696", "Buy Trigger"],
-          "0.500": ["#94a3b8", "Mid"],
-          "0.618": ["#ff4d6d", "Sell Trigger"],
-          "1.000": ["#ffb703", "Low / SL"],
-        };
-        (fibLevels || []).forEach(lv => {
-          if (fColors[lv.ratio]) {
-            cSeries.createPriceLine({
-              price: lv.price,
-              color: fColors[lv.ratio][0],
-              lineWidth: (lv.ratio === "0.382" || lv.ratio === "0.618") ? 2 : 1,
-              lineStyle: (lv.ratio === "0.382" || lv.ratio === "0.618") ? 0 : 2,
-              axisLabelVisible: true,
-              title: fColors[lv.ratio][1],
-            });
-          }
-        });
-      } else if (cprData && cprData.available) {
-        [
-          [cprData.tc, "#a855f7", "TC", 1, 1],
-          [cprData.pivot, "#f59e0b", "P", 2, 2],
-          [cprData.bc, "#a855f7", "BC", 1, 1],
-          [cprData.pdh, "#22c55e", cprData.high_label || "Prev H", 1, 3],
-          [cprData.pdl, "#ef4444", cprData.low_label || "Prev L", 1, 3],
-          [cprData.r1, "#38bdf8", "R1", 1, 2],
-          [cprData.s1, "#fb7185", "S1", 1, 2],
-        ].forEach(([pr, col, ttl, lw, ls]) => {
-          if (pr != null) {
-            cSeries.createPriceLine({
-              price: pr, color: col, lineWidth: lw, lineStyle: ls,
-              axisLabelVisible: true, title: ttl,
-            });
-          }
-        });
+      // Pure Price Chart: optional EMA trend line only (no CPR/Algo/Fib strategy overlays in Markets)
+      if (SHOW_EMA) {
+        const emaData = candles.filter(c => c.ema != null).map(c => ({ time: c.tv_t ?? c.t, value: c.ema }));
+        if (emaData.length > 2) {
+          const emaLine = chart.addLineSeries({ color: "#818cf8", lineWidth: 2, title: "EMA" });
+          emaLine.setData(emaData);
+        }
       }
 
       const last = candles[candles.length - 1];
@@ -809,26 +768,13 @@
       LW_RO.observe(mount);
     }
 
-    function toggleCPR() {
-      SHOW_CPR = !SHOW_CPR;
-      document.getElementById("btnToggleCPR").classList.toggle("active-toggle", SHOW_CPR);
-      if (CHART_MODE === "tv" && LAST_HUB && LAST_HUB.technical) {
+    function toggleEMA() {
+      SHOW_EMA = !SHOW_EMA;
+      const btn = document.getElementById("btnToggleEMA");
+      if (btn) btn.classList.toggle("active-toggle", SHOW_EMA);
+      if (LAST_HUB && LAST_HUB.technical) {
         const d = LAST_HUB.fundamentals || {};
-        mountTradingView(LAST_HUB.technical.candles, LAST_HUB.technical.fib_levels, toTradingViewSymbol(d.signal_symbol || LAST_HUB.symbol, d.nse_symbol));
-      }
-    }
-
-    function setChartMode(mode) {
-      CHART_MODE = mode;
-      document.getElementById("btnModeTV").classList.toggle("active-toggle", mode === "tv");
-      document.getElementById("btnModeFib").classList.toggle("active-toggle", mode === "fib");
-      document.getElementById("tvContainer").style.display = mode === "tv" ? "block" : "none";
-      document.getElementById("fibContainer").style.display = mode === "fib" ? "block" : "none";
-      document.getElementById("chartTitle").textContent = mode === "tv" ? "Chart" : "Fib Map";
-      if (mode === "tv" && LAST_HUB && LAST_HUB.technical) {
-        const d = LAST_HUB.fundamentals || {};
-        const tvSym = toTradingViewSymbol(d.signal_symbol || LAST_HUB.symbol, d.nse_symbol);
-        mountTradingView(LAST_HUB.technical.candles, LAST_HUB.technical.fib_levels, tvSym);
+        mountTradingView(LAST_HUB.technical.candles, null, toTradingViewSymbol(d.signal_symbol || LAST_HUB.symbol, d.nse_symbol));
       }
     }
 
@@ -977,10 +923,9 @@
       const pinLeft = upside != null ? Math.max(4, Math.min(96, 50 - Number(upside))) : 50;
       const dayChg = f.day_change_pct != null ? `<span class="${f.day_change_pct >= 0 ? 'g' : 'r'}" style="font-weight:800;">${f.day_change_pct >= 0 ? '+' : '-'}${Math.abs(f.day_change_pct).toFixed(2)}%</span>` : "";
       const tvSym = toTradingViewSymbol(d.signal_symbol || hub.symbol, d.nse_symbol);
-      const techVerdict = mtf ? (mtf.verdict === "LONG" ? "BUY" : (mtf.verdict === "SHORT" ? "SELL" : "HOLD")) : "N/A";
-      const techCls = mtf ? verdictCls(mtf.verdict) : "INSUFFICIENT";
+      const ret1yCol = f.return_1y_pct == null ? "" : (Number(f.return_1y_pct) >= 0 ? "g" : "r");
 
-      // HERO (Clean — zero source pills, zero latency badges!)
+      // HERO (Pure Equity Research — zero CPR/Algo/Fib strategy badges)
       const hero = document.getElementById("cmdHero");
       hero.className = `cmd-hero fade-in ${cls}`;
       hero.innerHTML = `
@@ -988,7 +933,6 @@
           <div class="vh-title">
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <span class="pill ${cls}">${esc(v.verdict || "NO DATA")}</span>
-              <span class="pill ${techCls}">FIB: ${esc(techVerdict)}</span>
               <span class="ex-tag ${esc(d.exchange || 'NSE')}">${esc(d.exchange || 'NSE')}</span>
               ${f.market_cap_label ? `<span class="ex-tag">${esc(f.market_cap_label)}</span>` : ""}
             </div>
@@ -999,7 +943,8 @@
               ${d.industry ? `<span>· ${esc(d.industry)}</span>` : ""}
             </div>
           </div>
-          <div class="vh-actions">
+          <div class="vh-actions" style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn sm" onclick="openExportCenter()">Export PDF / Excel</button>
             <button class="btn primary sm" onclick="loadHub('${esc(hub.symbol)}', true)">Refresh</button>
           </div>
         </div>
@@ -1008,63 +953,19 @@
           <div class="kpi"><div class="lbl">Median Fair Value</div><div class="val tnum">${fmtPrice(v.median_fair_value ?? v.composite_fair_value, cur)}</div><div class="sub">${(v.models || []).length} valuation models</div></div>
           <div class="kpi"><div class="lbl">Margin of Safety</div><div class="val tnum ${upCol}">${fmtPct(upside, true)}</div><div class="sub">${esc(v.consensus_label || "")}</div></div>
           <div class="kpi"><div class="lbl">Quality Score</div><div class="val tnum">${v.quality_score ?? "—"}<span style="font-size:12px;color:var(--muted);">/100</span></div><div class="sub">ROE ${fmtPct(f.roe_pct)} · D/E ${f.debt_to_equity != null ? Number(f.debt_to_equity).toFixed(2) + "×" : "—"}</div></div>
-          <div class="kpi"><div class="lbl">${ACTIVE_STRAT} Setup Gates</div><div class="val tnum ${(ACTIVE_STRAT === 'S2' ? (tech && tech.cpr_5gates && tech.cpr_5gates.score >= 4) : (mtf && mtf.score >= 4)) ? 'g' : 'a'}">${ACTIVE_STRAT === 'S2' ? (tech && tech.cpr_5gates && tech.cpr_5gates.available ? `${tech.cpr_5gates.score}/5` : "—") : (mtf ? `${mtf.score}/5` : "—")}</div><div class="sub">${ACTIVE_STRAT === 'S2' ? (tech && tech.cpr_5gates ? esc(tech.cpr_5gates.verdict || "WAIT") : "N/A") : (mtf ? esc(mtf.trade_type) : "N/A")}</div></div>
+          <div class="kpi"><div class="lbl">1Y Return</div><div class="val tnum ${ret1yCol}">${fmtPct(f.return_1y_pct, true)}</div><div class="sub">Div Yield ${fmtPct(f.dividend_yield_pct)}</div></div>
         </div>
         ${v.composite_fair_value ? `<div class="gauge-box"><div class="gauge-labels"><span class="g">Undervalued (≥ +15%)</span><span class="a">Fair Zone (−15% to +15%)</span><span class="r">Overvalued (≤ −15%)</span></div><div class="gauge-track"><div class="gauge-pin" style="left:${pinLeft}%;"></div></div></div>` : ""}
       `;
 
-      // Show ONLY chart controls matching active strategy (zero clutter)
-      const btnCpr = document.getElementById("btnToggleCPR");
-      const btnFibMap = document.getElementById("btnModeFib");
-      if (btnCpr) btnCpr.style.display = "none";
-      if (btnFibMap) btnFibMap.style.display = ACTIVE_STRAT === "S1" ? "" : "none";
-      if (ACTIVE_STRAT === "S2" && CHART_MODE !== "tv") setChartMode("tv");
-
-      // CHART (TradingView Lightweight Charts engine — zero NSE embed blocks!)
-      if (CHART_MODE === "tv" && tech) {
-        mountTradingView(tech.candles, tech.fib_levels, tvSym);
-      } else if (CHART_MODE === "tv") {
+      // PURE PRICE CHART (Candles + optional EMA line — no CPR/Fib/Algo clutter)
+      if (tech && tech.candles && tech.candles.length) {
+        mountTradingView(tech.candles, null, tvSym);
+      } else {
         document.getElementById("tvContainer").innerHTML = `<div class="empty">Candles unavailable for this ticker.</div>`;
       }
-      document.getElementById("fibContainer").innerHTML = tech ? buildCandleSVG(tech.candles, tech.fib_levels) : `<div class="empty">Chart unavailable.</div>`;
 
-      // TRADE PLAN (shows ONLY active strategy's clean levels — never mixes S1 & S2!)
-      const c5 = (tech && tech.cpr_5gates && tech.cpr_5gates.available) ? tech.cpr_5gates : null;
-      const p = mtf ? (mtf.plan || {}) : {};
-      const fullP = mtf ? (mtf.full_proof || {}) : {};
-      const oosP = mtf ? (mtf.oos_proof || {}) : {};
-      if (ACTIVE_STRAT === "S2" && c5) {
-        const bPlan = (c5.trade_plan && c5.trade_plan.buy) || {};
-        const sPlan = (c5.trade_plan && c5.trade_plan.sell) || {};
-        const isBear = c5.bias === "BEARISH";
-        const actPlan = isBear ? sPlan : bPlan;
-        document.getElementById("tradePlanBox").innerHTML = `
-          <div class="plan-grid">
-            <div class="p-cell"><div class="pl">${isBear ? "Sell Trigger" : "Buy Trigger"}</div><div class="pv tnum">${fmtPrice(actPlan.entry, cur)}</div></div>
-            <div class="p-cell"><div class="pl">Stop Loss</div><div class="pv tnum r">${fmtPrice(actPlan.stop_loss, cur)}</div></div>
-            <div class="p-cell"><div class="pl">TP1 / TP2</div><div class="pv tnum g">${fmtNum(actPlan.tp1, 1)} / ${fmtNum(actPlan.tp2, 1)}</div></div>
-            <div class="p-cell"><div class="pl">R:R (TP1)</div><div class="pv tnum">${actPlan.rr_tp1 ?? "—"}R</div></div>
-            <div class="p-cell"><div class="pl">${esc(c5.high_label)} / ${esc(c5.low_label)}</div><div class="pv tnum">${fmtNum(c5.pdh, 1)} / ${fmtNum(c5.pdl, 1)}</div></div>
-            <div class="p-cell"><div class="pl">Value Shift</div><div class="pv tnum" style="font-size:12px;">${esc(c5.value_rel)}</div></div>
-          </div>
-        `;
-      } else {
-        document.getElementById("tradePlanBox").innerHTML = mtf ? `
-          <div class="plan-grid">
-            <div class="p-cell"><div class="pl">Entry Trigger</div><div class="pv tnum">${fmtPrice(p.entry, cur)}</div></div>
-            <div class="p-cell"><div class="pl">Stop Loss</div><div class="pv tnum r">${fmtPrice(p.stop_loss, cur)}</div></div>
-            <div class="p-cell"><div class="pl">TP1 / TP2</div><div class="pv tnum g">${fmtNum(p.tp1, 1)} / ${fmtNum(p.tp2, 1)}</div></div>
-            <div class="p-cell"><div class="pl">Max Risk</div><div class="pv tnum r">${fmtPrice(p.expected_loss, cur)}</div></div>
-            <div class="p-cell"><div class="pl">Exp. Return</div><div class="pv tnum g">${fmtPrice(p.expected_profit_total, cur)} (${fmtPct(p.expected_return_pct, true)})</div></div>
-            <div class="p-cell"><div class="pl">Hold / R:R</div><div class="pv tnum">${esc(mtf.holding_time)} · ${p.rr_ratio ? p.rr_ratio + "R" : "—"}</div></div>
-            <div class="p-cell"><div class="pl">Full Win Rate</div><div class="pv tnum">${fmtPct(fullP.wr)} (PF ${fmtNum(fullP.pf, 2)})</div></div>
-            <div class="p-cell"><div class="pl">OOS Win Rate</div><div class="pv tnum">${fmtPct(oosP.wr)} (PF ${fmtNum(oosP.pf, 2)})</div></div>
-            <div class="p-cell"><div class="pl">OOS Max DD</div><div class="pv tnum r">${fmtPct(oosP.max_dd)}</div></div>
-          </div>
-        ` : "";
-      }
-
-      // DECISION CARD + 5 GATES (strictly synced to active global strategy S1/S2!)
+      // DECISION CARD + KEY FUNDAMENTAL HIGHLIGHTS (pure equity research)
       const rCls = verdictCls(s.rating);
       const rCol = rCls === "UNDERVALUED" ? "g" : (rCls === "OVERVALUED" ? "r" : "a");
       document.getElementById("decisionCard").innerHTML = `
@@ -1073,61 +974,23 @@
         <ul class="checklist">${(s.summary_lines || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
       `;
 
-      const gatesEl = document.getElementById("gatesCard");
-      const cprCard = document.getElementById("cprCard");
-      if (ACTIVE_STRAT === "S2" && c5) {
-        const cVer = c5.verdict || "WAIT";
-        const cCls = cVer === "BUY" ? "BUY" : (cVer === "SELL" || cVer === "SKIP" ? "AVOID" : "HOLD");
-        gatesEl.innerHTML = `
-          <div class="card-head"><h3>5-Gate Setup Check (${ACTIVE_STRAT})</h3><span class="pill ${cCls}">${esc(cVer)} · ${c5.score}/5</span></div>
-          ${(c5.gates || []).map(g => `<div class="gate-row ${g.status}"><div><b>${esc(g.label)}</b><div class="muted" style="font-size:11px;">${esc(g.detail)}</div></div><span class="pill ${g.status === 'PASS' ? 'BUY' : (g.status === 'FAIL' ? 'AVOID' : 'HOLD')}">${esc(g.status)}</span></div>`).join("")}
+      const hiEl = document.getElementById("highlightsCard");
+      if (hiEl) {
+        const tgtUp = (f.analyst_target && f.price) ? ((Number(f.analyst_target) / Number(f.price) - 1) * 100) : null;
+        hiEl.innerHTML = `
+          <div class="card-head"><h3>Key Fundamental Snapshot</h3><span class="pill src">EQUITY RESEARCH</span></div>
+          <div class="plan-grid" style="margin-top:0;grid-template-columns:1fr 1fr;">
+            <div class="p-cell"><div class="pl">Stock / Ind. P/E</div><div class="pv tnum">${f.pe != null ? fmtNum(f.pe, 1) + "×" : "—"} / ${f.industry_pe != null ? fmtNum(f.industry_pe, 1) + "×" : "—"}</div></div>
+            <div class="p-cell"><div class="pl">Price / Book</div><div class="pv tnum">${f.pb != null ? fmtNum(f.pb, 2) + "×" : "—"}</div></div>
+            <div class="p-cell"><div class="pl">ROE / ROCE</div><div class="pv tnum">${fmtPct(f.roe_pct)} / ${fmtPct(f.roce_pct)}</div></div>
+            <div class="p-cell"><div class="pl">Operating Margin</div><div class="pv tnum">${fmtPct(f.operating_margin_pct)}</div></div>
+            <div class="p-cell"><div class="pl">Rev / EPS Growth</div><div class="pv tnum">${fmtPct(f.revenue_growth_pct, true)} / ${fmtPct(f.earnings_growth_pct, true)}</div></div>
+            <div class="p-cell"><div class="pl">Analyst Target</div><div class="pv tnum ${tgtUp != null ? (tgtUp >= 0 ? 'g' : 'r') : ''}">${f.analyst_target != null ? fmtPrice(f.analyst_target, cur) : "—"}${tgtUp != null ? ` (${fmtPct(tgtUp, true)})` : ""}</div></div>
+            <div class="p-cell"><div class="pl">1M / 1Y Return</div><div class="pv tnum">${fmtPct(f.return_1m_pct, true)} / ${fmtPct(f.return_1y_pct, true)}</div></div>
+            <div class="p-cell"><div class="pl">Beta / Div Yield</div><div class="pv tnum">${f.beta != null ? fmtNum(f.beta, 2) : "—"} / ${fmtPct(f.dividend_yield_pct)}</div></div>
+          </div>
+          <div class="muted" style="font-size:11.5px;margin-top:9px;">Pure fundamental summary. Use <b>Export PDF / Excel</b> above for an institutional report.</div>
         `;
-        const wCls = c5.width_type === "NARROW" ? "BUY" : (c5.width_type === "WIDE" ? "AVOID" : "FAIR");
-        const pCls = c5.position === "ABOVE ZONE" ? "BUY" : (c5.position === "BELOW ZONE" ? "AVOID" : "HOLD");
-        const bPlan = (c5.trade_plan && c5.trade_plan.buy) || {};
-        const sPlan = (c5.trade_plan && c5.trade_plan.sell) || {};
-        if (cprCard) {
-          cprCard.style.display = "block";
-          cprCard.innerHTML = `
-            <div class="card-head" style="margin-bottom:8px;">
-              <h3>${esc(c5.period_label)} Key Levels &amp; Plan</h3>
-              <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                <span class="pill ${wCls}">${esc(c5.width_type)} (${c5.width_pct}%)</span>
-                <span class="pill ${pCls}">${esc(c5.position)}</span>
-              </div>
-            </div>
-            <div class="plan-grid" style="margin-top:0;">
-              <div class="p-cell"><div class="pl">Top Band (TC)</div><div class="pv tnum">${fmtPrice(c5.tc, cur)}</div></div>
-              <div class="p-cell"><div class="pl">Center (P)</div><div class="pv tnum a">${fmtPrice(c5.pivot, cur)}</div></div>
-              <div class="p-cell"><div class="pl">Bottom Band (BC)</div><div class="pv tnum">${fmtPrice(c5.bc, cur)}</div></div>
-              <div class="p-cell"><div class="pl">R1 / R2</div><div class="pv tnum g">${fmtNum(c5.r1, 1)} / ${fmtNum(c5.r2, 1)}</div></div>
-              <div class="p-cell"><div class="pl">S1 / S2</div><div class="pv tnum r">${fmtNum(c5.s1, 1)} / ${fmtNum(c5.s2, 1)}</div></div>
-              <div class="p-cell"><div class="pl">H3 / H4</div><div class="pv tnum">${fmtNum(c5.h3, 1)} / ${fmtNum(c5.h4, 1)}</div></div>
-              <div class="p-cell"><div class="pl">L3 / L4</div><div class="pv tnum">${fmtNum(c5.l3, 1)} / ${fmtNum(c5.l4, 1)}</div></div>
-              <div class="p-cell"><div class="pl">Two-Day Shift</div><div class="pv tnum" style="font-size:11.5px;">${esc(c5.value_rel)}</div></div>
-              <div class="p-cell"><div class="pl">Width Ratio</div><div class="pv tnum">${c5.width_ratio != null ? c5.width_ratio.toFixed(2) + "×" : "—"}</div></div>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;font-size:11.5px;">
-              <div class="p-cell" style="border-left:3px solid var(--green);">
-                <div class="pl g">BUY (&gt; Top Band)</div>
-                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(bPlan.entry, 2)}</b> · SL: <span class="r">${fmtNum(bPlan.stop_loss, 2)}</span></div>
-                <div class="tnum muted">TP1: ${fmtNum(bPlan.tp1, 2)} · TP2: ${fmtNum(bPlan.tp2, 2)} (${bPlan.rr_tp1 ?? "—"}R)</div>
-              </div>
-              <div class="p-cell" style="border-left:3px solid var(--red);">
-                <div class="pl r">SELL (&lt; Bottom Band)</div>
-                <div class="tnum" style="margin-top:3px;">Entry: <b>${fmtNum(sPlan.entry, 2)}</b> · SL: <span class="r">${fmtNum(sPlan.stop_loss, 2)}</span></div>
-                <div class="tnum muted">TP1: ${fmtNum(sPlan.tp1, 2)} · TP2: ${fmtNum(sPlan.tp2, 2)} (${sPlan.rr_tp1 ?? "—"}R)</div>
-              </div>
-            </div>
-            <div class="muted" style="font-size:11.5px;margin-top:8px;"><b>Status:</b> ${esc(c5.reason)}${c5.golden_zone != null ? ` · <b>Golden Zone:</b> ${fmtPrice(c5.golden_zone, cur)}` : ""}${c5.virgin_top != null ? ` · <b>Untouched Zone:</b> ${fmtNum(c5.virgin_bot, 1)}–${fmtNum(c5.virgin_top, 1)}` : ""}</div>
-          `;
-        }
-      } else {
-        gatesEl.innerHTML = `
-          <div class="card-head"><h3>5-Gate Setup Check (${ACTIVE_STRAT})</h3><span class="pill ${techCls}">${esc(techVerdict)} · ${mtf ? mtf.score : 0}/5</span></div>
-          ${mtf ? (mtf.gates || []).map(g => `<div class="gate-row ${g.status}"><div><b>${esc(g.label)}</b><div class="muted" style="font-size:11px;">${esc(g.detail)}</div></div><span class="pill ${g.status === 'PASS' ? 'BUY' : (g.status === 'FAIL' ? 'AVOID' : 'HOLD')}">${esc(g.status)}</span></div>`).join("") : `<div class="empty">No technical gates available.</div>`}
-        `;
-        if (cprCard) cprCard.style.display = "none";
       }
 
       // KNOW THIS COMPANY IN 30 SECONDS (Beginner-Friendly Business Decoder)

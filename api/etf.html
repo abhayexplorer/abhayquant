@@ -173,7 +173,7 @@
     <div class="subtabs">
       <button class="stab active" data-pane="overview" onclick="openPane('overview')">Overview &amp; Chart</button>
       <button class="stab" data-pane="holdings" onclick="openPane('holdings')">Holdings &amp; Sectors</button>
-      <button class="stab" data-pane="risk" onclick="openPane('risk')">Risk, Tracking &amp; CPR</button>
+      <button class="stab" data-pane="risk" onclick="openPane('risk')">Risk &amp; Tracking</button>
       <button class="stab" data-pane="peers" onclick="openPane('peers')">Same-Category Peers</button>
       <button class="stab" data-pane="screener" onclick="openPane('screener')">All NSE Screener</button>
     </div>
@@ -190,7 +190,6 @@
             <button class="btn sm" onclick="setRange(126, this)">6M</button>
             <button class="btn sm active-toggle" onclick="setRange(252, this)">1Y</button>
             <button class="btn sm" onclick="setRange(500, this)">2Y</button>
-            <button class="btn sm" id="cprToggleBtn" onclick="toggleCpr()">CPR Lines</button>
           </div>
         </div>
         <div id="etfChart" class="chart-box"></div>
@@ -233,7 +232,7 @@
       <div class="card" id="holdingsTableCard"></div>
     </section>
 
-    <!-- PANE: RISK, TRACKING & CPR -->
+    <!-- PANE: RISK & TRACKING -->
     <section id="pane-risk" class="tpane">
       <div class="two-col">
         <div class="card" id="riskMetricsCard"></div>
@@ -241,7 +240,7 @@
       </div>
       <div class="two-col">
         <div class="card" id="rollingCard"></div>
-        <div class="card" id="techCprCard"></div>
+        <div class="card" id="techCard"></div>
       </div>
     </section>
 
@@ -277,13 +276,11 @@
   <script>
     let CUR_SYM = "NIFTYBEES";
     let CUR_DATA = null;
-    let SHOW_CPR = true;
     let CUR_RANGE = 252;
     let DD_TIMER = null;
     let SCREEN_LOADED = false;
     window.LW_CHART = null;
     let CANDLE_SERIES = null;
-    let CPR_P_S = null, CPR_TC_S = null, CPR_BC_S = null;
 
     const fmtNum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
     const fmtPct = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(d)}%`;
@@ -453,7 +450,7 @@
         ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Security</th><th>Sector</th><th>Asset</th><th>Weight %</th><th>Rating</th></tr></thead><tbody>${holdings.map((h, i) => `<tr><td class="muted">${i + 1}</td><td><b>${esc(h.name)}</b></td><td>${esc(h.sector)}</td><td>${esc(h.asset)}</td><td class="tnum"><b>${fmtNum(h.weight_pct)}%</b></td><td class="muted">${esc(h.rating || '—')}</td></tr>`).join("")}</tbody></table></div>`
         : `<div class="empty">Detailed constituent list unavailable for this ETF.</div>`);
 
-      // Risk, Tracking, Rolling 3Y, Tech & CPR
+      // Risk, Tracking, Rolling 3Y & Trend Summary (no CPR/Algo clutter in Markets)
       const rk = d.risk || {};
       const rks = d.ranks || {};
       document.getElementById("riskMetricsCard").innerHTML = `
@@ -505,19 +502,18 @@
       `;
 
       const tc = d.technicals || {};
-      const cpr = d.cpr || {};
-      const fib = d.fib || {};
-      document.getElementById("techCprCard").innerHTML = `
-        <div class="card-head"><h3>Trend, Fibonacci &amp; Live CPR</h3><span class="ex-tag">${esc(tc.trend || '—')}</span></div>
-        <div class="plan-grid">
-          <div class="p-cell"><div class="pl">EMA 50 / 200</div><div class="pv tnum" style="font-size:13px;">₹${fmtNum(tc.ema50)} / ₹${fmtNum(tc.ema200)}</div></div>
-          <div class="p-cell"><div class="pl">RSI (14)</div><div class="pv tnum">${fmtNum(tc.rsi14, 1)}</div></div>
-          <div class="p-cell"><div class="pl">CPR Width</div><div class="pv" style="font-size:13px;">${esc(cpr.width_type || '—')} (${fmtNum(cpr.width_pct, 2)}%)</div></div>
-          <div class="p-cell"><div class="pl">Fib 0.382 / 0.618</div><div class="pv tnum" style="font-size:13px;">₹${fmtNum(fib.fib_0382)} / ₹${fmtNum(fib.fib_0618)}</div></div>
-          <div class="p-cell"><div class="pl">CPR TC / P / BC</div><div class="pv tnum" style="font-size:12px;">₹${fmtNum(cpr.tc)} / ₹${fmtNum(cpr.pivot)} / ₹${fmtNum(cpr.bc)}</div></div>
-          <div class="p-cell"><div class="pl">Position</div><div class="pv" style="font-size:12px;">${esc(cpr.position || fib.position || '—')}</div></div>
-        </div>
-      `;
+      const techBox = document.getElementById("techCard");
+      if (techBox) {
+        techBox.innerHTML = `
+          <div class="card-head"><h3>Price Trend Snapshot</h3><span class="ex-tag">${esc(tc.trend || '—')}</span></div>
+          <div class="plan-grid">
+            <div class="p-cell"><div class="pl">EMA 50</div><div class="pv tnum">₹${fmtNum(tc.ema50)}</div></div>
+            <div class="p-cell"><div class="pl">EMA 200</div><div class="pv tnum">₹${fmtNum(tc.ema200)}</div></div>
+            <div class="p-cell"><div class="pl">RSI (14)</div><div class="pv tnum">${fmtNum(tc.rsi14, 1)}</div></div>
+            <div class="p-cell"><div class="pl">Volatility (Ann)</div><div class="pv tnum">${rk.volatility_pct != null ? fmtNum(rk.volatility_pct) + '%' : '—'}</div></div>
+          </div>
+        `;
+      }
 
       // Same-Category Peers
       const peers = d.peers || [];
@@ -577,28 +573,13 @@
         wickUpColor: "#00b386", wickDownColor: "#eb5b3c",
       });
       CANDLE_SERIES.setData(slice.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
-
-      if (SHOW_CPR) {
-        CPR_TC_S = chart.addLineSeries({ color: "#387ed1", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
-        CPR_P_S = chart.addLineSeries({ color: "#f59e0b", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
-        CPR_BC_S = chart.addLineSeries({ color: "#387ed1", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
-        CPR_TC_S.setData(slice.filter(c => c.cpr_tc).map(c => ({ time: c.time, value: c.cpr_tc })));
-        CPR_P_S.setData(slice.filter(c => c.cpr_p).map(c => ({ time: c.time, value: c.cpr_p })));
-        CPR_BC_S.setData(slice.filter(c => c.cpr_bc).map(c => ({ time: c.time, value: c.cpr_bc })));
-      }
-      document.getElementById("cprToggleBtn").classList.toggle("active-toggle", SHOW_CPR);
       chart.timeScale().fitContent();
     }
 
     function setRange(bars, btn) {
       CUR_RANGE = bars;
-      btn.parentElement.querySelectorAll(".btn.sm").forEach(b => { if (b.id !== "cprToggleBtn") b.classList.remove("active-toggle"); });
+      btn.parentElement.querySelectorAll(".btn.sm").forEach(b => b.classList.remove("active-toggle"));
       btn.classList.add("active-toggle");
-      if (CUR_DATA) renderChart(CUR_DATA.candles || []);
-    }
-
-    function toggleCpr() {
-      SHOW_CPR = !SHOW_CPR;
       if (CUR_DATA) renderChart(CUR_DATA.candles || []);
     }
 

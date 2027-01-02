@@ -692,13 +692,12 @@ def export_page() -> str:
 
 
 @app.get("/api/export/preview")
-def api_export_preview(symbol: str = Query("SBIN.NS"), style: str = Query("longterm")) -> dict:
-    bundle = collect_stock_export_bundle(symbol=symbol, style=style, capital=100_000.0)
+def api_export_preview(symbol: str = Query("SBIN.NS")) -> dict:
+    bundle = collect_stock_export_bundle(symbol=symbol)
     fd = bundle.get("fundamentals_data") or {}
     f = fd.get("fundamentals") or {}
     v = fd.get("valuation") or {}
     s = fd.get("summary") or {}
-    rad = bundle.get("radar") or {}
     return {
         "symbol": bundle["symbol"],
         "name": bundle["name"],
@@ -707,9 +706,8 @@ def api_export_preview(symbol: str = Query("SBIN.NS"), style: str = Query("longt
         "price": f.get("price"),
         "fair_value": v.get("median_fair_value") or v.get("composite_fair_value"),
         "upside_pct": v.get("upside_downside_pct"),
+        "quality_score": v.get("quality_score"),
         "rating": s.get("rating") or v.get("verdict"),
-        "view": f"{rad.get('view')} ({rad.get('score')}/100)" if rad.get("available") else None,
-        "buy_verdict": rad.get("buy_verdict") if rad.get("available") else None,
         "models_count": len(v.get("models") or []),
         "reports_count": len(bundle.get("reports") or []),
     }
@@ -725,34 +723,30 @@ def _parse_export_sections(raw: str) -> dict:
 @app.get("/api/export/pdf")
 def api_export_pdf(
     symbol: str = Query("SBIN.NS"),
-    style: str = Query("longterm"),
-    capital: float = Query(100_000.0, gt=0),
     sections: str = Query(""),
 ) -> Response:
-    bundle = collect_stock_export_bundle(symbol=symbol, style=style, capital=capital)
+    bundle = collect_stock_export_bundle(symbol=symbol)
     pdf_bytes = build_stock_pdf_bytes(bundle, sections=_parse_export_sections(sections))
     safe = "".join(c if (c.isalnum() or c in "_-") else "_" for c in bundle["symbol"])
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="AbhayQuant_{safe}_Report.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="AbhayQuant_{safe}_Equity_Research.pdf"'},
     )
 
 
 @app.get("/api/export/excel")
 def api_export_excel(
     symbol: str = Query("SBIN.NS"),
-    style: str = Query("longterm"),
-    capital: float = Query(100_000.0, gt=0),
     sections: str = Query(""),
 ) -> Response:
-    bundle = collect_stock_export_bundle(symbol=symbol, style=style, capital=capital)
+    bundle = collect_stock_export_bundle(symbol=symbol)
     xlsx_bytes = build_stock_excel_bytes(bundle, sections=_parse_export_sections(sections))
     safe = "".join(c if (c.isalnum() or c in "_-") else "_" for c in bundle["symbol"])
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="AbhayQuant_{safe}_Report.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="AbhayQuant_{safe}_Equity_Research.xlsx"'},
     )
 
 

@@ -118,14 +118,10 @@
       <div id="finBody"><div class="empty">Loading financials…</div></div>
     </div>
 
-    <!-- CHART (strictly titled "Chart" with no subtitle) -->
+    <!-- CHART (pure price chart — no CPR/Algo overlays in Markets) -->
     <div class="card" id="chartCard" style="display:none;">
       <div class="card-head">
-        <h3>Chart</h3>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <button class="btn sm active-toggle" id="cprToggleBtn" onclick="toggleCprLines()">CPR Lines</button>
-          <button class="btn sm active-toggle" id="fibToggleBtn" onclick="toggleFibLines()">Fib Levels</button>
-        </div>
+        <h3>Price Chart</h3>
       </div>
       <div id="usChart" class="chart-box"></div>
       <div id="levelStrip" class="level-strip"></div>
@@ -178,8 +174,6 @@
     let BOARD_ROWS = [];
     let BOARD_FILTERED = [];
     let BOARD_SECTOR = "All";
-    let SHOW_CPR = true;
-    let SHOW_FIB = true;
     let LW_CHART_INSTANCE = null;
     let SEARCH_TIMER = null;
     window.LW_CHART = null;
@@ -258,17 +252,6 @@
           </tr>`).join("")}
         </tbody>
       </table></div>`;
-    }
-
-    function toggleCprLines() {
-      SHOW_CPR = !SHOW_CPR;
-      document.getElementById("cprToggleBtn").classList.toggle("active-toggle", SHOW_CPR);
-      if (CUR_DATA) renderChart(CUR_DATA);
-    }
-    function toggleFibLines() {
-      SHOW_FIB = !SHOW_FIB;
-      document.getElementById("fibToggleBtn").classList.toggle("active-toggle", SHOW_FIB);
-      if (CUR_DATA) renderChart(CUR_DATA);
     }
 
     function renderDetail(d) {
@@ -356,27 +339,17 @@
       });
       series.setData(d.candles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
 
-      if (SHOW_CPR) {
-        chart.addLineSeries({ color: "#86b8ea", lineWidth: 1, title: "CPR P" }).setData(d.candles.filter(c => c.cpr_p != null).map(c => ({ time: c.time, value: c.cpr_p })));
-        chart.addLineSeries({ color: "#2fbf83", lineWidth: 1, lineStyle: 2, title: "TC" }).setData(d.candles.filter(c => c.cpr_tc != null).map(c => ({ time: c.time, value: c.cpr_tc })));
-        chart.addLineSeries({ color: "#f4665a", lineWidth: 1, lineStyle: 2, title: "BC" }).setData(d.candles.filter(c => c.cpr_bc != null).map(c => ({ time: c.time, value: c.cpr_bc })));
-      }
-      if (SHOW_FIB && d.fib && d.fib.fib_0382 != null) {
-        series.createPriceLine({ price: d.fib.fib_0382, color: "#2fbf83", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.382" });
-        series.createPriceLine({ price: d.fib.fib_0500, color: "#e5b04c", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.500" });
-        series.createPriceLine({ price: d.fib.fib_0618, color: "#f4665a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Fib 0.618" });
-      }
       chart.timeScale().fitContent();
 
       const chips = [];
-      if (d.cpr && d.cpr.available) {
-        chips.push(`<span class="lvl-chip tnum">CPR (${esc(d.cpr.period_label)}): P $${fmtNum(d.cpr.pivot)} · TC $${fmtNum(d.cpr.tc)} · BC $${fmtNum(d.cpr.bc)}</span>`);
-        chips.push(`<span class="lvl-chip">${esc(d.cpr.position)} · ${esc(d.cpr.width_type)}</span>`);
-        chips.push(`<span class="lvl-chip">${esc(d.cpr.signal)}</span>`);
+      if (d.week52_low != null && d.week52_high != null) {
+        chips.push(`<span class="lvl-chip tnum">52W Range: $${fmtNum(d.week52_low)} – $${fmtNum(d.week52_high)}</span>`);
       }
-      if (d.fib && d.fib.fib_0382 != null) {
-        chips.push(`<span class="lvl-chip tnum">Fib 0.382: $${fmtNum(d.fib.fib_0382)}</span>`);
-        chips.push(`<span class="lvl-chip tnum">Fib 0.618: $${fmtNum(d.fib.fib_0618)}</span>`);
+      if (d.target_mean_usd != null) {
+        chips.push(`<span class="lvl-chip tnum">Analyst Target: $${fmtNum(d.target_mean_usd)}</span>`);
+      }
+      if (d.market_cap_b != null) {
+        chips.push(`<span class="lvl-chip tnum">Market Cap: $${fmtNum(d.market_cap_b, 1)}B</span>`);
       }
       document.getElementById("levelStrip").innerHTML = chips.join("");
     }
