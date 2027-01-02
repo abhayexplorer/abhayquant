@@ -90,6 +90,9 @@ from src.report_exporter import (
     collect_stock_export_bundle,
 )
 from src.pitch_deck import build_pitch_deck_pdf_bytes
+from src.portfolio_xray import analyze_portfolio_xray, parse_portfolio_csv
+from src.red_flag_scanner import scan_governance_red_flags
+from src.watchlist_alerts import evaluate_watchlist_alerts
 from src.fii_dii import get_fii_dii_dashboard
 from src.screener_engine import filter_screener_rows, get_screener_dataset
 from src.ai_assistant import ask_ai_assistant
@@ -155,6 +158,9 @@ RESEARCH_PATH = Path(__file__).resolve().parent / "research_reports.html"
 EXPORT_PATH = Path(__file__).resolve().parent / "export.html"
 SIP_CALC_PATH = Path(__file__).resolve().parent / "sip_calculator.html"
 PITCH_PATH = Path(__file__).resolve().parent / "pitch.html"
+XRAY_PATH = Path(__file__).resolve().parent / "portfolio_xray.html"
+WATCHLIST_PATH = Path(__file__).resolve().parent / "watchlist.html"
+REDFLAG_PATH = Path(__file__).resolve().parent / "red_flag.html"
 FII_DII_PATH = Path(__file__).resolve().parent / "fii_dii.html"
 SCREENER_PATH = Path(__file__).resolve().parent / "screener.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
@@ -715,6 +721,56 @@ def api_pitch_pdf() -> Response:
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="AbhayQuant_Investor_Pitch_Deck.pdf"'},
     )
+
+
+class PortfolioXrayRequest(BaseModel):
+    holdings: List[dict] = Field(default_factory=list)
+
+
+class PortfolioCsvRequest(BaseModel):
+    csv_text: str = ""
+
+
+class WatchlistCheckRequest(BaseModel):
+    items: List[dict] = Field(default_factory=list)
+
+
+@app.get("/portfolio-xray", response_class=HTMLResponse)
+def portfolio_xray_page() -> str:
+    """Portfolio X-Ray, Overlap Analyzer & FY Tax-Loss Harvesting."""
+    return XRAY_PATH.read_text(encoding="utf-8")
+
+
+@app.post("/api/portfolio-xray/parse-csv")
+def api_portfolio_parse_csv(req: PortfolioCsvRequest) -> dict:
+    return {"holdings": parse_portfolio_csv(req.csv_text)}
+
+
+@app.post("/api/portfolio-xray/analyze")
+def api_portfolio_xray_analyze(req: PortfolioXrayRequest) -> dict:
+    return analyze_portfolio_xray(req.holdings)
+
+
+@app.get("/watchlist", response_class=HTMLResponse)
+def watchlist_page() -> str:
+    """Watchlist & Smart Alerts Hub."""
+    return WATCHLIST_PATH.read_text(encoding="utf-8")
+
+
+@app.post("/api/watchlist/check")
+def api_watchlist_check(req: WatchlistCheckRequest) -> dict:
+    return evaluate_watchlist_alerts(req.items)
+
+
+@app.get("/red-flag-scanner", response_class=HTMLResponse)
+def red_flag_page() -> str:
+    """Governance & Red-Flag Forensic Scanner."""
+    return REDFLAG_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/api/red-flag/scan")
+def api_red_flag_scan(symbol: str = Query("RELIANCE.NS")) -> dict:
+    return scan_governance_red_flags(symbol=symbol)
 
 
 @app.get("/api/export/preview")

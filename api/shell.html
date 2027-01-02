@@ -601,6 +601,9 @@
       <iframe id="frame-export" class="tab-frame" title="Export"></iframe>
       <iframe id="frame-sip" class="tab-frame" title="SIP Calculator"></iframe>
       <iframe id="frame-pitch" class="tab-frame" title="Pitch and Pricing"></iframe>
+      <iframe id="frame-xray" class="tab-frame" title="Portfolio X-Ray"></iframe>
+      <iframe id="frame-watchlist" class="tab-frame" title="Watchlist and Alerts"></iframe>
+      <iframe id="frame-redflags" class="tab-frame" title="Red-Flag Scanner"></iframe>
     </main>
   </div>
 
@@ -653,12 +656,15 @@
         ["recommendations", "Recommendations"],
         ["analysts", "Analyst Calls"],
         ["reports", "Research Reports"],
+        ["redflags", "Red-Flag Scanner"],
       ]],
       ["tools", "Tools", "var(--grp-tools)", [
         ["algo", "Algo"],
         ["advisor", "AskBot"],
         ["export", "Export"],
         ["sip", "SIP Calculator"],
+        ["xray", "Portfolio X-Ray"],
+        ["watchlist", "Watchlist & Alerts"],
       ]],
     ];
 
@@ -685,6 +691,9 @@
       export: "/export?embed=1",
       sip: "/sip-calculator?embed=1",
       pitch: "/pitch?embed=1",
+      xray: "/portfolio-xray?embed=1",
+      watchlist: "/watchlist?embed=1",
+      redflags: "/red-flag-scanner?embed=1",
     };
     const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations", "sectors", "analysts", "reports", "screener", "fiidii"]);
     const LOADED = {};
@@ -957,6 +966,9 @@
       "export": "export", "pdf": "export", "excel": "export",
       "sip": "sip", "sip-calculator": "sip", "calculator": "sip", "swp": "sip",
       "pitch": "pitch", "pricing": "pitch", "roadmap": "pitch", "deck": "pitch",
+      "xray": "xray", "portfolio": "xray", "portfolio-xray": "xray", "overlap": "xray",
+      "watchlist": "watchlist", "alerts": "watchlist", "smart-alerts": "watchlist",
+      "redflags": "redflags", "red-flag": "redflags", "red-flag-scanner": "redflags", "governance": "redflags",
     };
     navigate(hashMap[h] || "stocks");
   </script>
