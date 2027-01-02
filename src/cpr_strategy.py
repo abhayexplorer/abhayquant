@@ -38,6 +38,8 @@ PERIOD_RULES = {
 }
 
 STRATEGIES = {
+    "core_breakout_trend": "Core Breakout + Trend Trail",
+    "core_breakout_scaled": "Core Breakout + Partial BE Trail",
     "all_pivot_boss": "Master CPR Confluence",
     "kgs_narrow_pdh": "Narrow CPR + PDH/PDL + EMA",
     "inside_value_breakout": "Two-Day Inside Value Breakout",
@@ -90,6 +92,8 @@ def attach_pivot_boss_levels(df: pd.DataFrame, interval: str = "1d") -> pd.DataF
     out["pb_ema50"] = close_s.ewm(span=50, adjust=False).mean()
     out["pb_ema200"] = close_s.ewm(span=200, adjust=False).mean()
     out["pb_rsi"] = _compute_rsi(close_s, 14)
+    prev_close_s = close_s.shift(1)
+    out["pb_gap_pct"] = ((open_s - prev_close_s).abs() / prev_close_s.replace(0.0, np.nan) * 100.0).fillna(0.0)
     rng_s = (high_s - low_s).replace(0.0, np.nan)
     out["pb_body_ratio"] = ((close_s - open_s).abs() / rng_s).fillna(0.5)
 
@@ -308,6 +312,11 @@ class PivotBossConfig:
     wide_thresh: float = 1.25
     use_ema_filter: bool = True
     use_rsi_filter: bool = True
+    exit_mode: str = "rr"         # rr | ema50_trail
+    partial_r: float = 0.0        # >0 books 50% at partial_r and moves SL to breakeven
+    max_gap_pct: float = 99.0     # skip extreme gap-chasing bars (e.g. 2.5%)
+    use_next_open: bool = False   # True = enter on next bar Open (100% leak-free fill)
+    min_trail_bars: int = 5       # bars held before EMA50 trail exit activates
 
 
 def _eval_bar_signal(df, i: int, cfg: PivotBossConfig) -> Optional[dict]:
@@ -360,6 +369,28 @@ def _eval_bar_signal(df, i: int, cfg: PivotBossConfig) -> Optional[dict]:
     is_narrow = wr <= cfg.narrow_thresh
     is_wide = wr >= cfg.wide_thresh
     strong_candle = body_r >= 0.35
+    gap_pct = float(row["pb_gap_pct"]) if pd.notna(row.get("pb_gap_pct")) else 0.0
+
+    # 0. FLAGSHIP v2: Core Breakout Trend / Scaled (proven winning trio only, skips Wide CPR chop & gap-chasing!)
+    if strat in ("core_breakout_trend", "core_breakout_scaled"):
+        if is_wide or gap_pct > cfg.max_gap_pct:
+            return None
+        if c > o and strong_candle and c >= ema200 and rsi <= 72.0 and vwap_ok_long:
+            min_r_v2 = max(c * 0.005, cpr_width * 0.8)
+            sl_v2 = None
+            rule_v2 = ""
+            if is_narrow and pc <= tc and c > tc and c >= ema50:
+                sl_v2, rule_v2 = min(bc, c - min_r_v2), "Narrow CPR + EMA Breakout"
+            elif val_rel == "INSIDE VALUE" and pc <= tc and c > tc and c >= ema50:
+                sl_v2, rule_v2 = min(bc, c - min_r_v2), "Inside Value Coil Breakout"
+            elif c > p and pc <= pdh and c > pdh and c >= ema50:
+                sl_v2, rule_v2 = min(max(p, c - max(min_r_v2 * 1.4, (c - p) * 0.9)), c - min_r_v2), "PDH/PMH Breakout"
+            elif pc <= h4 and c > h4 and c > tc:
+                sl_v2, rule_v2 = min(tc, c - min_r_v2), "Camarilla H4 Breakout"
+            if sl_v2 is not None and sl_v2 < c:
+                tp_v2 = c + (c - sl_v2) * max(cfg.rr_target, 2.5)
+                return {"side": "LONG", "rule": rule_v2, "entry": c, "sl": sl_v2, "tp": tp_v2}
+        return None
 
     # 1. Gomathi Shankar Narrow CPR + PDH/PDL + EMA + VWAP Breakout
     if strat in ("all_pivot_boss", "kgs_narrow_pdh") and is_narrow and strong_candle:
@@ -695,38 +726,99 @@ def run_pivot_boss_backtest(
     eq_curve: List[dict] = []
 
     pos: Optional[dict] = None
+    pending: Optional[dict] = None
     last_pid = None
     trades_in_period = 0
 
     for i in range(len(rows)):
         dt_str = dates[i]
         row = rows[i]
-        h, l, c = float(row["High"]), float(row["Low"]), float(row["Close"])
+        o, h, l, c = float(row["Open"]), float(row["High"]), float(row["Low"]), float(row["Close"])
         pid = row.get("pb_period_id")
         if pid != last_pid:
             last_pid = pid
             trades_in_period = 0
 
-        # Manage open position conservatively (SL checked BEFORE TP on same bar!)
+        # Execute pending next-bar Open order (strict zero-lookahead realistic fill)
+        if pending is not None and pos is None:
+            fill_en = o * (1.0 + cfg.slippage_bps / 10_000.0) if pending["side"] == "LONG" else o * (1.0 - cfg.slippage_bps / 10_000.0)
+            ru = abs(fill_en - pending["sl"])
+            valid_side = (pending["side"] == "LONG" and pending["sl"] < fill_en) or (pending["side"] == "SHORT" and pending["sl"] > fill_en)
+            if ru > 0 and valid_side:
+                risk_rs = equity * (cfg.risk_per_trade_pct / 100.0)
+                qty = min(risk_rs / ru, equity / max(fill_en, 0.01))
+                if qty > 0:
+                    tp_val = (fill_en + ru * cfg.rr_target) if pending["side"] == "LONG" else (fill_en - ru * cfg.rr_target)
+                    tp_part = ((fill_en + ru * cfg.partial_r) if pending["side"] == "LONG" else (fill_en - ru * cfg.partial_r)) if cfg.partial_r > 0 else None
+                    pos = {
+                        "side": pending["side"],
+                        "rule": pending["rule"],
+                        "entry": fill_en,
+                        "sl": pending["sl"],
+                        "tp": tp_val,
+                        "tp_part": tp_part,
+                        "qty": qty,
+                        "rem_qty": qty,
+                        "realized": 0.0,
+                        "partial_done": False,
+                        "bars_held": 0,
+                        "entry_date": dt_str,
+                        "scenario": pending["scenario"],
+                    }
+                    trades_in_period += 1
+            pending = None
+
+        # Manage open position conservatively (SL checked BEFORE TP / trail on same bar!)
         if pos is not None:
+            pos["bars_held"] += 1
             ex_price = None
             result = ""
             if pos["side"] == "LONG":
                 if l <= pos["sl"]:
-                    ex_price, result = pos["sl"], "SL"
-                elif h >= pos["tp"]:
-                    ex_price, result = pos["tp"], "TP"
+                    ex_price, result = (o if o < pos["sl"] else pos["sl"]), ("BE" if pos.get("partial_done") and pos["sl"] >= pos["entry"] else "SL")
+                elif pos.get("tp_part") is not None and not pos.get("partial_done") and h >= pos["tp_part"]:
+                    q1 = pos["rem_qty"] * 0.5
+                    p1 = (pos["tp_part"] - pos["entry"]) * q1 - (pos["entry"] + pos["tp_part"]) * q1 * cost_rate
+                    pos["realized"] += p1
+                    equity += p1
+                    pos["rem_qty"] -= q1
+                    pos["partial_done"] = True
+                    pos["sl"] = max(pos["sl"], pos["entry"] * 1.0005)
+                if ex_price is None:
+                    if cfg.exit_mode == "ema50_trail":
+                        e50_val = row.get("pb_ema50")
+                        if pos["bars_held"] >= cfg.min_trail_bars and pd.notna(e50_val) and c < float(e50_val):
+                            ex_price, result = c, "TRAIL"
+                    elif h >= pos["tp"]:
+                        ex_price, result = (o if o > pos["tp"] else pos["tp"]), "TP"
             else:
                 if h >= pos["sl"]:
-                    ex_price, result = pos["sl"], "SL"
-                elif l <= pos["tp"]:
-                    ex_price, result = pos["tp"], "TP"
+                    ex_price, result = (o if o > pos["sl"] else pos["sl"]), ("BE" if pos.get("partial_done") and pos["sl"] <= pos["entry"] else "SL")
+                elif pos.get("tp_part") is not None and not pos.get("partial_done") and l <= pos["tp_part"]:
+                    q1 = pos["rem_qty"] * 0.5
+                    p1 = (pos["entry"] - pos["tp_part"]) * q1 - (pos["entry"] + pos["tp_part"]) * q1 * cost_rate
+                    pos["realized"] += p1
+                    equity += p1
+                    pos["rem_qty"] -= q1
+                    pos["partial_done"] = True
+                    pos["sl"] = min(pos["sl"], pos["entry"] * 0.9995)
+                if ex_price is None:
+                    if cfg.exit_mode == "ema50_trail":
+                        e50_val = row.get("pb_ema50")
+                        if pos["bars_held"] >= cfg.min_trail_bars and pd.notna(e50_val) and c > float(e50_val):
+                            ex_price, result = c, "TRAIL"
+                    elif l <= pos["tp"]:
+                        ex_price, result = (o if o < pos["tp"] else pos["tp"]), "TP"
 
             if ex_price is not None:
-                gross = (ex_price - pos["entry"]) * pos["qty"] if pos["side"] == "LONG" else (pos["entry"] - ex_price) * pos["qty"]
-                fees = (pos["entry"] + ex_price) * pos["qty"] * cost_rate
-                net = gross - fees
-                equity += net
+                rem_q = pos["rem_qty"]
+                gross = (ex_price - pos["entry"]) * rem_q if pos["side"] == "LONG" else (pos["entry"] - ex_price) * rem_q
+                fees = (pos["entry"] + ex_price) * rem_q * cost_rate
+                net_leg = gross - fees
+                equity += net_leg
+                total_net = pos["realized"] + net_leg
+                if result == "TRAIL" and total_net > 0:
+                    result = "TP"
                 trades.append(
                     {
                         "entry_date": pos["entry_date"],
@@ -738,7 +830,7 @@ def run_pivot_boss_backtest(
                         "sl": round(pos["sl"], 2),
                         "tp": round(pos["tp"], 2),
                         "qty": round(pos["qty"], 2),
-                        "net_pnl": round(net, 2),
+                        "net_pnl": round(total_net, 2),
                         "result": result,
                         "scenario": pos.get("scenario", "TRENDING_VALUE"),
                     }
@@ -746,25 +838,39 @@ def run_pivot_boss_backtest(
                 pos = None
 
         # Open new position if flat (max 1 trade per CPR period to curb overtrading!)
-        if pos is None and trades_in_period < 1:
+        if pos is None and pending is None and trades_in_period < 1:
             sig = _eval_bar_signal(rows, i, cfg)
             if sig is not None:
-                risk_unit = abs(sig["entry"] - sig["sl"])
-                if risk_unit > 0:
-                    risk_rs = equity * (cfg.risk_per_trade_pct / 100.0)
-                    qty = min(risk_rs / risk_unit, equity / max(sig["entry"], 0.01))
-                    if qty > 0:
-                        pos = {
-                            "side": sig["side"],
-                            "rule": sig["rule"],
-                            "entry": sig["entry"],
-                            "sl": sig["sl"],
-                            "tp": sig["tp"],
-                            "qty": qty,
-                            "entry_date": dt_str,
-                            "scenario": classify_bar_scenario(row),
-                        }
-                        trades_in_period += 1
+                if cfg.use_next_open:
+                    pending = {
+                        "side": sig["side"],
+                        "rule": sig["rule"],
+                        "sl": sig["sl"],
+                        "scenario": classify_bar_scenario(row),
+                    }
+                else:
+                    risk_unit = abs(sig["entry"] - sig["sl"])
+                    if risk_unit > 0:
+                        risk_rs = equity * (cfg.risk_per_trade_pct / 100.0)
+                        qty = min(risk_rs / risk_unit, equity / max(sig["entry"], 0.01))
+                        if qty > 0:
+                            tp_part = ((sig["entry"] + risk_unit * cfg.partial_r) if sig["side"] == "LONG" else (sig["entry"] - risk_unit * cfg.partial_r)) if cfg.partial_r > 0 else None
+                            pos = {
+                                "side": sig["side"],
+                                "rule": sig["rule"],
+                                "entry": sig["entry"],
+                                "sl": sig["sl"],
+                                "tp": sig["tp"],
+                                "tp_part": tp_part,
+                                "qty": qty,
+                                "rem_qty": qty,
+                                "realized": 0.0,
+                                "partial_done": False,
+                                "bars_held": 0,
+                                "entry_date": dt_str,
+                                "scenario": classify_bar_scenario(row),
+                            }
+                            trades_in_period += 1
 
         if equity > peak:
             peak = equity
@@ -949,23 +1055,32 @@ def select_regime_adaptive_cpr(
     pre_dates = [str(pd.to_datetime(ts).date()) for ts in pre_df.index]
     all_runs: List[dict] = []
     for strat_key in STRATEGIES:
-        for allow_s in (False, True):
+        short_modes = (False,) if strat_key in ("core_breakout_trend", "core_breakout_scaled") else (False, True)
+        for allow_s in short_modes:
             try:
+                is_v2_trend = strat_key == "core_breakout_trend"
+                is_v2_scaled = strat_key == "core_breakout_scaled"
+                cfg_obj = PivotBossConfig(
+                    strategy=strat_key,
+                    allow_short=allow_s,
+                    rr_target=2.5 if (is_v2_trend or is_v2_scaled) else 2.0,
+                    initial_capital=capital,
+                    risk_per_trade_pct=risk_pct,
+                    exit_mode="ema50_trail" if (is_v2_trend or is_v2_scaled) else "rr",
+                    partial_r=1.5 if is_v2_scaled else 0.0,
+                    max_gap_pct=2.5 if (is_v2_trend or is_v2_scaled) else 99.0,
+                    use_next_open=(is_v2_trend or is_v2_scaled),
+                )
                 r = run_pivot_boss_backtest(
                     raw_df,
                     interval=interval,
-                    cfg=PivotBossConfig(
-                        strategy=strat_key,
-                        allow_short=allow_s,
-                        rr_target=2.0,
-                        initial_capital=capital,
-                        risk_per_trade_pct=risk_pct,
-                    ),
+                    cfg=cfg_obj,
                     _precomputed_df=pre_df,
                     _precomputed_rows=pre_rows,
                     _precomputed_dates=pre_dates,
                 )
                 r["_allow_short"] = allow_s
+                r["_cfg"] = cfg_obj
                 all_runs.append(r)
             except Exception:
                 continue
@@ -980,7 +1095,8 @@ def select_regime_adaptive_cpr(
         ret = float(m.get("total_return_pct") or 0.0)
         dd = max(abs(float(m.get("max_drawdown_pct") or 0.0)), 2.5)
         pf = float(m.get("profit_factor") or 0.0)
-        return (ret / dd) * 10.0 + (min(pf, 4.0) - 1.0) * 12.0 - max(0.0, dd - 12.0) * 1.5
+        sample_w = min(1.0, n / 15.0)
+        return ((ret / dd) * 10.0 + (min(pf, 4.0) - 1.0) * 12.0) * sample_w - max(0.0, dd - 12.0) * 1.5
 
     all_runs.sort(key=lambda r: _overall_score(r["metrics"]), reverse=True)
     overall_best = all_runs[0]
@@ -1039,6 +1155,44 @@ def select_regime_adaptive_cpr(
     chosen_stats = best_for_live[1] if best_for_live is not None else None
     matched_live = best_for_live is not None
 
+    # Walk-Forward Honesty Check (70% In-Sample vs 30% Unseen Out-of-Sample!)
+    wf_info = {"available": False, "honesty_badge": "INSUFFICIENT DATA"}
+    try:
+        cut = int(len(pre_rows) * 0.70)
+        if cut >= 40 and (len(pre_rows) - cut) >= 25:
+            oos_cfg = chosen["_cfg"]
+            oos_res = run_pivot_boss_backtest(
+                raw_df.iloc[cut:],
+                interval=interval,
+                cfg=oos_cfg,
+                _precomputed_df=pre_df.iloc[cut:],
+                _precomputed_rows=pre_rows[cut:],
+                _precomputed_dates=pre_dates[cut:],
+            )
+            om = oos_res["metrics"]
+            on = int(om.get("trades") or 0)
+            opf = float(om.get("profit_factor") or 0.0)
+            oret = float(om.get("total_return_pct") or 0.0)
+            odd = float(om.get("max_drawdown_pct") or 0.0)
+            owr = float(om.get("win_rate_pct") or 0.0)
+            if on >= 4 and opf >= 1.05 and oret > 0:
+                badge = "VERIFIED ON UNSEEN DATA"
+            elif on >= 4 and opf < 0.85:
+                badge = "CAUTION / WEAK OOS"
+            else:
+                badge = "WATCH / MIXED OOS"
+            wf_info = {
+                "available": True,
+                "honesty_badge": badge,
+                "oos_return_pct": oret,
+                "oos_max_dd_pct": odd,
+                "oos_pf": opf,
+                "oos_win_rate_pct": owr,
+                "oos_trades": on,
+            }
+    except Exception:
+        pass
+
     return {
         "chosen": chosen,
         "models_tested": len(all_runs),
@@ -1046,5 +1200,6 @@ def select_regime_adaptive_cpr(
         "live_scenario_label": SCENARIO_LABELS.get(live_scenario, live_scenario),
         "matched_live_scenario": matched_live,
         "live_scenario_stats": chosen_stats,
+        "walk_forward": wf_info,
         "playbook": playbook,
     }

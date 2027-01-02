@@ -322,8 +322,12 @@
           <div id="deskLevels" class="kv"></div>
         </div>
         <div class="card" style="margin:0;">
-          <h3>Backtest Proof (Best Risk-Adjusted)</h3>
+          <div class="btn-row" style="justify-content:space-between; margin-bottom:8px;">
+            <h3 style="margin:0;">Backtest Proof (Best Risk-Adjusted)</h3>
+            <span id="deskWfBadge" class="pill HOLD" style="display:none;">—</span>
+          </div>
           <div id="deskStats" class="kv"></div>
+          <div id="deskWfStrip" class="muted" style="font-size:11.8px; margin-top:8px;"></div>
         </div>
       </div>
 
@@ -1892,6 +1896,19 @@
           sbox("Win Rate", `${m.win_rate_pct}%`) +
           sbox("Profit Factor", `${m.profit_factor}`) +
           sbox("Trades", `${m.trades}`);
+
+        const wf = d.walk_forward;
+        const wfBadge = document.getElementById("deskWfBadge");
+        const wfStrip = document.getElementById("deskWfStrip");
+        if (wf && wf.available) {
+          wfBadge.style.display = "inline-flex";
+          wfBadge.textContent = wf.honesty_badge;
+          wfBadge.className = `pill ${wf.honesty_badge.includes("VERIFIED") ? "PASS" : (wf.honesty_badge.includes("CAUTION") ? "FAIL" : "HOLD")}`;
+          wfStrip.innerHTML = `<b>Unseen Test (Last 30%):</b> Return <span class="${wf.oos_return_pct >= 0 ? 'g' : 'r'}"><b>${wf.oos_return_pct >= 0 ? '+' : ''}${wf.oos_return_pct}%</b></span> · DD -${wf.oos_max_dd_pct}% · PF <b>${wf.oos_pf}</b> · WR ${wf.oos_win_rate_pct}% (${wf.oos_trades} trades)`;
+        } else {
+          if (wfBadge) wfBadge.style.display = "none";
+          if (wfStrip) wfStrip.textContent = "";
+        }
 
         drawDeskEquity(d.equity_curve);
         drawDeskPrice(d.candles);

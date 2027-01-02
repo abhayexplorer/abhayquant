@@ -1117,6 +1117,7 @@ def api_auto_best_strategy(
         "live_scenario": regime_info["live_scenario"] if regime_info else None,
         "live_scenario_label": sc_label,
         "matched_live_scenario": sc_matched,
+        "walk_forward": regime_info.get("walk_forward") if (regime_info and best_eng == "S2") else None,
         "scenario_playbook": regime_info["playbook"] if (regime_info and best_eng == "S2") else [],
         "action": action,
         "raw_signal": raw_sig,

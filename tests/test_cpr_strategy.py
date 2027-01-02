@@ -95,8 +95,11 @@ def test_regime_adaptive_cpr_playbook():
     assert sc in SCENARIO_LABELS
 
     sel = select_regime_adaptive_cpr(df, interval="1d", capital=100_000, risk_pct=1.0)
-    assert sel["models_tested"] == len(STRATEGIES) * 2
+    assert sel["models_tested"] == (len(STRATEGIES) - 2) * 2 + 2
     assert sel["live_scenario"] in SCENARIO_LABELS
     assert len(sel["playbook"]) == 4
     assert sum(1 for r in sel["playbook"] if r["is_current"]) == 1
     assert sel["chosen"]["metrics"]["initial_capital"] == 100_000.0
+    assert "walk_forward" in sel and sel["walk_forward"]["honesty_badge"] in (
+        "VERIFIED ON UNSEEN DATA", "WATCH / MIXED OOS", "CAUTION / WEAK OOS", "INSUFFICIENT DATA"
+    )
