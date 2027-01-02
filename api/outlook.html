@@ -483,8 +483,13 @@
         const d = await (await fetch(`/api/auto-best-strategy?symbol=${encodeURIComponent(CUR_OUTLOOK_SYM)}&style=longterm&engine=${encodeURIComponent(ACTIVE_STRAT)}`)).json();
         const bias = d.bias || "NEUTRAL";
         const p = d.plan || {};
-        sum.innerHTML = `${CUR_OUTLOOK_SYM} · Trend: <span class="${bias === 'BULLISH' ? 'g' : (bias === 'BEARISH' ? 'r' : 'w')}">${bias}</span>`;
-        met.innerHTML = `<span class="pill ${d.raw_signal === 'LONG' ? 'BULLISH' : (d.raw_signal === 'SHORT' ? 'BEARISH' : 'SIDEWAYS')}">${d.action || 'WAIT'}</span>
+        const tr = d.trend_radar || {};
+        const tg = tr.triggers || {};
+        const bv = tr.buy_verdict || d.action || "WAIT";
+        sum.innerHTML = `${CUR_OUTLOOK_SYM} · ${tr.view ? `View: <span class="${tr.score >= 60 ? 'g' : (tr.score <= 40 ? 'r' : 'w')}">${tr.view} (${tr.score}/100)</span>` : `Trend: <span class="${bias === 'BULLISH' ? 'g' : (bias === 'BEARISH' ? 'r' : 'w')}">${bias}</span>`}`;
+        met.innerHTML = `<span class="pill ${bv.includes('BUY') ? 'BULLISH' : (bv.includes('AVOID') ? 'BEARISH' : 'SIDEWAYS')}">${bv}</span>
+          ${tg.flip_bull ? `<span class="pill WAIT tnum">Flip Up &gt; ${Number(tg.flip_bull.price).toLocaleString("en-IN")}</span>` : ""}
+          ${tg.flip_bear ? `<span class="pill WAIT tnum">Flip Down &lt; ${Number(tg.flip_bear.price).toLocaleString("en-IN")}</span>` : ""}
           <span class="pill WAIT tnum">Sup: ${p.support != null ? Number(p.support).toLocaleString("en-IN") : "—"}</span>
           <span class="pill WAIT tnum">Res: ${p.resistance != null ? Number(p.resistance).toLocaleString("en-IN") : "—"}</span>`;
       } catch (e) {}

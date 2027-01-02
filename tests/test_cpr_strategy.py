@@ -11,6 +11,7 @@ from src.cpr_strategy import (
     STRATEGIES,
     attach_pivot_boss_levels,
     classify_bar_scenario,
+    compute_trend_change_radar,
     cpr_rule_for_interval,
     evaluate_cpr_5_gates,
     run_pivot_boss_backtest,
@@ -103,3 +104,17 @@ def test_regime_adaptive_cpr_playbook():
     assert "walk_forward" in sel and sel["walk_forward"]["honesty_badge"] in (
         "VERIFIED ON UNSEEN DATA", "WATCH / MIXED OOS", "CAUTION / WEAK OOS", "INSUFFICIENT DATA"
     )
+
+
+def test_trend_change_radar():
+    df = _synth_ohlcv("D", 320)
+    r = compute_trend_change_radar(df, interval="1d")
+    assert r["available"] is True
+    assert 0 <= r["score"] <= 100
+    assert r["view"] in ("STRONG BULLISH", "BULLISH", "SIDEWAYS / MIXED", "BEARISH", "STRONG BEARISH")
+    assert r["buy_verdict"] in ("BUY ZONE", "WAIT — AT RESISTANCE", "WAIT — SIDEWAYS", "AVOID — BEARISH")
+    for k in ("flip_bull", "early_warn", "flip_bear", "major_floor"):
+        assert k in r["triggers"] and r["triggers"][k]["price"] > 0
+    for k in ("e8", "e20", "e50", "e200"):
+        assert r["emas"][k] > 0
+    assert r["room_check"]["status"] in ("OPEN SKY", "MODERATE ROOM", "BLOCKED NEAR RESISTANCE")

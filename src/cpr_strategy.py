@@ -1203,3 +1203,296 @@ def select_regime_adaptive_cpr(
         "walk_forward": wf_info,
         "playbook": playbook,
     }
+
+
+def _last_completed_pivots(df: pd.DataFrame, rule: str) -> Optional[dict]:
+    """Return strictly completed prior-period CPR + H/L/R1/S1 (zero lookahead)."""
+    try:
+        htf = (
+            df.resample(rule, label="right", closed="right")
+            .agg({"High": "max", "Low": "min", "Close": "last"})
+            .dropna(subset=["High", "Low", "Close"])
+        )
+        if len(htf) < 2:
+            return None
+        # Exclude the still-forming latest period if last bar falls inside it
+        last_ts = pd.to_datetime(df.index[-1])
+        idx_last = pd.to_datetime(htf.index[-1])
+        if getattr(last_ts, "tz", None) is not None and getattr(idx_last, "tz", None) is None:
+            idx_last = idx_last.tz_localize(last_ts.tz)
+        elif getattr(last_ts, "tz", None) is None and getattr(idx_last, "tz", None) is not None:
+            idx_last = idx_last.tz_localize(None)
+        pos = -2 if idx_last >= last_ts else -1
+        if abs(pos) > len(htf):
+            pos = -1
+        h = float(htf["High"].iloc[pos])
+        l = float(htf["Low"].iloc[pos])
+        c = float(htf["Close"].iloc[pos])
+        p = (h + l + c) / 3.0
+        bc = (h + l) / 2.0
+        tc = (p - bc) + p
+        top, bot = max(tc, bc), min(tc, bc)
+        return {
+            "p": round(p, 2),
+            "tc": round(top, 2),
+            "bc": round(bot, 2),
+            "hi": round(h, 2),
+            "lo": round(l, 2),
+            "r1": round(2.0 * p - l, 2),
+            "s1": round(2.0 * p - h, 2),
+            "r2": round(p + (h - l), 2),
+            "s2": round(p - (h - l), 2),
+            "width_pct": round((top - bot) / max(p, 1e-6) * 100.0, 2),
+        }
+    except Exception:
+        return None
+
+
+def compute_trend_change_radar(raw_df: pd.DataFrame, interval: str = "1d") -> dict:
+    """Comprehensive Market View & Trend-Change Radar inspired by Pivot Points + Price Action PPT:
+      - Multi-timeframe pivot stack (Daily + Weekly + Monthly zones + Prev High/Low)
+      - 4-EMA ladder (8 / 20 / 50 / 200 EMA)
+      - Exact 'Flip Bullish Above', 'Early Warning', 'Flip Bearish Below', 'Major Floor' levels
+      - Overhead resistance room check (Slide 23: ensure no resistance blocks entry!)
+      - Live PPT price-action pattern detector (OD, ODR, PPT, Morning/Evening Star, Virgin Zone, 20 EMA Bounce)
+      - Plain-English verdict: Should I buy right now, or wait?
+    """
+    if raw_df is None or raw_df.empty or len(raw_df) < 25:
+        return {"available": False}
+
+    df = raw_df.copy()
+    if not isinstance(df.index, pd.DatetimeIndex):
+        df.index = pd.to_datetime(df.index)
+    df = df.sort_index()
+
+    close_s = df["Close"].astype(float)
+    open_s = df["Open"].astype(float)
+    high_s = df["High"].astype(float)
+    low_s = df["Low"].astype(float)
+
+    e8 = float(close_s.ewm(span=8, adjust=False).mean().iloc[-1])
+    e20 = float(close_s.ewm(span=20, adjust=False).mean().iloc[-1])
+    e50 = float(close_s.ewm(span=50, adjust=False).mean().iloc[-1])
+    e200 = float(close_s.ewm(span=200, adjust=False).mean().iloc[-1])
+    rsi = float(_compute_rsi(close_s, 14).iloc[-1])
+    if np.isnan(rsi):
+        rsi = 50.0
+
+    o = float(open_s.iloc[-1])
+    h = float(high_s.iloc[-1])
+    l = float(low_s.iloc[-1])
+    c = float(close_s.iloc[-1])
+    po = float(open_s.iloc[-2])
+    ph = float(high_s.iloc[-2])
+    pl = float(low_s.iloc[-2])
+    pc = float(close_s.iloc[-2])
+    rng = max(h - l, c * 0.0005)
+    body = abs(c - o)
+    lo_wick = min(o, c) - l
+    hi_wick = h - max(o, c)
+
+    # Multi-timeframe completed pivots (Daily only useful on intraday; Weekly + Monthly always meaningful)
+    is_intraday = cpr_rule_for_interval(interval) == "D"
+    p_day = _last_completed_pivots(df, "D") if is_intraday else None
+    p_wk = _last_completed_pivots(df, "W")
+    p_mo = _last_completed_pivots(df, "ME")
+    primary = p_day if (is_intraday and p_day) else (p_mo or p_wk)
+
+    # Precomputed CPR analytics for Virgin / Narrow / Inside Value flags
+    pre = attach_pivot_boss_levels(df, interval=interval)
+    last_pre = pre.iloc[-1]
+    val_rel = str(last_pre.get("pb_value_rel") or "OVERLAPPING")
+    wr = float(last_pre["pb_width_ratio"]) if pd.notna(last_pre.get("pb_width_ratio")) else 1.0
+    vt = float(last_pre["pb_virgin_top"]) if pd.notna(last_pre.get("pb_virgin_top")) else None
+    vb = float(last_pre["pb_virgin_bot"]) if pd.notna(last_pre.get("pb_virgin_bot")) else None
+
+    # 1. Confluence Score (0-100)
+    score = 50
+    reasons: List[str] = []
+    if c > e8:
+        score += 5
+    else:
+        score -= 5
+    if c > e20:
+        score += 12
+        reasons.append("Above 20-period average")
+    else:
+        score -= 12
+        reasons.append("Below 20-period average")
+    if c > e50:
+        score += 12
+        reasons.append("Above 50-period trend line")
+    else:
+        score -= 12
+        reasons.append("Below 50-period trend line")
+    if c > e200:
+        score += 13
+        reasons.append("Above 200-period major trend")
+    else:
+        score -= 13
+        reasons.append("Below 200-period major trend")
+    if primary:
+        if c > primary["tc"]:
+            score += 10
+            reasons.append("Holding above central pivot band")
+        elif c < primary["bc"]:
+            score -= 10
+            reasons.append("Trading below central pivot band")
+    if val_rel in ("HIGHER VALUE", "OVERLAPPING HIGHER"):
+        score += 6
+    elif val_rel in ("LOWER VALUE", "OVERLAPPING LOWER"):
+        score -= 6
+    if rsi > 72:
+        score -= 6
+        reasons.append(f"Overbought (RSI {rsi:.0f})")
+    elif rsi < 30:
+        score += 4
+        reasons.append(f"Oversold zone (RSI {rsi:.0f})")
+    score = max(0, min(100, int(round(score))))
+
+    if score >= 75:
+        view = "STRONG BULLISH"
+    elif score >= 60:
+        view = "BULLISH"
+    elif score <= 25:
+        view = "STRONG BEARISH"
+    elif score <= 40:
+        view = "BEARISH"
+    else:
+        view = "SIDEWAYS / MIXED"
+
+    # 2. Overhead Resistance & Support Room Check (PPT Slide 23 rule!)
+    res_candidates: List[tuple] = []
+    sup_candidates: List[tuple] = []
+    for tag, grp in (("Daily", p_day), ("Weekly", p_wk), ("Monthly", p_mo)):
+        if not grp:
+            continue
+        for k, klbl in (("tc", "Top Band"), ("p", "Pivot"), ("bc", "Bottom Band"), ("hi", "Prev High"), ("lo", "Prev Low"), ("r1", "R1"), ("s1", "S1"), ("r2", "R2"), ("s2", "S2")):
+            lv = grp.get(k)
+            if lv is None:
+                continue
+            pct = (lv - c) / max(c, 1e-6) * 100.0
+            if 0.25 <= pct <= 18.0:
+                res_candidates.append((lv, round(pct, 2), f"{tag} {klbl}"))
+            elif -18.0 <= pct <= -0.25:
+                sup_candidates.append((lv, round(pct, 2), f"{tag} {klbl}"))
+    for elv, elbl in ((e20, "20 EMA"), (e50, "50 EMA"), (e200, "200 EMA")):
+        pct = (elv - c) / max(c, 1e-6) * 100.0
+        if 0.25 <= pct <= 18.0:
+            res_candidates.append((round(elv, 2), round(pct, 2), elbl))
+        elif -18.0 <= pct <= -0.25:
+            sup_candidates.append((round(elv, 2), round(pct, 2), elbl))
+
+    res_candidates.sort(key=lambda x: x[0])
+    sup_candidates.sort(key=lambda x: x[0], reverse=True)
+    nearest_res = res_candidates[0] if res_candidates else None
+    nearest_sup = sup_candidates[0] if sup_candidates else None
+    res_room_pct = nearest_res[1] if nearest_res else 10.0
+    if res_room_pct >= 2.5:
+        room_status = "OPEN SKY"
+    elif res_room_pct >= 1.0:
+        room_status = "MODERATE ROOM"
+    else:
+        room_status = "BLOCKED NEAR RESISTANCE"
+
+    # 3. Exact 'When Will Trend Change?' Trigger Levels
+    pct_of = lambda px: round((px - c) / max(c, 1e-6) * 100.0, 2)
+    bull_candidates = [x for x in [
+        (primary["tc"], "Reclaim Central Band Top") if primary else None,
+        (primary["hi"], "Break Prior Period High") if primary else None,
+        (e20, "Close Above 20 EMA"),
+        (e50, "Close Above 50 EMA"),
+    ] if x is not None and x[0] > c]
+    bull_candidates.sort(key=lambda x: x[0])
+    flip_bull_px, flip_bull_why = bull_candidates[0] if bull_candidates else (nearest_res[0] if nearest_res else c * 1.02, nearest_res[2] if nearest_res else "Break recent high")
+
+    bear_candidates = [x for x in [
+        (primary["bc"], "Break Central Band Bottom") if primary else None,
+        (e50, "Close Below 50 EMA (Trend Exit)"),
+        (primary["lo"], "Break Prior Period Low") if primary else None,
+    ] if x is not None and x[0] < c]
+    bear_candidates.sort(key=lambda x: x[0], reverse=True)
+    flip_bear_px, flip_bear_why = bear_candidates[0] if bear_candidates else (nearest_sup[0] if nearest_sup else c * 0.97, nearest_sup[2] if nearest_sup else "Break recent low")
+
+    warn_candidates = [x for x in [
+        (e8, "Short-term momentum crack (8 EMA)"),
+        (e20, "First trend-change warning (20 EMA)"),
+        (primary["p"], "Slip below Center Pivot") if primary else None,
+    ] if x is not None and x[0] <= c]
+    warn_candidates.sort(key=lambda x: x[0], reverse=True)
+    warn_px, warn_why = warn_candidates[0] if warn_candidates else (flip_bear_px, "Nearest breakdown support")
+
+    major_floor_px = min(e200, p_mo["lo"]) if p_mo else e200
+    major_floor_why = "Major Structural Support (200 EMA / Monthly Low)"
+
+    # 4. Active Price-Action Pattern Detector (from user's 128-slide PPT)
+    patterns: List[dict] = []
+    if primary:
+        if o > primary["hi"] and c < primary["hi"] and (c < o or hi_wick > body * 1.2):
+            patterns.append({"name": "Gap-Up Trap Reversal", "bias": "BEARISH", "note": "Opened above prior high and closed back inside — selling pressure."})
+        elif o < primary["lo"] and c > primary["lo"] and (c > o or lo_wick > body * 1.2):
+            patterns.append({"name": "Gap-Down Recovery Bounce", "bias": "BULLISH", "note": "Opened below prior low and reclaimed inside range — buying demand."})
+        elif c > primary["hi"] and pc <= primary["hi"] and c > o and body / rng >= 0.45:
+            patterns.append({"name": "Opening Breakout Drive", "bias": "BULLISH", "note": "Decisive close above prior period high."})
+        elif c < primary["lo"] and pc >= primary["lo"] and c < o and body / rng >= 0.45:
+            patterns.append({"name": "Breakdown Drive", "bias": "BEARISH", "note": "Decisive close below prior period low."})
+        if lo_wick >= rng * 0.50 and abs(l - primary["p"]) / max(c, 1e-6) <= 0.008:
+            patterns.append({"name": "Key Pivot Bounce", "bias": "BULLISH", "note": "Strong lower wick defending major pivot support."})
+        elif hi_wick >= rng * 0.50 and abs(h - primary["p"]) / max(c, 1e-6) <= 0.008:
+            patterns.append({"name": "Key Pivot Rejection", "bias": "BEARISH", "note": "Strong upper wick rejecting major pivot resistance."})
+    if c > e50 and abs(l - e20) / max(c, 1e-6) <= 0.012 and c > e20 and c > o:
+        patterns.append({"name": "20-Period Trend Bounce", "bias": "BULLISH", "note": "Classic uptrend pullback defending the 20 EMA."})
+    if wr <= 0.78 or val_rel == "INSIDE VALUE":
+        patterns.append({"name": "Tight Compression Coil", "bias": "BREAKOUT", "note": "Energy tightly coiled — sharp directional expansion likely."})
+    elif wr >= 1.25:
+        patterns.append({"name": "Wide Choppy Range", "bias": "NEUTRAL", "note": "Expanded zone — avoid chasing breakouts; wait for clean edge."})
+    if vt is not None and vb is not None and abs(c - (vt + vb) / 2.0) / max(c, 1e-6) <= 0.018:
+        patterns.append({"name": "Untouched Magnet Zone Nearby", "bias": "WATCH", "note": f"Prior untouched zone {vb:,.1f}–{vt:,.1f} acts as strong S/R."})
+
+    # 5. Plain-English "Should I Buy Right Now?" Verdict
+    if score >= 62 and room_status != "BLOCKED NEAR RESISTANCE" and rsi <= 72:
+        buy_verdict = "BUY ZONE"
+        buy_advice = f"Trend aligned ({score}/100) with {room_status.lower()} (+{res_room_pct:.2f}% to {nearest_res[2] if nearest_res else 'higher levels'}). Watch exit below {flip_bear_px:,.2f}."
+    elif score >= 62 and room_status == "BLOCKED NEAR RESISTANCE":
+        buy_verdict = "WAIT — AT RESISTANCE"
+        buy_advice = f"Bullish trend ({score}/100), but {nearest_res[2]} sits only +{res_room_pct:.2f}% away. Wait for clean close above {nearest_res[0]:,.2f}."
+    elif score <= 38:
+        buy_verdict = "AVOID — BEARISH"
+        buy_advice = f"Weak structure ({score}/100). Do not average down; wait for close above {flip_bull_px:,.2f} ({pct_of(flip_bull_px):+.2f}%) to flip bullish."
+    else:
+        buy_verdict = "WAIT — SIDEWAYS"
+        buy_advice = f"Mixed trend ({score}/100). Buy only above {flip_bull_px:,.2f} ({pct_of(flip_bull_px):+.2f}%) or protect below {flip_bear_px:,.2f} ({pct_of(flip_bear_px):+.2f}%)."
+
+    return {
+        "available": True,
+        "close": round(c, 2),
+        "score": score,
+        "view": view,
+        "buy_verdict": buy_verdict,
+        "buy_advice": buy_advice,
+        "rsi": round(rsi, 1),
+        "emas": {
+            "e8": round(e8, 2),
+            "e20": round(e20, 2),
+            "e50": round(e50, 2),
+            "e200": round(e200, 2),
+        },
+        "mtf_pivots": {
+            "daily": p_day,
+            "weekly": p_wk,
+            "monthly": p_mo,
+        },
+        "room_check": {
+            "status": room_status,
+            "nearest_res": {"price": nearest_res[0], "pct": nearest_res[1], "label": nearest_res[2]} if nearest_res else None,
+            "nearest_sup": {"price": nearest_sup[0], "pct": nearest_sup[1], "label": nearest_sup[2]} if nearest_sup else None,
+        },
+        "triggers": {
+            "flip_bull": {"price": round(flip_bull_px, 2), "pct": pct_of(flip_bull_px), "label": flip_bull_why},
+            "early_warn": {"price": round(warn_px, 2), "pct": pct_of(warn_px), "label": warn_why},
+            "flip_bear": {"price": round(flip_bear_px, 2), "pct": pct_of(flip_bear_px), "label": flip_bear_why},
+            "major_floor": {"price": round(major_floor_px, 2), "pct": pct_of(major_floor_px), "label": major_floor_why},
+        },
+        "patterns": patterns[:5],
+        "reasons": reasons[:5],
+    }

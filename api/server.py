@@ -65,7 +65,7 @@ from src.trade_plan import (
 )
 from src.mtf_engine import MTFConfig, build_mtf_dataframe, run_mtf_backtest
 from src.cpr import attach_cpr, summarize_latest_cpr
-from src.cpr_strategy import PivotBossConfig, STRATEGIES as CPR_STRATEGIES, evaluate_cpr_5_gates, run_pivot_boss_backtest, select_regime_adaptive_cpr
+from src.cpr_strategy import PivotBossConfig, STRATEGIES as CPR_STRATEGIES, compute_trend_change_radar, evaluate_cpr_5_gates, run_pivot_boss_backtest, select_regime_adaptive_cpr
 from src.mutual_funds import POPULAR_FUNDS, analyze_mutual_fund, search_mutual_funds
 from src.etf_analyzer import POPULAR_ETFS, analyze_etf, fetch_nse_etf_universe, search_etfs
 from src.compare_engine import POPULAR_BATTLES, compare_assets
@@ -920,6 +920,20 @@ def api_universal_search(
     return res
 
 
+@app.get("/api/trend-radar")
+def api_trend_radar(symbol: str = Query("^NSEI"), style: str = Query("longterm")) -> dict:
+    """Instant Market View & Trend-Change Trigger Radar for any stock or index."""
+    sym = symbol.strip()
+    st = (style or "longterm").strip().lower()
+    iv = "15m" if st == "intraday" else ("4h" if st == "swing" else "1d")
+    period = PERIOD_MAP.get(iv, "10y")
+    try:
+        raw = fetch_ohlcv(symbol=sym, interval=iv, period=period, use_cache=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"symbol": sym, "style": st, **compute_trend_change_radar(raw, interval=iv)}
+
+
 @app.get("/api/auto-best-strategy")
 def api_auto_best_strategy(
     symbol: str = Query("^NSEI"),
@@ -1118,6 +1132,7 @@ def api_auto_best_strategy(
         "live_scenario_label": sc_label,
         "matched_live_scenario": sc_matched,
         "walk_forward": regime_info.get("walk_forward") if (regime_info and best_eng == "S2") else None,
+        "trend_radar": compute_trend_change_radar(raw, interval=iv),
         "scenario_playbook": regime_info["playbook"] if (regime_info and best_eng == "S2") else [],
         "action": action,
         "raw_signal": raw_sig,

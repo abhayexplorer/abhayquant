@@ -316,6 +316,23 @@
         </div>
       </div>
 
+      <div class="card" id="deskRadarCard" style="display:none; margin-bottom:14px;">
+        <div class="btn-row" style="justify-content:space-between; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">Market View &amp; Trend-Change Radar</h3>
+            <span class="muted" id="deskRadarAdvice" style="font-size:12.5px;">Exact levels where trend flips bullish, flashes warning, or breaks bearish.</span>
+          </div>
+          <div class="btn-row">
+            <span id="deskRadarRoom" class="pill HOLD">—</span>
+            <span id="deskRadarScore" class="pill HOLD">—</span>
+            <span id="deskRadarVerdict" class="pill HOLD">—</span>
+          </div>
+        </div>
+        <div id="deskRadarTriggers" class="kv" style="margin-bottom:10px;"></div>
+        <div id="deskRadarEmas" class="kv" style="margin-bottom:10px;"></div>
+        <div id="deskRadarPatterns" class="btn-row" style="gap:6px; flex-wrap:wrap;"></div>
+      </div>
+
       <div class="grid2" style="margin-bottom:14px;">
         <div class="card" style="margin:0;">
           <h3>Action Plan</h3>
@@ -1876,6 +1893,53 @@
         document.getElementById("deskSub").textContent = d.reason;
         document.getElementById("deskPriceBox").textContent = fmt(d.close);
         if (isBuy || isSell) document.getElementById("deskPaperBtn").style.display = "inline-flex";
+
+        const tr = d.trend_radar;
+        const rCard = document.getElementById("deskRadarCard");
+        if (tr && tr.available && rCard) {
+          rCard.style.display = "block";
+          const bv = tr.buy_verdict || "WAIT";
+          const vCls = bv.includes("BUY") ? "PASS" : (bv.includes("AVOID") ? "FAIL" : "HOLD");
+          const rm = (tr.room_check && tr.room_check.status) || "—";
+          const rmCls = rm === "OPEN SKY" ? "PASS" : (rm.includes("BLOCKED") ? "FAIL" : "HOLD");
+          document.getElementById("deskRadarVerdict").className = `pill ${vCls}`;
+          document.getElementById("deskRadarVerdict").textContent = bv;
+          document.getElementById("deskRadarScore").className = `pill ${tr.score >= 60 ? "PASS" : (tr.score <= 40 ? "FAIL" : "HOLD")}`;
+          document.getElementById("deskRadarScore").textContent = `${tr.view} · ${tr.score}/100`;
+          document.getElementById("deskRadarRoom").className = `pill ${rmCls}`;
+          document.getElementById("deskRadarRoom").textContent = rm;
+          document.getElementById("deskRadarAdvice").textContent = tr.buy_advice || "";
+
+          const tg = tr.triggers || {};
+          const dailyCap = Math.round((Number(d.capital || 100000)) * 0.02);
+          document.getElementById("deskRadarTriggers").innerHTML =
+            sbox("Flip Bullish Above", `${fmt(tg.flip_bull?.price)} <small class="muted">(${tg.flip_bull?.pct >= 0 ? "+" : ""}${tg.flip_bull?.pct}%)</small>`, "g") +
+            sbox("Early Warning", `${fmt(tg.early_warn?.price)} <small class="muted">(${tg.early_warn?.pct >= 0 ? "+" : ""}${tg.early_warn?.pct}%)</small>`, "w") +
+            sbox("Flip Bearish Below", `${fmt(tg.flip_bear?.price)} <small class="muted">(${tg.flip_bear?.pct >= 0 ? "+" : ""}${tg.flip_bear?.pct}%)</small>`, "r") +
+            sbox("Major Support Floor", `${fmt(tg.major_floor?.price)} <small class="muted">(${tg.major_floor?.pct >= 0 ? "+" : ""}${tg.major_floor?.pct}%)</small>`) +
+            sbox("Daily Loss Limit (2%)", `₹${fmt(dailyCap, 0)}`, "r");
+
+          const em = tr.emas || {};
+          const mp = tr.mtf_pivots || {};
+          const wk = mp.weekly, mo = mp.monthly;
+          document.getElementById("deskRadarEmas").innerHTML =
+            sbox("8 EMA (Fast)", fmt(em.e8), d.close >= em.e8 ? "g" : "r") +
+            sbox("20 EMA (Key Swing)", fmt(em.e20), d.close >= em.e20 ? "g" : "r") +
+            sbox("50 EMA (Trend Exit)", fmt(em.e50), d.close >= em.e50 ? "g" : "r") +
+            sbox("200 EMA (Macro)", fmt(em.e200), d.close >= em.e200 ? "g" : "r") +
+            (wk ? sbox("Weekly Zone", `${fmt(wk.bc,0)} – ${fmt(wk.tc,0)}`) : "") +
+            (mo ? sbox("Monthly Zone", `${fmt(mo.bc,0)} – ${fmt(mo.tc,0)}`) : "");
+
+          const pats = tr.patterns || [];
+          document.getElementById("deskRadarPatterns").innerHTML = pats.length
+            ? pats.map(pt => {
+                const pc = pt.bias === "BULLISH" ? "PASS" : (pt.bias === "BEARISH" ? "FAIL" : "HOLD");
+                return `<span class="pill ${pc}" title="${pt.note}">${pt.name}</span>`;
+              }).join("")
+            : `<span class="muted" style="font-size:12px;">No extreme pattern detected on latest candle.</span>`;
+        } else if (rCard) {
+          rCard.style.display = "none";
+        }
 
         const p = d.plan || {};
         document.getElementById("deskLevels").innerHTML =
