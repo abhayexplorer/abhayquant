@@ -152,6 +152,7 @@ SECTOR_LEADERS_PATH = Path(__file__).resolve().parent / "sector_leaders.html"
 ANALYST_PATH = Path(__file__).resolve().parent / "analyst_calls.html"
 RESEARCH_PATH = Path(__file__).resolve().parent / "research_reports.html"
 EXPORT_PATH = Path(__file__).resolve().parent / "export.html"
+SIP_CALC_PATH = Path(__file__).resolve().parent / "sip_calculator.html"
 FII_DII_PATH = Path(__file__).resolve().parent / "fii_dii.html"
 SCREENER_PATH = Path(__file__).resolve().parent / "screener.html"
 MANIFEST_PATH = STATIC_DIR / "manifest.json"
@@ -689,6 +690,12 @@ def api_research_reports_stock(
 def export_page() -> str:
     """Dedicated Full-Stock PDF & Excel Export Center (line charts only)."""
     return EXPORT_PATH.read_text(encoding="utf-8")
+
+
+@app.get("/sip-calculator", response_class=HTMLResponse)
+def sip_calculator_page() -> str:
+    """Advanced SIP, Step-Up, Lumpsum, Goal Planner & SWP Calculator."""
+    return SIP_CALC_PATH.read_text(encoding="utf-8")
 
 
 @app.get("/api/export/preview")

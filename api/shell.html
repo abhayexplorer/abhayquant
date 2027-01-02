@@ -599,6 +599,7 @@
       <iframe id="frame-algo" class="tab-frame" title="Algo"></iframe>
       <iframe id="frame-advisor" class="tab-frame" title="AskBot"></iframe>
       <iframe id="frame-export" class="tab-frame" title="Export"></iframe>
+      <iframe id="frame-sip" class="tab-frame" title="SIP Calculator"></iframe>
     </main>
   </div>
 
@@ -656,6 +657,7 @@
         ["algo", "Algo"],
         ["advisor", "AskBot"],
         ["export", "Export"],
+        ["sip", "SIP Calculator"],
       ]],
     ];
 
@@ -680,6 +682,7 @@
       algo: "/pro?embed=1",
       advisor: "/advisor?embed=1",
       export: "/export?embed=1",
+      sip: "/sip-calculator?embed=1",
     };
     const MARKET_ASSETS = new Set(["stocks", "us", "mf", "etf", "bonds", "ipo", "aif", "sif", "products", "compare", "recommendations", "sectors", "analysts", "reports", "screener", "fiidii"]);
     const LOADED = {};
@@ -950,6 +953,7 @@
       "outlook": "outlook", "market-outlook": "outlook", "algo": "algo",
       "advisor": "advisor", "bot": "advisor", "ask": "advisor", "askbot": "advisor",
       "export": "export", "pdf": "export", "excel": "export",
+      "sip": "sip", "sip-calculator": "sip", "calculator": "sip", "swp": "sip",
     };
     navigate(hashMap[h] || "stocks");
   </script>

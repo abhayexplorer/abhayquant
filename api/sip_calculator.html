@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AbhayQuant — Advanced SIP &amp; Wealth Calculator</title>
+  <script src="/static/theme_bridge.js"></script>
+  <style>
+    :root {
+      --bg: #0f161d; --card: #16202a; --sub: #0f161d;
+      --line: #2a3743; --text: #e8edf2; --dim: #9babb9;
+      --accent: #62a8f5; --soft: #1b3149; --up: #4cc38a; --down: #f27d7d; --mid: #e5b04c;
+    }
+    html[data-at-theme="light"], html[data-theme="light"] {
+      --bg: #f5f7f9; --card: #ffffff; --sub: #f0f3f7;
+      --line: #d9dfe5; --text: #15202b; --dim: #5c6b7a;
+      --accent: #1765c1; --soft: #e4effb; --up: #14794a; --down: #b92f2f; --mid: #9a6000;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 16px 18px 60px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 10px; padding: 18px 20px; margin-bottom: 14px;
+    }
+    h2 { margin: 0 0 4px; font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
+    h3 { margin: 0 0 10px; font-size: 14.5px; font-weight: 650; }
+    .dim { color: var(--dim); font-size: 12.8px; }
+    .g { color: var(--up); } .r { color: var(--down); } .a { color: var(--mid); } .b { color: var(--accent); }
+
+    /* Mode Tabs */
+    .mode-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+    .m-btn {
+      padding: 7px 14px; border-radius: 99px; border: 1px solid var(--line);
+      background: var(--sub); color: var(--dim); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: all 0.16s ease; font-family: inherit;
+    }
+    .m-btn:hover { border-color: var(--accent); color: var(--text); }
+    .m-btn.active { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+
+    /* Layout Grid */
+    .calc-grid { display: grid; grid-template-columns: 390px 1fr; gap: 14px; align-items: start; }
+    @media (max-width: 960px) { .calc-grid { grid-template-columns: 1fr; } }
+
+    /* Field & Sliders */
+    .field { margin-bottom: 14px; }
+    .field-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .field-lbl { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .num-wrap {
+      display: inline-flex; align-items: center; gap: 3px;
+      background: var(--sub); border: 1px solid var(--line); border-radius: 6px;
+      padding: 3px 8px; min-width: 112px; justify-content: flex-end;
+    }
+    .num-wrap span { color: var(--dim); font-size: 12px; font-weight: 600; }
+    .num-in {
+      width: 92px; border: none; background: transparent; color: var(--text);
+      font-size: 13.5px; font-weight: 700; text-align: right; outline: none; font-family: inherit;
+    }
+    input[type="range"] {
+      width: 100%; accent-color: var(--accent); cursor: pointer; height: 5px;
+    }
+    .range-hints { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dim); margin-top: 2px; }
+
+    .preset-row { display: flex; gap: 5px; flex-wrap: wrap; margin: -6px 0 14px; }
+    .chip {
+      padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line);
+      background: var(--sub); color: var(--dim); font-size: 11px; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+    }
+    .chip:hover, .chip.active { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+
+    .adv-box {
+      border-top: 1px solid var(--line); padding-top: 12px; margin-top: 8px;
+    }
+    .toggle-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      margin-bottom: 9px; font-size: 12.5px;
+    }
+    .toggle-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 600; }
+    select.sel {
+      background: var(--sub); border: 1px solid var(--line); color: var(--text);
+      border-radius: 6px; padding: 5px 8px; font-size: 12px; font-family: inherit; outline: none;
+    }
+
+    /* KPI Strip */
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi {
+      background: var(--sub); border: 1px solid var(--line); border-radius: 8px; padding: 12px 13px;
+    }
+    .kpi .lbl { font-size: 11px; color: var(--dim); font-weight: 500; }
+    .kpi .val { font-size: 19px; font-weight: 700; margin-top: 3px; letter-spacing: -0.02em; }
+    .kpi .sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+    /* Highlight Banner (Goal / SWP) */
+    .hero-call {
+      background: var(--soft); border: 1px solid var(--accent); border-radius: 8px;
+      padding: 12px 14px; margin-bottom: 14px; display: flex; justify-content: space-between;
+      align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .hero-call .big { font-size: 22px; font-weight: 800; color: var(--accent); }
+
+    /* Line Chart */
+    .chart-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--dim); }
+    .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+    .leg-dot { width: 11px; height: 3px; border-radius: 2px; display: inline-block; }
+    .chart-wrap { position: relative; width: 100%; height: 290px; }
+    canvas#sipCanvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    #chartTip {
+      position: absolute; pointer-events: none; display: none; z-index: 20;
+      background: var(--card); border: 1px solid var(--line); border-radius: 7px;
+      padding: 8px 10px; font-size: 11.5px; line-height: 1.5;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); min-width: 175px;
+    }
+
+    /* Insight Cards (Cost of Delay & Fee Drag) */
+    .insight-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    @media (max-width: 720px) { .insight-grid { grid-template-columns: 1fr; } }
+    .mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .mini-cell {
+      background: var(--sub); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px;
+    }
+    .mini-cell .ml { font-size: 10.8px; color: var(--dim); }
+    .mini-cell .mv { font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .mini-cell .ms { font-size: 10.5px; color: var(--down); margin-top: 2px; }
+
+    /* Table */
+    .tbl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .btn {
+      padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
+      background: var(--sub); color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn.primary { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+    .table-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.2px; }
+    thead th {
+      position: sticky; top: 0; background: var(--sub); color: var(--dim);
+      font-weight: 600; text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+    }
+    thead th:first-child { text-align: left; }
+    tbody td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    tbody td:first-child { text-align: left; font-weight: 600; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--soft); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="card">
+      <h2>Advanced SIP &amp; Wealth Calculator</h2>
+      <div class="dim">Model SIP, Step-Up SIP, Lumpsum, Hybrid, Goal Planning, and SWP with inflation adjustment, Indian capital-gains tax, Direct vs Regular expense drag, and cost of delay.</div>
+      <div class="mode-bar" role="tablist">
+        <button class="m-btn active" data-mode="sip" onclick="setMode('sip')">SIP</button>
+        <button class="m-btn" data-mode="stepup" onclick="setMode('stepup')">Step-Up SIP</button>
+        <button class="m-btn" data-mode="lumpsum" onclick="setMode('lumpsum')">Lumpsum</button>
+        <button class="m-btn" data-mode="combo" onclick="setMode('combo')">SIP + Lumpsum</button>
+        <button class="m-btn" data-mode="goal" onclick="setMode('goal')">Goal Planner</button>
+        <button class="m-btn" data-mode="swp" onclick="setMode('swp')">SWP (Withdrawal)</button>
+      </div>
+    </div>
+
+    <div class="calc-grid">
+      <!-- LEFT: CONTROLS -->
+      <div class="card">
+        <h3 id="panelTitle">Investment Parameters</h3>
+
+        <div class="field" id="fGoal" style="display:none;">
+          <div class="field-top">
+            <span class="field-lbl">Target Wealth Goal</span>
+            <div class="num-wrap"><span>₹</span><input id="inGoal" class="num-in" type="number" value="10000000" min="100000" step="100000" oninput="syncFromNum('goal')" /></div>
+          </div>
+          <input id="slGoal" type="range" min="500000" max="100000000" step="500000" value="10000000" oninput="syncFromSlider('goal')" />
+          <div class="range-hints"><span>₹5L</span><span>₹5Cr</span><span>₹10Cr</span></div>
+        </div>
+
+        <div class="field" id="fMonthly">
+          <div class="field-top">
+            <span class="field-lbl">Monthly SIP Amount</span>
+            <div class="num-wrap"><span>₹</span><input id="inMonthly" class="num-in" type="number" value="15000" min="500" step="500" oninput="syncFromNum('monthly')" /></div>
+          </div>
+          <input id="slMonthly" type="range" min="500" max="250000" step="500" value="15000" oninput="syncFromSlider('monthly')" />
+          <div class="range-hints"><span>₹500</span><span>₹1.25L</span><span>₹2.5L</span></div>
+        </div>
+
+        <div class="field" id="fLump" style="display:none;">
+          <div class="field-top">
+            <span class="field-lbl" id="lblLump">Initial Lumpsum</span>
+            <div class="num-wrap"><span>₹</span><input id="inLump" class="num-in" type="number" value="500000" min="0" step="10000" oninput="syncFromNum('lump')" /></div>
+          </div>
+          <input id="slLump" type="range" min="0" max="20000000" step="25000" value="500000" oninput="syncFromSlider('lump')" />
+          <div class="range-hints"><span>₹0</span><span>₹1Cr</span><span>₹2Cr</span></div>
+        </div>
+
+        <div class="field" id="fWithdraw" style="display:none;">
+          <div class="field-top">
+            <span class="field-lbl">Monthly Withdrawal</span>
+            <div class="num-wrap"><span>₹</span><input id="inWithdraw" class="num-in" type="number" value="35000" min="1000" step="1000" oninput="syncFromNum('withdraw')" /></div>
+          </div>
+          <input id="slWithdraw" type="range" min="5000" max="300000" step="1000" value="35000" oninput="syncFromSlider('withdraw')" />
+          <div class="range-hints"><span>₹5K</span><span>₹1.5L</span><span>₹3L</span></div>
+        </div>
+
+        <div class="field">
+          <div class="field-top">
+            <span class="field-lbl">Expected Return (p.a.)</span>
+            <div class="num-wrap"><input id="inRate" class="num-in" type="number" value="12" min="1" max="35" step="0.1" oninput="syncFromNum('rate')" /><span>%</span></div>
+          </div>
+          <input id="slRate" type="range" min="1" max="30" step="0.25" value="12" oninput="syncFromSlider('rate')" />
+          <div class="range-hints"><span>1%</span><span>15%</span><span>30%</span></div>
+        </div>
+
+        <div class="preset-row">
+          <button class="chip" onclick="setRatePreset(7, this)">FD 7%</button>
+          <button class="chip" onclick="setRatePreset(8, this)">Debt 8%</button>
+          <button class="chip" onclick="setRatePreset(10, this)">Hybrid 10%</button>
+          <button class="chip active" onclick="setRatePreset(12, this)">Nifty 50 12%</button>
+          <button class="chip" onclick="setRatePreset(14, this)">Midcap 14%</button>
+          <button class="chip" onclick="setRatePreset(16, this)">Smallcap 16%</button>
+        </div>
+
+        <div class="field">
+          <div class="field-top">
+            <span class="field-lbl">Investment Horizon</span>
+            <div class="num-wrap"><input id="inYears" class="num-in" type="number" value="15" min="1" max="40" step="1" oninput="syncFromNum('years')" /><span>Yrs</span></div>
+          </div>
+          <input id="slYears" type="range" min="1" max="40" step="1" value="15" oninput="syncFromSlider('years')" />
+          <div class="range-hints"><span>1 Yr</span><span>20 Yrs</span><span>40 Yrs</span></div>
+        </div>
+
+        <div class="field" id="fStepUp" style="display:none;">
+          <div class="field-top">
+            <span class="field-lbl" id="lblStepUp">Annual Step-Up</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <select id="stepType" class="sel" onchange="onStepTypeChange()">
+                <option value="pct">% / yr</option>
+                <option value="inr">₹ / yr</option>
+              </select>
+              <div class="num-wrap" style="min-width:92px;"><input id="inStep" class="num-in" style="width:68px;" type="number" value="10" min="0" step="1" oninput="syncFromNum('step')" /><span id="stepUnit">%</span></div>
+            </div>
+          </div>
+          <input id="slStep" type="range" min="0" max="30" step="1" value="10" oninput="syncFromSlider('step')" />
+          <div class="range-hints" id="stepHints"><span>0%</span><span>15%</span><span>30%</span></div>
+        </div>
+
+        <!-- ADVANCED ASSUMPTIONS -->
+        <div class="adv-box">
+          <div class="dim" style="font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;font-size:10.5px;">Advanced Wealth Adjustments</div>
+
+          <div class="toggle-row">
+            <label><input id="chkInfl" type="checkbox" checked onchange="recalc()" /> Adjust for Inflation</label>
+            <div class="num-wrap" style="min-width:74px;padding:2px 6px;"><input id="inInfl" class="num-in" style="width:46px;font-size:12.5px;" type="number" value="6" min="0" max="15" step="0.5" oninput="recalc()" /><span>%</span></div>
+          </div>
+
+          <div class="toggle-row">
+            <label><input id="chkTax" type="checkbox" checked onchange="recalc()" /> Capital Gains Tax</label>
+            <select id="taxMode" class="sel" onchange="recalc()">
+              <option value="ltcg_eq" selected>Equity LTCG (12.5% &gt; ₹1.25L)</option>
+              <option value="stcg_eq">Equity STCG (20%)</option>
+              <option value="debt_30">Debt / FD Slab (30%)</option>
+            </select>
+          </div>
+
+          <div class="toggle-row">
+            <label><input id="chkFee" type="checkbox" onchange="recalc()" /> Regular vs Direct Fee Drag</label>
+            <div class="num-wrap" style="min-width:74px;padding:2px 6px;"><input id="inFee" class="num-in" style="width:46px;font-size:12.5px;" type="number" value="0.8" min="0" max="2.5" step="0.1" oninput="recalc()" /><span>%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: OUTPUTS, LINE CHART & INSIGHTS -->
+      <div>
+        <div id="heroCall" class="hero-call" style="display:none;"></div>
+
+        <div class="kpis" id="kpiStrip"></div>
+
+        <div class="card">
+          <div class="chart-head">
+            <h3 id="chartTitle" style="margin:0;">Projected Wealth Growth</h3>
+            <div class="legend" id="chartLegend"></div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="sipCanvas"></canvas>
+            <div id="chartTip"></div>
+          </div>
+        </div>
+
+        <div class="insight-grid" id="insightRow">
+          <div class="card" style="margin:0;" id="delayCard"></div>
+          <div class="card" style="margin:0;" id="compareCard"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- YEAR-BY-YEAR SCHEDULE -->
+    <div class="card">
+      <div class="tbl-head">
+        <div>
+          <h3 style="margin:0;">Year-by-Year Wealth Schedule</h3>
+          <span class="dim" id="tblSub">Monthly compounding schedule</span>
+        </div>
+        <button class="btn primary" onclick="exportScheduleCsv()">Download Schedule (CSV)</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead id="schedHead"></thead>
+          <tbody id="schedBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let MODE = "sip";
+    let LAST_ROWS = [];
+    let LAST_CHART = null;
+
+    function fmtInrShort(n) {
+      if (!isFinite(n)) return "—";
+      const sign = n < 0 ? "−" : "";
+      const a = Math.abs(n);
+      if (a >= 1e7) return `${sign}₹${(a / 1e7).toFixed(2)} Cr`;
+      if (a >= 1e5) return `${sign}₹${(a / 1e5).toFixed(2)} L`;
+      return `${sign}₹${Math.round(a).toLocaleString("en-IN")}`;
+    }
+    function fmtInrFull(n) {
+      if (!isFinite(n)) return "—";
+      const sign = n < 0 ? "−" : "";
+      return `${sign}₹${Math.round(Math.abs(n)).toLocaleString("en-IN")}`;
+    }
+
+    function cssVar(name, fallback) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    }
+
+    function setMode(m) {
+      MODE = m;
+      document.querySelectorAll(".m-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+      document.getElementById("fGoal").style.display = m === "goal" ? "" : "none";
+      document.getElementById("fMonthly").style.display = (m === "sip" || m === "stepup" || m === "combo") ? "" : "none";
+      document.getElementById("fLump").style.display = (m === "lumpsum" || m === "combo" || m === "swp" || m === "goal") ? "" : "none";
+      document.getElementById("fWithdraw").style.display = m === "swp" ? "" : "none";
+      document.getElementById("fStepUp").style.display = (m === "stepup" || m === "combo" || m === "goal" || m === "swp") ? "" : "none";
+
+      if (m === "swp") {
+        document.getElementById("lblLump").textContent = "Starting Corpus";
+        document.getElementById("lblStepUp").textContent = "Annual Withdrawal Hike";
+        if (Number(document.getElementById("inLump").value) < 1000000) {
+          document.getElementById("inLump").value = 5000000;
+          document.getElementById("slLump").value = 5000000;
+        }
+        document.getElementById("inStep").value = 6;
+        document.getElementById("slStep").value = 6;
+        document.getElementById("stepType").value = "pct";
+        onStepTypeChange(false);
+      } else if (m === "goal") {
+        document.getElementById("lblLump").textContent = "Existing Savings (Optional)";
+        document.getElementById("lblStepUp").textContent = "Annual SIP Step-Up";
+      } else {
+        document.getElementById("lblLump").textContent = "Initial Lumpsum";
+        document.getElementById("lblStepUp").textContent = "Annual Step-Up";
+      }
+      recalc();
+    }
+
+    function onStepTypeChange(run = true) {
+      const t = document.getElementById("stepType").value;
+      const sl = document.getElementById("slStep");
+      const inp = document.getElementById("inStep");
+      const u = document.getElementById("stepUnit");
+      const h = document.getElementById("stepHints");
+      if (t === "pct") {
+        sl.min = 0; sl.max = 30; sl.step = 1;
+        if (Number(inp.value) > 30) inp.value = 10;
+        sl.value = inp.value; u.textContent = "%";
+        h.innerHTML = "<span>0%</span><span>15%</span><span>30%</span>";
+      } else {
+        sl.min = 0; sl.max = 25000; sl.step = 500;
+        if (Number(inp.value) < 500) inp.value = 2000;
+        sl.value = inp.value; u.textContent = "₹";
+        h.innerHTML = "<span>₹0</span><span>₹12.5K</span><span>₹25K</span>";
+      }
+      if (run) recalc();
+    }
+
+    function syncFromSlider(k) {
+      const map = { goal: ["slGoal", "inGoal"], monthly: ["slMonthly", "inMonthly"], lump: ["slLump", "inLump"], withdraw: ["slWithdraw", "inWithdraw"], rate: ["slRate", "inRate"], years: ["slYears", "inYears"], step: ["slStep", "inStep"] };
+      document.getElementById(map[k][1]).value = document.getElementById(map[k][0]).value;
+      if (k === "rate") document.querySelectorAll(".preset-row .chip").forEach(c => c.classList.remove("active"));
+      recalc();
+    }
+    function syncFromNum(k) {
+      const map = { goal: ["slGoal", "inGoal"], monthly: ["slMonthly", "inMonthly"], lump: ["slLump", "inLump"], withdraw: ["slWithdraw", "inWithdraw"], rate: ["slRate", "inRate"], years: ["slYears", "inYears"], step: ["slStep", "inStep"] };
+      const val = Number(document.getElementById(map[k][1]).value || 0);
+      const sl = document.getElementById(map[k][0]);
+      sl.value = Math.max(Number(sl.min), Math.min(Number(sl.max), val));
+      if (k === "rate") document.querySelectorAll(".preset-row .chip").forEach(c => c.classList.remove("active"));
+      recalc();
+    }
+    function setRatePreset(r, btn) {
+      document.getElementById("inRate").value = r;
+      document.getElementById("slRate").value = r;
+      document.querySelectorAll(".preset-row .chip").forEach(c => c.classList.toggle("active", c === btn));
+      recalc();
+    }
+
+    function computeTax(gain, taxOn, taxMode) {
+      if (!taxOn || gain <= 0) return 0;
+      if (taxMode === "ltcg_eq") return Math.max(0, gain - 125000) * 0.125;
+      if (taxMode === "stcg_eq") return gain * 0.20;
+      return gain * 0.30;
+    }
+
+    function simulateGrowth({ monthly, lump, ratePct, years, stepType, stepVal, inflOn, inflPct, taxOn, taxMode, feeDragPct }) {
+      const effRate = Math.max(0, (ratePct - feeDragPct)) / 100;
+      const rM = Math.pow(1 + effRate, 1 / 12) - 1;
+      let bal = lump;
+      let invested = lump;
+      let curSip = monthly;
+      const rows = [];
+      for (let yr = 1; yr <= years; yr++) {
+        let yrSip = 0;
+        for (let mo = 1; mo <= 12; mo++) {
+          bal = (bal + curSip) * (1 + rM);
+          invested += curSip;
+          yrSip += curSip;
+        }
+        const gain = bal - invested;
+        const realBal = inflOn ? bal / Math.pow(1 + inflPct / 100, yr) : bal;
+        const tax = computeTax(gain, taxOn, taxMode);
+        rows.push({
+          year: yr, annualSip: yrSip, monthlySip: curSip,
+          invested, gain, balance: bal, realBalance: realBal,
+          tax, postTax: bal - tax,
+        });
+        if (stepType === "pct") curSip = curSip * (1 + stepVal / 100);
+        else curSip = curSip + stepVal;
+      }
+      return rows;
+    }
+
+    function solveRequiredSip(target, lump, ratePct, years, stepType, stepVal, feeDragPct) {
+      let lo = 0, hi = Math.max(target / Math.max(1, years * 12), 10000) * 2;
+      const base = simulateGrowth({ monthly: 0, lump, ratePct, years, stepType, stepVal, inflOn: false, inflPct: 0, taxOn: false, taxMode: "ltcg_eq", feeDragPct });
+      if (base.length && base[base.length - 1].balance >= target) return 0;
+      for (let i = 0; i < 42; i++) {
+        const mid = (lo + hi) / 2;
+        const sim = simulateGrowth({ monthly: mid, lump, ratePct, years, stepType, stepVal, inflOn: false, inflPct: 0, taxOn: false, taxMode: "ltcg_eq", feeDragPct });
+        const end = sim.length ? sim[sim.length - 1].balance : 0;
+        if (end < target) lo = mid; else hi = mid;
+      }
+      return Math.ceil(hi / 100) * 100;
+    }
+
+    function simulateSwp({ corpus, withdraw, ratePct, years, stepType, stepVal, inflOn, inflPct, feeDragPct }) {
+      const effRate = Math.max(0, (ratePct - feeDragPct)) / 100;
+      const rM = Math.pow(1 + effRate, 1 / 12) - 1;
+      let bal = corpus;
+      let curW = withdraw;
+      let totalWithdrawn = 0;
+      let depletedYear = null;
+      const rows = [];
+      for (let yr = 1; yr <= years; yr++) {
+        let yrWithdrawn = 0;
+        for (let mo = 1; mo <= 12; mo++) {
+          bal = bal * (1 + rM);
+          const take = Math.min(bal, curW);
+          bal = Math.max(0, bal - take);
+          yrWithdrawn += take;
+          totalWithdrawn += take;
+          if (bal <= 0 && depletedYear === null) depletedYear = yr + (mo / 12 - 1);
+        }
+        const realBal = inflOn ? bal / Math.pow(1 + inflPct / 100, yr) : bal;
+        rows.push({
+          year: yr, monthlyWithdraw: curW, annualWithdraw: yrWithdrawn,
+          totalWithdrawn, balance: bal, realBalance: realBal,
+        });
+        if (stepType === "pct") curW = curW * (1 + stepVal / 100);
+        else curW = curW + stepVal;
+      }
+      return { rows, totalWithdrawn, depletedYear };
+    }
+
+    function recalc() {
+      const goal = Math.max(0, Number(document.getElementById("inGoal").value || 0));
+      let monthly = Math.max(0, Number(document.getElementById("inMonthly").value || 0));
+      let lump = Math.max(0, Number(document.getElementById("inLump").value || 0));
+      const withdraw = Math.max(0, Number(document.getElementById("inWithdraw").value || 0));
+      const ratePct = Math.max(0.1, Number(document.getElementById("inRate").value || 12));
+      const years = Math.max(1, Math.min(40, Math.round(Number(document.getElementById("inYears").value || 15))));
+      const stepType = document.getElementById("stepType").value;
+      const stepVal = Math.max(0, Number(document.getElementById("inStep").value || 0));
+      const inflOn = document.getElementById("chkInfl").checked;
+      const inflPct = Math.max(0, Number(document.getElementById("inInfl").value || 6));
+      const taxOn = document.getElementById("chkTax").checked;
+      const taxMode = document.getElementById("taxMode").value;
+      const feeOn = document.getElementById("chkFee").checked;
+      const feeDragPct = feeOn ? Math.max(0, Number(document.getElementById("inFee").value || 0)) : 0;
+
+      const hero = document.getElementById("heroCall");
+      const kpiBox = document.getElementById("kpiStrip");
+      const delayCard = document.getElementById("delayCard");
+      const cmpCard = document.getElementById("compareCard");
+
+      if (MODE === "swp") {
+        const res = simulateSwp({ corpus: lump, withdraw, ratePct, years, stepType, stepVal, inflOn, inflPct, feeDragPct });
+        LAST_ROWS = res.rows;
+        const last = res.rows[res.rows.length - 1] || { balance: 0, realBalance: 0, totalWithdrawn: 0 };
+        hero.style.display = "flex";
+        hero.innerHTML = `
+          <div>
+            <div class="dim" style="font-weight:600;">SWP Longevity Status</div>
+            <div class="big" style="color:${res.depletedYear ? 'var(--down)' : 'var(--up)'};">${res.depletedYear ? `Depletes in ~${res.depletedYear.toFixed(1)} Years` : `Lasts Full ${years}+ Years`}</div>
+          </div>
+          <div class="dim" style="text-align:right;">Total Withdrawn: <b style="color:var(--text);">${fmtInrShort(res.totalWithdrawn)}</b><br/>Ending Corpus: <b style="color:var(--text);">${fmtInrShort(last.balance)}</b></div>
+        `;
+        kpiBox.innerHTML = `
+          <div class="kpi"><div class="lbl">Starting Corpus</div><div class="val">${fmtInrShort(lump)}</div><div class="sub">${fmtInrFull(lump)}</div></div>
+          <div class="kpi"><div class="lbl">Total Withdrawn</div><div class="val b">${fmtInrShort(res.totalWithdrawn)}</div><div class="sub">${years} years payout</div></div>
+          <div class="kpi"><div class="lbl">Final Balance</div><div class="val ${last.balance > 0 ? 'g' : 'r'}">${fmtInrShort(last.balance)}</div><div class="sub">After withdrawals</div></div>
+          <div class="kpi"><div class="lbl">Real Value (Today's ₹)</div><div class="val a">${fmtInrShort(last.realBalance)}</div><div class="sub">${inflOn ? inflPct + '% inflation' : 'Unadjusted'}</div></div>
+        `;
+        document.getElementById("chartTitle").textContent = "SWP Corpus Depletion vs Cumulative Payout";
+        const labels = ["Start", ...res.rows.map(r => `Y${r.year}`)];
+        const sBal = [lump, ...res.rows.map(r => r.balance)];
+        const sOut = [0, ...res.rows.map(r => r.totalWithdrawn)];
+        const sReal = [lump, ...res.rows.map(r => r.realBalance)];
+        drawLineChart(labels, [
+          { name: "Remaining Corpus", color: cssVar("--accent", "#62a8f5"), data: sBal, fill: true },
+          { name: "Cumulative Withdrawn", color: cssVar("--up", "#4cc38a"), data: sOut },
+          ...(inflOn ? [{ name: "Real Balance", color: cssVar("--mid", "#e5b04c"), data: sReal, dash: true }] : []),
+        ]);
+        delayCard.innerHTML = `<h3>Safe Withdrawal Guide</h3><div class="dim">At <b>${ratePct}%</b> annual return with <b>${stepType === 'pct' ? stepVal + '%/yr' : fmtInrShort(stepVal) + '/yr'}</b> payout hike, a <b>4%–6% initial annual withdrawal</b> (${fmtInrShort(lump * 0.05 / 12)}/mo at 5%) helps preserve long-term purchasing power.</div>`;
+        cmpCard.innerHTML = `<h3>Monthly Payout Snapshot</h3><div class="mini-grid">
+          <div class="mini-cell"><div class="ml">Year 1 / mo</div><div class="mv">${fmtInrShort(withdraw)}</div></div>
+          <div class="mini-cell"><div class="ml">Year ${Math.min(10, years)} / mo</div><div class="mv">${fmtInrShort((res.rows[Math.min(10, years) - 1] || last).monthlyWithdraw)}</div></div>
+          <div class="mini-cell"><div class="ml">Year ${years} / mo</div><div class="mv">${fmtInrShort(last.monthlyWithdraw)}</div></div>
+        </div>`;
+        renderSwpTable(res.rows);
+        return;
+      }
+
+      // Growth modes
+      let usedMonthly = monthly;
+      let usedLump = MODE === "sip" || MODE === "stepup" ? 0 : lump;
+      if (MODE === "lumpsum") usedMonthly = 0;
+      const usedStepType = MODE === "sip" || MODE === "lumpsum" ? "pct" : stepType;
+      const usedStepVal = MODE === "sip" || MODE === "lumpsum" ? 0 : stepVal;
+
+      if (MODE === "goal") {
+        usedMonthly = solveRequiredSip(goal, usedLump, ratePct, years, usedStepType, usedStepVal, feeDragPct);
+        hero.style.display = "flex";
+        hero.innerHTML = `
+          <div>
+            <div class="dim" style="font-weight:600;">Required Monthly SIP to Reach ${fmtInrShort(goal)}</div>
+            <div class="big">${usedMonthly > 0 ? fmtInrFull(usedMonthly) + " / month" : "Goal already met by savings!"}</div>
+          </div>
+          <div class="dim" style="text-align:right;">Horizon: <b>${years} Yrs</b> · Return: <b>${ratePct}%</b><br/>${usedStepVal > 0 ? `With ${usedStepType === 'pct' ? usedStepVal + '%' : fmtInrShort(usedStepVal)} annual step-up` : "Flat monthly SIP"}</div>
+        `;
+      } else {
+        hero.style.display = "none";
+      }
+
+      const rows = simulateGrowth({
+        monthly: usedMonthly, lump: usedLump, ratePct, years,
+        stepType: usedStepType, stepVal: usedStepVal,
+        inflOn, inflPct, taxOn, taxMode, feeDragPct,
+      });
+      LAST_ROWS = rows;
+      const last = rows[rows.length - 1];
+      const mult = last.invested > 0 ? (last.balance / last.invested).toFixed(2) : "—";
+
+      kpiBox.innerHTML = `
+        <div class="kpi"><div class="lbl">Total Invested</div><div class="val">${fmtInrShort(last.invested)}</div><div class="sub">${fmtInrFull(last.invested)}</div></div>
+        <div class="kpi"><div class="lbl">Est. Wealth Gain</div><div class="val g">${fmtInrShort(last.gain)}</div><div class="sub">${mult}x money multiple</div></div>
+        <div class="kpi"><div class="lbl">Projected Corpus</div><div class="val b">${fmtInrShort(last.balance)}</div><div class="sub">${taxOn ? `Post-tax: ${fmtInrShort(last.postTax)}` : "Pre-tax value"}</div></div>
+        <div class="kpi"><div class="lbl">${inflOn ? "Real Value (Today's ₹)" : "Estimated Tax"}</div><div class="val a">${inflOn ? fmtInrShort(last.realBalance) : fmtInrShort(last.tax)}</div><div class="sub">${inflOn ? `After ${inflPct}%/yr inflation` : (taxOn ? "Capital gains tax" : "Tax toggle off")}</div></div>
+      `;
+
+      document.getElementById("chartTitle").textContent = `Projected Wealth Growth (${years} Years${feeOn ? ` · −${feeDragPct}% fee drag` : ""})`;
+      const labels = ["Start", ...rows.map(r => `Y${r.year}`)];
+      const sInv = [usedLump, ...rows.map(r => r.invested)];
+      const sVal = [usedLump, ...rows.map(r => r.balance)];
+      const sReal = [usedLump, ...rows.map(r => r.realBalance)];
+      const series = [
+        { name: "Projected Corpus", color: cssVar("--accent", "#62a8f5"), data: sVal, fill: true },
+        { name: "Total Invested", color: cssVar("--up", "#4cc38a"), data: sInv },
+      ];
+      if (inflOn) series.push({ name: `Real Value (${inflPct}% infl.)`, color: cssVar("--mid", "#e5b04c"), data: sReal, dash: true });
+      drawLineChart(labels, series);
+
+      // Cost of Delay
+      const dItems = [1, 3, 5].map(dy => {
+        if (years <= dy) return `<div class="mini-cell"><div class="ml">Wait ${dy}Y</div><div class="mv dim">—</div><div class="ms">Too short</div></div>`;
+        const simD = simulateGrowth({ monthly: usedMonthly, lump: usedLump, ratePct, years: years - dy, stepType: usedStepType, stepVal: usedStepVal, inflOn: false, inflPct: 0, taxOn: false, taxMode, feeDragPct });
+        const endD = simD[simD.length - 1].balance;
+        return `<div class="mini-cell"><div class="ml">Wait ${dy} Yr${dy > 1 ? "s" : ""}</div><div class="mv">${fmtInrShort(endD)}</div><div class="ms">−${fmtInrShort(last.balance - endD)}</div></div>`;
+      }).join("");
+      delayCard.innerHTML = `<h3>Cost of Delaying</h3><div class="mini-grid">${dItems}</div>`;
+
+      // Direct vs Regular Fee Drag + Tax Breakdown
+      const noFeeRows = simulateGrowth({ monthly: usedMonthly, lump: usedLump, ratePct, years, stepType: usedStepType, stepVal: usedStepVal, inflOn: false, inflPct: 0, taxOn: false, taxMode, feeDragPct: 0 });
+      const regRows = simulateGrowth({ monthly: usedMonthly, lump: usedLump, ratePct, years, stepType: usedStepType, stepVal: usedStepVal, inflOn: false, inflPct: 0, taxOn: false, taxMode, feeDragPct: 0.85 });
+      const feeSaved = noFeeRows[noFeeRows.length - 1].balance - regRows[regRows.length - 1].balance;
+      cmpCard.innerHTML = `<h3>Tax &amp; Direct Plan Advantage</h3>
+        <div class="mini-grid">
+          <div class="mini-cell"><div class="ml">Direct Saves (0.85%)</div><div class="mv g">${fmtInrShort(feeSaved)}</div></div>
+          <div class="mini-cell"><div class="ml">Est. Tax</div><div class="mv r">${fmtInrShort(last.tax)}</div></div>
+          <div class="mini-cell"><div class="ml">Net Post-Tax</div><div class="mv b">${fmtInrShort(last.postTax)}</div></div>
+        </div>`;
+
+      renderGrowthTable(rows);
+    }
+
+    function drawLineChart(labels, series) {
+      LAST_CHART = { labels, series };
+      const leg = document.getElementById("chartLegend");
+      leg.innerHTML = series.map(s => `<span class="leg-item"><span class="leg-dot" style="background:${s.color};${s.dash ? 'border-top:2px dashed ' + s.color + ';background:none;' : ''}"></span>${s.name}</span>`).join("");
+
+      const canvas = document.getElementById("sipCanvas");
+      const wrap = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const w = wrap.clientWidth || 640;
+      const h = wrap.clientHeight || 290;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 64, padR = 16, padT = 16, padB = 30;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      let maxV = 0;
+      series.forEach(s => s.data.forEach(v => { if (v > maxV) maxV = v; }));
+      if (maxV <= 0) maxV = 100;
+      maxV *= 1.08;
+
+      const gridCol = cssVar("--line", "#2a3743");
+      const txtCol = cssVar("--dim", "#9babb9");
+
+      // Grid lines
+      ctx.font = "10.5px system-ui, sans-serif";
+      ctx.fillStyle = txtCol;
+      ctx.strokeStyle = gridCol;
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (ph * i) / 4;
+        const val = maxV * (1 - i / 4);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.fillText(fmtInrShort(val), padL - 7, y);
+      }
+
+      // X ticks
+      const n = labels.length;
+      const stepX = Math.max(1, Math.floor((n - 1) / 7));
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      for (let i = 0; i < n; i += stepX) {
+        const x = padL + (pw * i) / Math.max(1, n - 1);
+        ctx.fillText(labels[i], x, padT + ph + 8);
+      }
+      if ((n - 1) % stepX !== 0) {
+        ctx.fillText(labels[n - 1], padL + pw, padT + ph + 8);
+      }
+
+      // Lines
+      series.forEach(s => {
+        ctx.save();
+        ctx.beginPath();
+        s.data.forEach((v, i) => {
+          const x = padL + (pw * i) / Math.max(1, n - 1);
+          const y = padT + ph - (v / maxV) * ph;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2.2;
+        if (s.dash) ctx.setLineDash([5, 4]);
+        ctx.stroke();
+
+        if (s.fill) {
+          ctx.setLineDash([]);
+          ctx.lineTo(padL + pw, padT + ph);
+          ctx.lineTo(padL, padT + ph);
+          ctx.closePath();
+          const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+          grad.addColorStop(0, "rgba(98,168,245,0.22)");
+          grad.addColorStop(1, "rgba(98,168,245,0.01)");
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Attach hover handler once
+      canvas.onmousemove = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const idx = Math.max(0, Math.min(n - 1, Math.round(((mx - padL) / pw) * (n - 1))));
+        const tip = document.getElementById("chartTip");
+        tip.style.display = "block";
+        const rowsHtml = series.map(s => `<div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:${s.color};">${s.name}</span><b>${fmtInrShort(s.data[idx])}</b></div>`).join("");
+        tip.innerHTML = `<div style="font-weight:700;margin-bottom:3px;border-bottom:1px solid var(--line);padding-bottom:2px;">${labels[idx]}</div>${rowsHtml}`;
+        const tx = Math.min(w - 195, Math.max(padL, padL + (pw * idx) / Math.max(1, n - 1) + 12));
+        tip.style.left = tx + "px";
+        tip.style.top = "14px";
+      };
+      canvas.onmouseleave = () => { document.getElementById("chartTip").style.display = "none"; };
+    }
+
+    function renderGrowthTable(rows) {
+      document.getElementById("tblSub").textContent = `Annual summary · ${rows.length} years`;
+      document.getElementById("schedHead").innerHTML = `<tr><th>Year</th><th>Monthly SIP</th><th>Annual SIP</th><th>Total Invested</th><th>Est. Gain</th><th>Closing Balance</th><th>Real Value</th><th>Post-Tax</th></tr>`;
+      document.getElementById("schedBody").innerHTML = rows.map(r => `<tr>
+        <td>Year ${r.year}</td>
+        <td>${fmtInrFull(r.monthlySip)}</td>
+        <td>${fmtInrFull(r.annualSip)}</td>
+        <td>${fmtInrFull(r.invested)}</td>
+        <td class="g">${fmtInrFull(r.gain)}</td>
+        <td class="b"><b>${fmtInrFull(r.balance)}</b></td>
+        <td class="a">${fmtInrFull(r.realBalance)}</td>
+        <td>${fmtInrFull(r.postTax)}</td>
+      </tr>`).join("");
+    }
+
+    function renderSwpTable(rows) {
+      document.getElementById("tblSub").textContent = `SWP annual payout summary · ${rows.length} years`;
+      document.getElementById("schedHead").innerHTML = `<tr><th>Year</th><th>Monthly Payout</th><th>Annual Payout</th><th>Total Withdrawn</th><th>Remaining Balance</th><th>Real Value</th></tr>`;
+      document.getElementById("schedBody").innerHTML = rows.map(r => `<tr>
+        <td>Year ${r.year}</td>
+        <td>${fmtInrFull(r.monthlyWithdraw)}</td>
+        <td>${fmtInrFull(r.annualWithdraw)}</td>
+        <td class="b">${fmtInrFull(r.totalWithdrawn)}</td>
+        <td class="${r.balance > 0 ? 'g' : 'r'}"><b>${fmtInrFull(r.balance)}</b></td>
+        <td class="a">${fmtInrFull(r.realBalance)}</td>
+      </tr>`).join("");
+    }
+
+    function exportScheduleCsv() {
+      if (!LAST_ROWS.length) return;
+      const isSwp = MODE === "swp";
+      const lines = [
+        isSwp
+          ? "Year,Monthly Payout,Annual Payout,Total Withdrawn,Remaining Balance,Real Value"
+          : "Year,Monthly SIP,Annual SIP,Total Invested,Est Gain,Closing Balance,Real Value,Est Tax,Post Tax",
+      ];
+      LAST_ROWS.forEach(r => {
+        if (isSwp) {
+          lines.push([r.year, Math.round(r.monthlyWithdraw), Math.round(r.annualWithdraw), Math.round(r.totalWithdrawn), Math.round(r.balance), Math.round(r.realBalance)].join(","));
+        } else {
+          lines.push([r.year, Math.round(r.monthlySip), Math.round(r.annualSip), Math.round(r.invested), Math.round(r.gain), Math.round(r.balance), Math.round(r.realBalance), Math.round(r.tax), Math.round(r.postTax)].join(","));
+        }
+      });
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `AbhayQuant_${MODE.toUpperCase()}_Schedule.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    window.addEventListener("resize", () => { if (LAST_CHART) drawLineChart(LAST_CHART.labels, LAST_CHART.series); });
+    window.addEventListener("message", (ev) => {
+      if (ev.data && ev.data.type === "AT_THEME" && LAST_CHART) {
+        setTimeout(() => drawLineChart(LAST_CHART.labels, LAST_CHART.series), 30);
+      }
+    });
+
+    // Boot
+    recalc();
+  </script>
+</body>
+</html>
